@@ -1,0 +1,399 @@
+/**
+ * Haqiqiy Chrome’da to‘liq sinov (tizimdagi Chrome yoki Edge ishlatiladi):
+ *   npm run e2e
+ * Skrinshotlar va eksport qilingan fayllar tests/out/ ichiga yoziladi.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'tests', 'out');
+mkdirSync(out, { recursive: true });
+
+let failures = 0;
+const check = (ok, name, detail = '') => {
+  if (!ok) failures++;
+  console.log(`${ok ? '  ok ' : 'XATO '} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const server = await createServer({ root, server: { port: 5199, strictPort: true }, logLevel: 'error' });
+await server.listen();
+const BASE = 'http://localhost:5199/';
+const args = ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
+const browser = await chromium.launch({ channel: 'chrome', args }).catch(() => chromium.launch({ channel: 'msedge', args }));
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const page = await context.newPage();
+const errors = [];
+const external = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('request', (r) => {
+  const url = r.url();
+  if (!url.startsWith(BASE) && !/^(data|blob):/.test(url)) external.push(url);
+});
+
+const rico = (fn, arg) => page.evaluate(fn, arg);
+const state = () => rico(() => structuredClone({ ...window.rico.store.state, image: null, audio: null }));
+const settle = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const shot = async (name) => {
+  await settle();
+  await page.screenshot({ path: join(out, `${name}.png`) });
+};
+/** rasm pikselidan ekran koordinatasiga */
+const screenOf = (p) => rico((q) => {
+  const stage = window.rico.stage;
+  const r = document.getElementById('overlay').getBoundingClientRect();
+  return { x: r.left + stage['view'].x + q.x * stage['view'].scale, y: r.top + stage['view'].y + q.y * stage['view'].scale };
+}, p);
+const pointId = (name) => rico(async (n) => (await import('/src/face/template.ts')).IDX[n], name);
+const drag = async (from, dx, dy, modifiers) => {
+  if (modifiers) await page.keyboard.down(modifiers);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 5 });
+  await page.mouse.up();
+  if (modifiers) await page.keyboard.up(modifiers);
+  await settle();
+};
+const download = async (click, name) => {
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), click()]);
+  const path = join(out, name);
+  await file.saveAs(path);
+  return path;
+};
+
+try {
+  console.log('\n— Ishga tushish va namuna');
+  await page.goto(BASE);
+  await page.waitForFunction(() => window.rico);
+  await shot('01-bosh');
+  await page.click('header [data-cmd="sample"]');
+  await page.waitForFunction(() => window.rico.store.state.keyframes.length === 4);
+  await settle();
+  let s = await state();
+  check(s.phones.length > 80 && s.words.length === 15, 'namuna: matn vaqtga taqsimlandi', `${s.words.length} so‘z, ${s.phones.length} tovush`);
+  await rico(() => window.rico.seek(1.0));
+  await shot('02-korinish');
+
+  console.log('\n— Nuqtalar va to‘r');
+  await page.click('#modes [data-mode="edit"]');
+  await shot('03-nuqtalar');
+  await page.check('#showMesh');
+  await shot('04-tor');
+  await page.uncheck('#showMesh');
+
+  const corner = await pointId('mouth.cornerL');
+  const before = (await state()).points[corner];
+  await drag(await screenOf(before), -12, 6);
+  let after = (await state()).points[corner];
+  check(Math.hypot(after.x - before.x, after.y - before.y) > 5, 'nuqtani sichqoncha bilan surish');
+  await page.click('[data-cmd="undo"]');
+  after = (await state()).points[corner];
+  check(Math.hypot(after.x - before.x, after.y - before.y) < 0.01, 'bekor qilish nuqtani qaytaradi');
+  await page.click('[data-cmd="redo"]');
+  after = (await state()).points[corner];
+  check(Math.hypot(after.x - before.x, after.y - before.y) > 5, 'qaytarish ishlaydi');
+  await page.keyboard.press('Control+z');
+
+  const brow = await pointId('browL.2');
+  const browBefore = (await state()).points;
+  await drag(await screenOf(browBefore[brow]), 0, -15, 'Shift');
+  const browAfter = (await state()).points;
+  const moved = browAfter.filter((p, i) => Math.hypot(p.x - browBefore[i].x, p.y - browBefore[i].y) > 1).length;
+  check(moved === 5, 'Shift bilan butun guruh suriladi', `${moved} nuqta`);
+  await page.keyboard.press('Control+z');
+
+  const stageBox = await page.locator('#overlay').boundingBox();
+  await page.mouse.move(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height * 0.55);
+  await page.mouse.wheel(0, -700);
+  await settle();
+  const zoom = await rico(() => window.rico.stage['view'].scale);
+  check(zoom > 1.2, 'g‘ildirak bilan kattalashtirish', `x${zoom.toFixed(2)}`);
+  await shot('05-kattalashtirilgan');
+  await page.click('[data-cmd="zoomFit"]');
+
+  console.log('\n— Mimika');
+  await page.click('#panels [data-panel="face"]');
+  for (const preset of ['oddiy', 'tabassum', 'xursand', 'hayron', 'jiddiy']) {
+    await rico(() => window.rico.seek(0.5));
+    await page.click(`#presets [data-preset="${preset}"]`);
+    await rico(() => window.rico.seek(0.5));
+    await settle();
+    await page.locator('#gl').screenshot({ path: join(out, `06-holat-${preset}.png`) });
+  }
+  await page.click('[data-cmd="undo"]');
+  s = await state();
+  check(s.keyframes[0].preset === 'hayron', 'holatni bekor qilish');
+  await page.locator('#sliders [data-param="browL"]').fill('0.8');
+  s = await state();
+  check(s.keyframes[0].values.browL === 0.8, 'slayder joriy holatni o‘zgartiradi');
+  await rico(() => window.rico.seek(2.0));
+  const keysBefore = (await state()).keyframes.length;
+  await page.click('[data-cmd="addKey"]');
+  s = await state();
+  check(s.keyframes.length === keysBefore + 1, 'vaqt chizig‘iga holat qo‘shish');
+  await shot('07-mimika');
+
+  console.log('\n— Vaqt chizig‘i');
+  await page.click('[data-cmd="tlIn"]');
+  await page.click('[data-cmd="tlIn"]');
+  await rico(() => window.rico.seek(0));
+  await rico(() => { window.rico.timeline.scroll = 0; window.rico.redraw(); });
+  await settle();
+  const tl = await page.locator('#timeline').boundingBox();
+  const pps = await rico(() => window.rico.timeline.pxPerSec);
+  const xOf = (t) => tl.x + t * pps;
+  const PHONE_Y = tl.y + 108;
+  s = await state();
+  const i = s.phones.findIndex((p, k) => k > 2 && p.end - p.start > 0.07 && Math.abs(s.phones[k + 1].start - p.end) < 1e-3);
+  const p0 = s.phones[i];
+  await drag({ x: xOf(p0.end), y: PHONE_Y }, 0.03 * pps, 0);
+  s = await state();
+  check(Math.abs(s.phones[i].end - p0.end - 0.03) < 0.006, 'tovush chegarasini surish', `${p0.end.toFixed(3)} → ${s.phones[i].end.toFixed(3)} s`);
+  check(Math.abs(s.phones[i + 1].start - s.phones[i].end) < 1e-6, 'qo‘shni tovush bilan chegara umumiy qoladi');
+  const count = s.phones.length;
+  await page.mouse.click(xOf((s.phones[i].start + s.phones[i].end) / 2), PHONE_Y);
+  await settle();
+  await shot('08-vaqt-chizigi');
+  await page.selectOption('#inspector [data-f="viseme"]', 'MBP');
+  s = await state();
+  check(s.phones[i].viseme === 'MBP', 'tovush shaklini almashtirish');
+  await page.click('#inspector [data-a="delete"]');
+  s = await state();
+  check(s.phones.length === count - 1, 'tovushni o‘chirish');
+  await page.mouse.dblclick(xOf((p0.start + p0.end) / 2), PHONE_Y);
+  await settle();
+  s = await state();
+  check(s.phones.length === count, 'ikki marta bosib tovush qo‘shish');
+  const word0 = s.words[0].emphasis;
+  await page.mouse.click(xOf(s.phones[0].start + 0.08), tl.y + 138);
+  s = await state();
+  check(s.words[0].emphasis !== word0, 'so‘z urg‘usini yoqish/o‘chirish');
+
+  console.log('\n— Ijro');
+  await rico(() => window.rico.seek(0));
+  await page.click('#play');
+  await page.waitForTimeout(1500);
+  const head = await rico(() => window.rico.playhead);
+  await page.click('#play');
+  check(head > 0.9 && head < 2.2, 'ovoz bilan ijro', `1.5 s da ${head.toFixed(2)} s`);
+
+  console.log('\n— Saqlash va ochish');
+  await page.click('[data-cmd="rotR"]');
+  const saved = await state();
+  const jsonPath = await download(() => page.click('header [data-cmd="save"]'), 'loyiha.json');
+  const json = readFileSync(jsonPath, 'utf8');
+  await page.reload();
+  await page.waitForFunction(() => window.rico);
+  await page.setInputFiles('#fileProject', jsonPath);
+  await page.waitForFunction(() => window.rico.store.state.phones.length > 0 && window.rico.audioBuffer);
+  await settle();
+  const loaded = await state();
+  const same = loaded.phones.length === saved.phones.length
+    && loaded.keyframes.length === saved.keyframes.length
+    && loaded.points.every((p, k) => Math.hypot(p.x - saved.points[k].x, p.y - saved.points[k].y) < 0.02)
+    && loaded.text === saved.text;
+  check(same, 'JSON saqlash → ochish bir xil holat beradi', `${(json.length / 1e6).toFixed(2)} MB`);
+  writeFileSync(join(out, 'yomon.json'), JSON.stringify({ app: 'rico-ai', version: 1, image: { dataUrl: 'https://example.com/x.png' } }));
+  await page.setInputFiles('#fileProject', join(out, 'yomon.json'));
+  await settle();
+  check(await page.locator('#toast.error').count() === 1, 'tashqi havolali loyiha rad etiladi');
+  // yuqoridagi rad etish konsolga kutilgan xato yozadi
+  errors.splice(0, errors.length, ...errors.filter((m) => !m.includes('yaroqsiz')));
+
+  console.log('\n— Eksport');
+  await page.click('#panels [data-panel="export"]');
+  check(await page.isDisabled('#exportBtn'), 'ruxsat belgisisiz eksport yopiq');
+  await page.check('#consent');
+  check(!(await page.isDisabled('#exportBtn')), 'belgi qo‘yilgach eksport ochiladi');
+  const t0 = Date.now();
+  await page.click('#exportBtn');
+  await page.waitForSelector('#result:not([hidden])', { timeout: 240000 });
+  const took = (Date.now() - t0) / 1000;
+  await shot('09-eksport');
+  const mp4Path = await download(() => page.click('#result a'), 'natija.mp4');
+  const mp4 = readFileSync(mp4Path);
+
+  const input = new Input({ source: new BufferSource(mp4), formats: ALL_FORMATS });
+  const video = await input.getPrimaryVideoTrack();
+  const audio = await input.getPrimaryAudioTrack();
+  const duration = await rico(() => window.rico.duration);
+  const times = [];
+  for await (const packet of new EncodedPacketSink(video).packets()) times.push(packet.timestamp);
+  times.sort((a, b) => a - b);
+  const vCodec = await video.getCodecParameterString();
+  const aCodec = await audio.getCodecParameterString();
+  check(vCodec.startsWith('avc1') && aCodec === 'mp4a.40.2', 'kodeklar H.264 + AAC', `${vCodec}, ${aCodec}`);
+  check(video.displayWidth === 1080 && video.displayHeight === 1920, '1080×1920');
+  check(times.length === Math.ceil(duration * 30 - 1e-6), 'kadrlar soni', `${times.length} kadr, ovoz ${duration.toFixed(2)} s`);
+  check(times.every((t, k) => Math.abs(t - k / 30) < 0.001), 'kadr vaqtlari aniq 30 kadr/s');
+  check(Math.abs((await audio.computeDuration()) - duration) < 0.08, 'ovoz davomiyligi mos', `${(await audio.computeDuration()).toFixed(3)} s`);
+  console.log(`      eksport ${took.toFixed(1)} s davom etdi, fayl ${(mp4.length / 1e6).toFixed(2)} MB`);
+
+  // Videodagi kadr ko‘rish funksiyasi chizgan kadrga mos keladimi
+  const b64 = mp4.toString('base64');
+  const frames = await rico(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const el = document.createElement('video');
+    el.muted = true;
+    el.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+    await new Promise((r) => (el.onloadeddata = r));
+    const { computeFrame, framing, makeBackdrop } = await import('/src/anim/frame.ts');
+    const { Renderer } = await import('/src/gl/renderer.ts');
+    const { buildMesh } = await import('/src/mesh/triangulate.ts');
+    const { prepareEyes } = await import('/src/gl/layers.ts');
+    const app = window.rico;
+    const st = app.store.state;
+    const gl = document.createElement('canvas');
+    gl.width = 1080;
+    gl.height = 1920;
+    const renderer = new Renderer(gl, true);
+    const mesh = buildMesh(st.points, { width: app.source.width, height: app.source.height, ring: st.ring });
+    renderer.setImage(app.source);
+    renderer.setMesh(mesh, prepareEyes(app.source, st.points));
+    const fit = framing(app.source.width, app.source.height, st.points, st.framing, 1080, 1920);
+    if (fit.contain) renderer.setBackdrop(makeBackdrop(app.source));
+    const small = (source) => {
+      const c = document.createElement('canvas');
+      c.width = 270;
+      c.height = 480;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(source, 0, 0, 270, 480);
+      return { data: x.getImageData(0, 0, 270, 480).data, url: c.toDataURL() };
+    };
+    const psnr = (a, b) => {
+      let e = 0;
+      for (let k = 0; k < a.length; k += 4) for (let c = 0; c < 3; c++) e += (a[k + c] - b[k + c]) ** 2;
+      return 10 * Math.log10((255 * 255) / (e / (a.length * 0.75) || 1e-9));
+    };
+    const results = [];
+    for (const n of [15, 75, 150, 240]) {
+      el.currentTime = (n + 0.5) / 30;
+      await new Promise((r) => (el.onseeked = r));
+      const fromVideo = small(el);
+      const f = computeFrame(mesh, st, app.motion, app.analysis, n / 30);
+      renderer.render(f.deformed, f.mouth, fit.view);
+      const expected = small(gl);
+      results.push({ n, db: psnr(fromVideo.data, expected.data), url: fromVideo.url });
+    }
+    return results;
+  }, b64);
+  for (const f of frames) writeFileSync(join(out, `10-video-kadr-${f.n}.png`), Buffer.from(f.url.split(',')[1], 'base64'));
+  check(frames.every((f) => f.db > 30), 'video kadrlari ko‘rish bilan mos', frames.map((f) => `#${f.n}: ${f.db.toFixed(1)} dB`).join(', '));
+
+  console.log('\n— Ovoz va video sinxronligi (chertki sinovi)');
+  const rate = 48000;
+  const clicks = [1.0, 2.0, 3.0];
+  const wav = Buffer.alloc(44 + rate * 4 * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  for (const t of clicks) {
+    for (let k = 0; k < 480; k++) wav.writeInt16LE(Math.round(Math.sin(k * 0.4) * 28000), 44 + (Math.round(t * rate) + k) * 2);
+  }
+  writeFileSync(join(out, 'chertki.wav'), wav);
+  await page.setInputFiles('#fileAudio', join(out, 'chertki.wav'));
+  await page.waitForFunction(() => window.rico.audioBuffer && Math.abs(window.rico.audioBuffer.duration - 4) < 0.01);
+  const onsets = await rico(async () => {
+    const blob = await window.rico.export();
+    const buffer = await new AudioContext().decodeAudioData(await blob.arrayBuffer());
+    const x = buffer.getChannelData(0);
+    const found = [];
+    for (let k = 0; k < x.length; k++) {
+      if (Math.abs(x[k]) > 0.2) {
+        found.push(k / buffer.sampleRate);
+        k += buffer.sampleRate / 2;
+      }
+    }
+    return found;
+  });
+  const offsets = onsets.map((t, k) => (t - clicks[k]) * 1000);
+  check(onsets.length === 3 && offsets.every((o) => Math.abs(o) < 34), 'ovoz siljishi bir kadrdan kichik', offsets.map((o) => `${o.toFixed(1)} ms`).join(', '));
+
+  console.log('\n— Eksportni to‘xtatish');
+  await page.click('#exportBtn');
+  await page.waitForSelector('#progress:not([hidden])');
+  await page.click('[data-cmd="cancel"]');
+  await page.waitForSelector('#progress', { state: 'hidden' });
+  check(!(await page.isDisabled('#exportBtn')) && await page.locator('#result[hidden]').count() === 1, 'to‘xtatish ishlaydi');
+
+  console.log('\n— O‘z rasmini yuklash va tez moslash');
+  const custom = await rico(async () => {
+    const { drawTestFace, testPoints } = await import('/src/face/testFace.ts');
+    const face = document.createElement('canvas');
+    drawTestFace(face);
+    const c = document.createElement('canvas');
+    c.width = 1400;
+    c.height = 1100;
+    const x = c.getContext('2d');
+    x.fillStyle = '#335';
+    x.fillRect(0, 0, 1400, 1100);
+    // boshqa o‘lcham va qiyalik
+    x.translate(700, 520);
+    x.rotate(0.12);
+    x.scale(0.8, 0.8);
+    x.translate(-450, -600);
+    x.drawImage(face, 0, 0);
+    const m = x.getTransform();
+    const truth = testPoints().map((p) => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f }));
+    return { png: c.toDataURL().split(',')[1], truth };
+  });
+  writeFileSync(join(out, 'qiya-yuz.png'), Buffer.from(custom.png, 'base64'));
+  await page.setInputFiles('#fileImage', join(out, 'qiya-yuz.png'));
+  await page.waitForSelector('#quickHint:not([hidden])');
+  await settle();
+  for (const name of ['pupilL', 'pupilR', 'mouth.cornerL', 'mouth.cornerR', 'chin.1']) {
+    const at = await screenOf(custom.truth[await pointId(name)]);
+    await page.mouse.click(at.x, at.y);
+    await settle();
+  }
+  s = await state();
+  const errs = s.points.map((p, k) => Math.hypot(p.x - custom.truth[k].x, p.y - custom.truth[k].y)).sort((a, b) => a - b);
+  check(errs[errs.length >> 1] < 8, '5 bosishli moslash (qiya yuzda)', `mediana ${errs[errs.length >> 1].toFixed(1)} px, eng katta ${errs.at(-1).toFixed(1)} px`);
+  await shot('11-tez-moslash');
+  check(!(await page.isChecked('#consent')), 'yangi rasmda ruxsat belgisi qayta so‘raladi');
+
+  console.log('\n— Rasm yuklashni bekor qilish');
+  await page.reload();
+  await page.waitForFunction(() => window.rico);
+  const errorsBefore = errors.length;
+  await page.setInputFiles('#fileImage', join(out, 'qiya-yuz.png'));
+  await page.waitForSelector('#quickHint:not([hidden])');
+  await page.keyboard.press('Escape');
+  await page.click('[data-cmd="undo"]');
+  await settle();
+  check(await page.isVisible('#empty') && errors.length === errorsBefore, 'bo‘sh holatga qaytish xatosiz');
+  await page.click('[data-cmd="redo"]');
+  await settle();
+  await page.waitForFunction(() => window.rico.stage.mesh);
+  check(errors.length === errorsBefore, 'qayta qaytarish xatosiz');
+
+  console.log('\n— Umumiy');
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await shot('12-kichik-ekran');
+  check(external.length === 0, 'tashqi so‘rovlar yo‘q', external.join(', '));
+  check(errors.length === 0, 'konsolda xato yo‘q', [...new Set(errors)].slice(0, 5).join(' | '));
+} catch (e) {
+  failures++;
+  console.log('XATO  sinov to‘xtadi:', e.message);
+  await page.screenshot({ path: join(out, 'xato.png') }).catch(() => {});
+  console.log(errors.slice(0, 5));
+} finally {
+  await browser.close();
+  await server.close();
+}
+console.log(failures ? `\n${failures} ta tekshiruv o‘tmadi` : '\nHamma tekshiruv o‘tdi');
+process.exit(failures ? 1 : 0);

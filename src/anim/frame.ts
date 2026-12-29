@@ -1,0 +1,54 @@
+/** Bitta kadr: ko‘rish oynasi ham, eksport ham aynan shu funksiyani chaqiradi. */
+import { frameOf, IDX, toImage, type Pt } from '../face/template';
+import { deform, type Deformed } from '../mesh/deform';
+import type { Mesh } from '../mesh/triangulate';
+import type { View } from '../gl/renderer';
+import { energyAt, type Analysis } from '../speech/audio';
+import { mouthAt, type MouthShape } from '../speech/visemes';
+import type { EditState } from '../state/store';
+import type { Motion } from './motion';
+import { poseAt } from './pose';
+
+export function computeFrame(
+  mesh: Mesh, state: EditState, motion: Motion, analysis: Analysis | null, t: number,
+): { deformed: Deformed; mouth: MouthShape } {
+  const base = poseAt(t, state.base, state.keyframes);
+  const { pose, blink } = motion.apply(t, base, state.motion, state.phones, state.words);
+  const mouth = mouthAt(state.phones, t, analysis ? energyAt(analysis, t) : 0.8);
+  return { deformed: deform(mesh, state.points, pose, mouth, blink), mouth };
+}
+
+export type FramingMode = 'auto' | 'cover' | 'contain';
+
+/** Rasmni 9:16 kadrga joylashtirish. */
+export function framing(
+  imageW: number, imageH: number, points: Pt[], mode: FramingMode, outW: number, outH: number,
+): { view: View; contain: boolean } {
+  const face = frameOf(points);
+  const center = toImage(face, 0, 0.45);
+  const cover = Math.max(outW / imageW, outH / imageH);
+  const headWidth = Math.hypot(points[IDX['head.7']].x - points[IDX['head.1']].x, points[IDX['head.7']].y - points[IDX['head.1']].y);
+  const contain = mode === 'contain' || (mode === 'auto' && headWidth * cover > outW * 0.96);
+  const scale = contain ? Math.min(outW / imageW, outH / imageH) : cover;
+  const place = (size: number, image: number, focus: number, target: number) => {
+    const scaled = image * scale;
+    if (scaled <= size + 0.5) return (size - scaled) / 2;
+    return Math.min(0, Math.max(size - scaled, target - focus * scale));
+  };
+  return {
+    view: { scale, x: place(outW, imageW, center.x, outW / 2), y: place(outH, imageH, center.y, outH * 0.45) },
+    contain,
+  };
+}
+
+/** "To‘liq rasm" rejimi uchun xiralashtirilgan fon. */
+export function makeBackdrop(source: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 270;
+  c.height = 480;
+  const ctx = c.getContext('2d')!;
+  const scale = Math.max(c.width / source.width, c.height / source.height) * 1.15;
+  ctx.filter = 'blur(14px) brightness(0.42) saturate(0.9)';
+  ctx.drawImage(source, (c.width - source.width * scale) / 2, (c.height - source.height * scale) / 2, source.width * scale, source.height * scale);
+  return c;
+}

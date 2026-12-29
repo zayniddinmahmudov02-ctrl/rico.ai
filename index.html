@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Tashqi manzillarga so‘rov brauzer darajasida taqiqlanadi -->
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236366f1'/%3E%3Cpath d='M7 18q9 10 18 0' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <title>rico-ai — gapiradigan portret studiyasi</title>
+  </head>
+  <body>
+    <header>
+      <div class="logo">rico<span>-ai</span></div>
+      <button data-cmd="image">Rasm yuklash</button>
+      <button data-cmd="audio">Ovoz yuklash</button>
+      <button data-cmd="sample" title="Chizilgan sinov yuzi va sun’iy sinov ovozi">Namuna</button>
+      <span class="sep"></span>
+      <button data-cmd="open">Loyihani ochish</button>
+      <button data-cmd="save" title="Ctrl+S">Saqlash</button>
+      <span class="sep"></span>
+      <button data-cmd="undo" title="Ctrl+Z">↶ Bekor qilish</button>
+      <button data-cmd="redo" title="Ctrl+Y">↷ Qaytarish</button>
+      <span class="grow"></span>
+      <span class="private" title="Server, tashqi API va AI modeli ishlatilmaydi">🔒 Rasm va ovoz kompyuterdan chiqmaydi</span>
+      <input type="file" id="fileImage" accept="image/png,image/jpeg,image/webp" hidden />
+      <input type="file" id="fileAudio" accept="audio/*,video/mp4,video/webm" hidden />
+      <input type="file" id="fileProject" accept=".json,application/json" hidden />
+    </header>
+
+    <main>
+      <aside class="left">
+        <h2>Yuz nuqtalari</h2>
+        <button class="wide accent" data-cmd="quick">Tez moslash (5 bosish)</button>
+        <div class="row">
+          <button data-cmd="zoomOut" title="Kichraytirish">−</button>
+          <button data-cmd="zoomFit">Ekranga</button>
+          <button data-cmd="zoomIn" title="Kattalashtirish">+</button>
+        </div>
+        <label class="small">Butun andoza</label>
+        <div class="row">
+          <button data-cmd="smaller" title="Andozani kichraytirish">Kichik</button>
+          <button data-cmd="bigger" title="Andozani kattalashtirish">Katta</button>
+          <button data-cmd="rotL" title="Chapga burish">⟲</button>
+          <button data-cmd="rotR" title="O‘ngga burish">⟳</button>
+        </div>
+        <label class="check"><input type="checkbox" id="moveAll" /> Hamma nuqtani birga surish</label>
+        <label class="check"><input type="checkbox" id="showMesh" /> To‘rni ko‘rsatish</label>
+        <label class="small">Himoya halqasi <output id="ringOut"></output></label>
+        <input type="range" id="ring" min="1.08" max="1.6" step="0.01" />
+        <p class="warn" id="warnings" hidden></p>
+        <h3>Guruhlar <button class="link" data-cmd="allGroups">hammasi</button></h3>
+        <ul id="groups"></ul>
+        <p class="hint">Shift bilan surish — butun guruh. Strelkalar — 1 px (Shift — 10 px). G‘ildirak — kattalashtirish. Guruh nomini bosing — faqat o‘sha ko‘rinadi.</p>
+      </aside>
+
+      <section class="center">
+        <nav class="tabs" id="modes">
+          <button data-mode="edit" class="on">Nuqtalar</button>
+          <button data-mode="preview">Ko‘rinish 9:16</button>
+        </nav>
+        <div id="stage">
+          <canvas id="gl"></canvas>
+          <canvas id="overlay"></canvas>
+          <div id="empty">
+            <p><b>Yuz rasmini yuklang</b> yoki bu yerga tashlang</p>
+            <p>Old tomondan, og‘iz yopiq holdagi rasm eng yaxshi natija beradi.</p>
+            <button class="accent" data-cmd="sample">Namuna bilan boshlash</button>
+          </div>
+          <div id="quickHint" hidden></div>
+        </div>
+      </section>
+
+      <aside class="right">
+        <nav class="tabs" id="panels">
+          <button data-panel="speech" class="on">Nutq</button>
+          <button data-panel="face">Mimika</button>
+          <button data-panel="motion">Harakat</button>
+          <button data-panel="export">Eksport</button>
+        </nav>
+
+        <div class="panel" data-panel="speech">
+          <label class="small" for="text">Matn (o‘zbek lotin alifbosida)</label>
+          <textarea id="text" rows="9" spellcheck="false" placeholder="Assalomu alaykum! Bugun…"></textarea>
+          <button class="wide accent" data-cmd="timing">Vaqtni hisoblash</button>
+          <p class="hint" id="speechInfo"></p>
+          <p class="hint">Tinish belgilari ovozdagi pauzalarga moslanadi. Urg‘u berish uchun so‘zni <b>*shunday*</b> yoki BOSH HARFLAR bilan yozing, yoki vaqt chizig‘ida so‘zni bosing.</p>
+          <p class="hint">Hisob ovoz balandligiga tayanadi (AIsiz), shuning uchun taxminiy. Noto‘g‘ri joylarni vaqt chizig‘ida qo‘lda suring.</p>
+        </div>
+
+        <div class="panel" data-panel="face" hidden>
+          <label class="small">Tayyor holatlar</label>
+          <div class="row wrap" id="presets"></div>
+          <p class="target" id="target"></p>
+          <div class="row">
+            <button data-cmd="addKey">＋ Shu vaqtga holat qo‘shish</button>
+            <button data-cmd="resetPose">Tozalash</button>
+          </div>
+          <div id="sliders"></div>
+        </div>
+
+        <div class="panel" data-panel="motion" hidden>
+          <p class="hint">Harakatlar avtomatik qo‘shiladi. 0 — o‘chirilgan, 1 — tabiiy, 2 — kuchli.</p>
+          <div id="motions"></div>
+        </div>
+
+        <div class="panel" data-panel="export" hidden>
+          <p class="hint">MP4 · 1080×1920 · 30 kadr/s · H.264 + AAC</p>
+          <label class="small" for="framing">Kadrlash</label>
+          <select id="framing">
+            <option value="auto">Avtomatik</option>
+            <option value="cover">Kadrni to‘ldirish (yuz markazda)</option>
+            <option value="contain">To‘liq rasm, xira fon</option>
+          </select>
+          <label class="check consent"><input type="checkbox" id="consent" /> Bu mening rasmim yoki egasi ruxsat bergan</label>
+          <button class="wide accent" data-cmd="export" id="exportBtn" disabled>MP4 eksport qilish</button>
+          <p class="warn" id="exportWhy"></p>
+          <div id="progress" hidden>
+            <progress max="1" value="0"></progress>
+            <span></span>
+            <button data-cmd="cancel">To‘xtatish</button>
+          </div>
+          <div id="result" hidden>
+            <video controls playsinline></video>
+            <a class="button accent" download="rico-ai.mp4">MP4 faylni yuklab olish</a>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <div class="transport">
+        <button data-cmd="play" id="play" title="Probel">▶</button>
+        <span id="clock">0.00 / 0.00</span>
+        <div id="inspector"></div>
+        <span class="grow"></span>
+        <button data-cmd="tlOut" title="Uzoqlashtirish">−</button>
+        <button data-cmd="tlFit">Hammasi</button>
+        <button data-cmd="tlIn" title="Yaqinlashtirish">+</button>
+      </div>
+      <div class="timeline"><canvas id="timeline"></canvas></div>
+    </footer>
+
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
