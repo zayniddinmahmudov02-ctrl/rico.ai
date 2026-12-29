@@ -1,8 +1,8 @@
 {
-  "name": "rico-ai-muharrir",
+  "name": "rico-ai",
   "private": true,
   "version": "1.0.0",
-  "description": "rico ai — to‘liq brauzerda ishlaydigan AI video muharriri",
+  "description": "Yuz rasmini ovozga mos gapirtiradigan, to‘liq brauzerda ishlaydigan studiya",
   "type": "module",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
@@ -12,16 +12,17 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node tests/e2e.mjs",
-    "check:prod": "node tests/prod.mjs"
+    "e2e": "node tests/e2e.mjs && node tests/mobile.mjs",
+    "e2e:mobile": "node tests/mobile.mjs"
   },
   "dependencies": {
     "@fontsource/sora": "^6.0.1",
-    "@mediabunny/aac-encoder": "^1.66.8",
-    "mediabunny": "^1.66.8",
-    "onnxruntime-web": "^1.31.1"
+    "@kninnug/constrainautor": "^4.1.0",
+    "delaunator": "^5.1.0",
+    "mediabunny": "^1.66.8"
   },
   "devDependencies": {
+    "@types/delaunator": "^5.0.3",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

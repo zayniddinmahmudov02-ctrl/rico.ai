@@ -1,112 +1,97 @@
-# rico-ai
+# rico ai — brauzerdagi AI video muharrir
 
-Yuz rasmini ovozga mos gapirtiradigan va mimika qildiradigan veb-studiya.
-AI modeli, server va tashqi API yo‘q: hammasi brauzerda ishlaydi, rasm va ovoz
-qurilmadan chiqmaydi (tashqi so‘rovlar CSP bilan taqiqlangan).
+Montaj, eksport va AI modellari foydalanuvchining brauzerida ishlaydi. Fayllar hech qayerga
+yuklanmaydi, server va pullik API yo‘q. Internet faqat birinchi safar AI modellarini
+Hugging Face’dan yuklab olish uchun kerak. Modellar Cache API’da saqlanadi.
+
+Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
+
+## Imkoniyatlar
+
+| Bo‘lim | Nima qiladi |
+| --- | --- |
+| Media, Klip | Video, rasm va musiqa qo‘shish. Vaqt chizig‘ida kesish, bo‘lish (`S`), sudrab tartiblash, 7 xil o‘tish, rasmga sekin yaqinlashish, ovoz balandligi |
+| Loyiha | 9:16, 16:9 va 1:1 kadr, logo (burchak, o‘lcham, shaffoflik), yangi loyiha |
+| Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, SRT import va eksport |
+| Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
+| Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
+| Rang | Yorug‘lik, kontrast, to‘yinganlik, harorat, 7 filtr, `.cube` LUT, «Avto rang», hamma klipga qo‘llash |
+| Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
+
+Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor (`Ctrl+Z`, `Ctrl+Y`).
 
 ## Ishga tushirish
 
-```bash
+```sh
 npm install
-npm run dev      # http://localhost:5173
+npm run dev          # http://localhost:5273
+npm test             # unit testlar (vitest)
+npm run e2e          # haqiqiy Chrome’da to‘liq sinov
+npm run e2e -- ai    # + AI modellari (birinchi safar ~290 MB yuklanadi)
+npm run build && npm run check:prod   # yig‘ilmani CSP bilan sinash
 ```
 
-Talab: Node 20.19+ yoki 22.12+ (testlar uchun 22.12+) va WebGL2’li brauzer.
-MP4 eksporti uchun WebCodecs’ning H.264 va AAC kodlovchilari kerak:
-**Chrome yoki Edge (Windows, macOS, Android)** yoki **iPhone/iPad’da iOS 26+**.
-Linux va Firefox’da eksport odatda ishlamaydi.
+Edge’da sinash uchun: `CHANNEL=msedge npm run e2e -- ai`.
+Sinov natijalari va skrinshotlar `tests/out/` papkasiga yoziladi.
 
-## Ishlash tartibi
+## Cloudflare’ga joylash
 
-Yuqoridagi qadamlar qatori: **Rasm → Ovoz → Nuqtalar → Jonlantirish → Eksport**
-(istalgan qadamga qaytish mumkin, bajarilganlari ✓ bilan belgilanadi).
+Sayt to‘liq statik. `public/_headers` quyidagi sarlavhalarni beradi:
 
-1. **Rasm**: yuklangach "Nuqtalar" qadami ochiladi — **Tez moslash**:
-   qorachiqlar, og‘iz burchaklari va iyak ustiga 5 marta bosing.
-2. **Ovoz**: ovoz faylini yuklang, matnni yozib **Vaqtni hisoblash**ni bosing.
-   Vaqt chizig‘ida tovushlarni qo‘lda aniqlashtiring.
-3. **Nuqtalar** (chap panel faqat shu qadamda ochiladi): nuqtalarni surib
-   aniqlang. Qovoq nuqtalarini ko‘zning ochiq chetiga, ichki lab nuqtalarini
-   lablar tutashgan chiziqqa, bosh konturini soch bilan birga qo‘ying.
-4. **Jonlantirish**: **Avto mimika** — ★ so‘zlarda qosh va bosh, boshida va
-   oxirida tabassum (natija vaqt chizig‘ida tahrirlanadi); **Mimika**,
-   **Harakat** va **Reklama** (subtitr, sarlavha, chegirma belgisi, yakuniy
-   chaqiriq, fon musiqasi, Reels xavfsiz zonasi).
-5. **Eksport**: ruxsat belgisini qo‘ying → MP4 (1080×1920, 30 kadr/s, H.264 + AAC).
-   Tayyor video markazda katta ochiladi, yuklab olish tugmasi ostida.
+- `Cross-Origin-Opener-Policy: same-origin` va `Cross-Origin-Embedder-Policy: require-corp`.
+  Ko‘p oqimli WASM shularsiz ishlamaydi.
+- CSP: tashqariga faqat Hugging Face’ga ulanishga ruxsat bor.
 
-Sinash uchun **Namuna** tugmasi chizilgan yuz va sun’iy ovozni yuklaydi
-(u tushunarli nutq emas, faqat bo‘g‘inli signal).
+Workers (statik fayllar):
 
-| Tugma | Vazifa |
-|---|---|
-| Probel | ijro / to‘xtatish (tugma bosilgandan keyin ham) |
-| Home | boshiga qaytish |
-| Ctrl+Z, Ctrl+Y | bekor qilish, qaytarish |
-| Ctrl+S | loyihani saqlash (JSON) |
-| Strelkalar | nuqtani yoki tanlangan tovushni surish |
-| Delete | tanlangan tovush yoki holatni o‘chirish |
-| Shift + surish | nuqtalar guruhini / keyingi tovushlarni ham surish |
+```sh
+npm run build
+npx wrangler deploy
+```
 
-Vaqt chizig‘i tugmalari: ⏮ boshiga, ⟳ takrorlash, **0.5×** sekin ijro (ton
-saqlanadi, fon musiqasisiz), **Ranglar** — tovush ranglari izohi. Sig‘magan
-so‘z yoki tovush ustiga sichqonchani olib borsangiz, to‘liq yozuvi chiqadi.
+Pages orqali ham joylasa bo‘ladi:
 
-## Telefonda
+- Root directory: bo‘sh qoldiriladi (loyiha ildizi)
+- Build command: `npm run build`
+- Output directory: `dist`
 
-Tor ekranda joylashuv o‘zi almashadi: tepada rasm, pastda **Nuqta, Vaqt, Nutq,
-Mimika, Harakat, Eksport** bo‘limlari (yotiq holatda bo‘limlar o‘ng tomonda).
-Ochiq bo‘lim tugmasini qayta bossangiz u yig‘iladi va rasm kattaroq ko‘rinadi.
-Namuna, ochish va saqlash — **⋯** menyusida.
-
-| Harakat | Vazifa |
-|---|---|
-| Bir barmoq bilan nuqtani tortish | surish (lupa aniq joyni ko‘rsatadi) |
-| Ikki barmoq | rasmni yoki vaqt chizig‘ini kattalashtirish va surish |
-| Vaqt chizig‘ida surish | aylantirish |
-| Tovushni bosish, keyin chetidan tortish | chegarasini o‘zgartirish |
-| So‘zni bosish | urg‘u |
-
-"Butun guruhni birga surish" belgisi Shift o‘rnida, ◀▲▼▶ tugmalari strelkalar
-o‘rnida ishlaydi. Eksport tugaguncha brauzerdan chiqmang.
-
-## Cheklovlar
-
-- Vaqt taqsimoti ovoz balandligi va pauzalarga tayanadi. Shovqinli yozuv,
-  fon musiqasi yoki juda tez gapirishda qo‘lda moslash kerak bo‘ladi.
-- Eng yaxshi natija: old tomondan olingan, og‘zi yopiq, ko‘zi ochiq portret.
-  Kuchli yon burilishda deformatsiya sun’iy ko‘rinadi.
-- Ko‘zoynak, yuzni to‘sgan soch yoki qo‘l ham teri bilan birga deformatsiyalanadi.
-- Bosh atrofidagi "himoya halqasi"dan tashqari hech narsa o‘zgarmaydi. Halqa
-  ichidagi fon (bosh bilan halqa orasi) bosh qimirlaganda biroz cho‘ziladi.
-- Og‘iz ichi (tish, til) umumiy model tishlari (Erkak/Ayol), rasmdagi odamning
-  o‘z tishlari emas. O‘lchami va balandligi "Jonlantirish → Mimika → Tish va til"
-  bo‘limida sozlanadi va loyiha bilan saqlanadi. Tasvirlar: USC ICT-FaceKit (MIT),
-  `public/assets/mouth/LICENSE-ICT-FaceKit.txt` — o‘chirmang.
+Eng katta fayl `ort-wasm-simd-threaded.wasm`, 14,8 MB. Cloudflare’ning bitta fayl uchun
+chegarasi 25 MiB, bu fayl unga sig‘adi.
 
 ## Tuzilma
 
 ```
-src/face    nuqtalar andozasi, sinov yuzi
-src/mesh    Delaunay to‘ri va deformatsiya
-src/gl      WebGL2 chizuvchi, ko‘z qatlamlari
-src/speech  o‘zbek matni, vizemalar, ovoz tahlili, vaqt taqsimoti
-src/anim    mimika, tabiiy harakat, kadr
-src/mouth   ogiz.js (tish va til), mimika.js (og‘iz shakli, yuz harakati) ulanishi
-src/state   holat, bekor qilish, loyiha fayli
-src/export  WebCodecs → MP4, video kadri (yuz + reklama qatlami)
-src/ad      subtitr, sarlavha, chegirma, chaqiriq, fon musiqasi
-src/ui      interfeys, nuqta muharriri, vaqt chizig‘i
+src/
+  core/      loyiha turlari, vaqt chizig‘i hisobi, undo/redo, IndexedDB
+  media/     fayllarni o‘qish (Mediabunny), ovozni dekodlash
+  render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr va logo chizish
+  audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
+  player/    ko‘rish (ovoz soati bilan sinxron)
+  export/    MP4 eksport (ko‘rish bilan bir xil kompozitor va miks)
+  ai/        Web Worker’lardagi modellar: mel, CTC, bo‘laklash, ovoz sintezi, kesh
+  ai/vendor/ Gapiring brauzer kodi (MIT, o‘zgarishlar fayl boshida yozilgan)
+  features/  subtitr, avtomatik montaj, matndan video, raqamlarni so‘zga aylantirish
+  ui/        panellar va oynalar (freymvorksiz)
+tests/       *.check.ts — unit, e2e.mjs va prod.mjs — brauzer sinovlari
+portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z README’si bilan)
 ```
 
-Kutubxonalar: `delaunator`, `@kninnug/constrainautor` (to‘r), `mediabunny`
-(MP4 konteyneri).
+## Modellar va litsenziyalar
 
-## Tekshiruv
+- **Subtitr:** [mrmuminov/uzbek-fastconformer-ctc-uz](https://huggingface.co/mrmuminov/uzbek-fastconformer-ctc-uz),
+  CC BY 4.0. NVIDIA `stt_uz_fastconformer_hybrid_large_pc` asosida (CC BY 4.0). Fayl versiyasi qotirilgan.
+- **Ovoz:** [islomov/gapi-uz-gapiring-v2](https://huggingface.co/islomov/gapi-uz-gapiring-v2), Edge modellari.
+  “Gapiring by Gapi (https://gapi.uz), an adaptation of Kyutai Pocket TTS, CC BY 4.0”. Brauzer kodi MIT.
+- **Kutubxonalar:** Mediabunny va @mediabunny/aac-encoder (MPL-2.0, ichida FFmpeg, LGPL), ONNX Runtime Web (MIT).
 
-```bash
-npm test         # matn, vaqt taqsimoti, to‘r, mimika
-npm run e2e      # tizimdagi Chrome/Edge’da to‘liq sinov (kompyuter va telefon o‘lchami)
-npm run e2e:mobile   # faqat telefon sinovi: sensorli ekran taqlidi, haqiqiy telefon emas
-npm run build    # tip tekshiruvi + production yig‘ma
-```
+Bu ma’lumotlar ilovaning «Haqida» oynasida ham bor.
+
+## Cheklovlar
+
+- Brauzerning o‘zida AAC kodlovchi bo‘lmasa, FFmpeg asosidagi zaxira kodlovchi yuklanadi (~1 MB).
+  U sekinroq ishlaydi.
+- Subtitr modeli tinish belgilarini oz qo‘yadi va raqamlarni so‘z bilan yozadi.
+- Matndan video: subtitrdagi so‘z vaqtlari gap ovozining uzunligiga qarab taqsimlanadi.
+  Gap chegaralari aniq, gap ichidagi so‘zlar taxminiy. Aniqroq vaqt kerak bo‘lsa,
+  «Subtitr» bo‘limida «Subtitr yozish»ni bosing.
+- Juda uzun (1 soatdan ortiq) video bilan ishlash ko‘p xotira talab qiladi.

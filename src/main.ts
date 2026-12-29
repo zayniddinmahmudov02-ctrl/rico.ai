@@ -1,9 +1,20 @@
-import '@fontsource/sora/latin-800.css'; // logotip yozuvi; lokal fayl (CSP tashqi shriftni taqiqlaydi)
+import '@fontsource/sora/latin-800.css';
 import './styles.css';
+import { setupMobile } from './ui/mobile';
 import { App } from './ui/app';
+import { AutoPanel } from './ui/autoPanel';
+import { ColorPanel } from './ui/colorPanel';
+import { ScriptPanel } from './ui/scriptPanel';
+import { SubtitlePanel } from './ui/subtitlePanel';
 
 try {
-  const app = new App();
+  const app = new App([
+    { id: 'subtitles', label: 'Subtitr', side: 'left', create: (ctx) => new SubtitlePanel(ctx) },
+    { id: 'auto', label: 'Avto', side: 'left', create: (ctx) => new AutoPanel(ctx) },
+    { id: 'script', label: 'Matn', side: 'left', create: (ctx) => new ScriptPanel(ctx) },
+    { id: 'color', label: 'Rang', side: 'right', create: (ctx) => new ColorPanel(ctx) },
+  ]);
+  setupMobile(app);
   // avtomatik sinovlar uchun (faqat ishlab chiqish rejimida)
   if (import.meta.env.DEV) Object.assign(window, { rico: app });
 } catch (e) {
