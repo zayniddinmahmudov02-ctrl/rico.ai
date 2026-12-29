@@ -1,3 +1,4 @@
+import '@fontsource/sora/latin-800.css'; // logotip yozuvi; lokal fayl (CSP tashqi shriftni taqiqlaydi)
 import './styles.css';
 import { App } from './ui/app';
 

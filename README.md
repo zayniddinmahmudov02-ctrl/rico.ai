@@ -2,7 +2,7 @@
 
 Yuz rasmini ovozga mos gapirtiradigan va mimika qildiradigan veb-studiya.
 AI modeli, server va tashqi API yo‘q: hammasi brauzerda ishlaydi, rasm va ovoz
-kompyuterdan chiqmaydi (tashqi so‘rovlar CSP bilan taqiqlangan).
+qurilmadan chiqmaydi (tashqi so‘rovlar CSP bilan taqiqlangan).
 
 ## Ishga tushirish
 
@@ -11,8 +11,10 @@ npm install
 npm run dev      # http://localhost:5173
 ```
 
-Talab: Node 20.19+ yoki 22.12+ (testlar uchun 22.12+) va **Chrome yoki Edge (Windows yoki macOS)**. MP4 eksporti
-uchun WebCodecs’ning AAC kodlovchisi kerak; Linux va Firefox’da u odatda yo‘q.
+Talab: Node 20.19+ yoki 22.12+ (testlar uchun 22.12+) va WebGL2’li brauzer.
+MP4 eksporti uchun WebCodecs’ning H.264 va AAC kodlovchilari kerak:
+**Chrome yoki Edge (Windows, macOS, Android)** yoki **iPhone/iPad’da iOS 26+**.
+Linux va Firefox’da eksport odatda ishlamaydi.
 
 ## Ishlash tartibi
 
@@ -36,6 +38,24 @@ Sinash uchun **Namuna** tugmasi chizilgan yuz va sun’iy ovozni yuklaydi
 | Strelkalar | nuqtani yoki tanlangan tovushni surish |
 | Delete | tanlangan tovush yoki holatni o‘chirish |
 | Shift + surish | nuqtalar guruhini / keyingi tovushlarni ham surish |
+
+## Telefonda
+
+Tor ekranda joylashuv o‘zi almashadi: tepada rasm, pastda **Nuqta, Vaqt, Nutq,
+Mimika, Harakat, Eksport** bo‘limlari (yotiq holatda bo‘limlar o‘ng tomonda).
+Ochiq bo‘lim tugmasini qayta bossangiz u yig‘iladi va rasm kattaroq ko‘rinadi.
+Namuna, ochish va saqlash — **⋯** menyusida.
+
+| Harakat | Vazifa |
+|---|---|
+| Bir barmoq bilan nuqtani tortish | surish (lupa aniq joyni ko‘rsatadi) |
+| Ikki barmoq | rasmni yoki vaqt chizig‘ini kattalashtirish va surish |
+| Vaqt chizig‘ida surish | aylantirish |
+| Tovushni bosish, keyin chetidan tortish | chegarasini o‘zgartirish |
+| So‘zni bosish | urg‘u |
+
+"Butun guruhni birga surish" belgisi Shift o‘rnida, ◀▲▼▶ tugmalari strelkalar
+o‘rnida ishlaydi. Eksport tugaguncha brauzerdan chiqmang.
 
 ## Cheklovlar
 
@@ -68,6 +88,7 @@ Kutubxonalar: `delaunator`, `@kninnug/constrainautor` (to‘r), `mediabunny`
 
 ```bash
 npm test         # matn, vaqt taqsimoti, to‘r, mimika
-npm run e2e      # tizimdagi Chrome/Edge’da to‘liq sinov, natijalar tests/out/
+npm run e2e      # tizimdagi Chrome/Edge’da to‘liq sinov (kompyuter va telefon o‘lchami)
+npm run e2e:mobile   # faqat telefon sinovi: sensorli ekran taqlidi, haqiqiy telefon emas
 npm run build    # tip tekshiruvi + production yig‘ma
 ```

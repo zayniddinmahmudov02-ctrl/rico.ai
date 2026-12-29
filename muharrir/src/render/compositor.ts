@@ -1,0 +1,378 @@
+/**
+ * WebGL2 kadr yig‘uvchi: har klip rang bilan alohida teksturaga chiziladi,
+ * keyin o‘tish aralashtiriladi va ustiga subtitr/logo qatlami qo‘yiladi.
+ * Ko‘rish va eksport shu bitta koddan foydalanadi.
+ */
+import type { ColorSettings, TransitionType } from '../core/types';
+import { FILTERS } from './color';
+import type { Lut } from './lut';
+
+export interface Layer {
+  source: TexImageSource;
+  width: number;
+  height: number;
+  fit: 'cover' | 'contain';
+  zoom: number;
+  color: ColorSettings;
+  lut: Lut | null;
+}
+
+export interface FramePlan {
+  from: Layer | null;
+  /** o‘tish paytida kelayotgan klip */
+  to: Layer | null;
+  transition: TransitionType;
+  progress: number;
+  overlay: TexImageSource | null;
+  /** overlay o‘zgargandagina qayta yuklanadi */
+  overlayKey: string;
+}
+
+const VERTEX = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+// tc — chap yuqoridan hisoblangan koordinata (rasm teksturalari shunday yotadi)
+const LAYER = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTex, uBack;
+uniform sampler3D uLut;
+uniform vec2 uScale;
+uniform float uHasBack;
+uniform vec4 uAdjust;      // brightness, contrast, saturation, temperature
+uniform float uTint;
+uniform vec4 uFilter;      // brightness, contrast, saturation, temperature
+uniform vec3 uLook;        // fade, sepia, vignette
+uniform float uLutSize, uLutStrength;
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+vec3 adjust(vec3 c, vec4 a) {
+  c *= vec3(1.0 + 0.2 * a.w, 1.0, 1.0 - 0.2 * a.w);
+  c += a.x * 0.25;
+  c = (c - 0.5) * (1.0 + a.y) + 0.5;
+  return mix(vec3(dot(c, LUMA)), c, 1.0 + a.z);
+}
+
+void main() {
+  vec2 tc = vec2(vUv.x, 1.0 - vUv.y);
+  vec2 uv = (tc - 0.5) * uScale + 0.5;
+  bool inside = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+  if (!inside) {
+    // xira fon: orqa tekstura pastdan yuqoriga yotadi
+    outColor = vec4(uHasBack > 0.5 ? texture(uBack, vUv).rgb * 0.45 : vec3(0.0), 1.0);
+    return;
+  }
+  vec3 c = texture(uTex, uv).rgb;
+  c.g *= 1.0 - 0.15 * uTint;
+  c = adjust(c, uAdjust);
+  c = adjust(c, uFilter);
+  c = mix(c, vec3(dot(c, vec3(0.393, 0.769, 0.189)), dot(c, vec3(0.349, 0.686, 0.168)), dot(c, vec3(0.272, 0.534, 0.131))), uLook.y);
+  c = c * (1.0 - uLook.x) + uLook.x * 0.6;
+  c = clamp(c, 0.0, 1.0);
+  if (uLutStrength > 0.0) {
+    vec3 at = c * (uLutSize - 1.0) / uLutSize + 0.5 / uLutSize;
+    c = mix(c, texture(uLut, at).rgb, uLutStrength);
+  }
+  float d = distance(tc, vec2(0.5));
+  c *= 1.0 - uLook.z * smoothstep(0.35, 0.75, d);
+  outColor = vec4(c, 1.0);
+}`;
+
+const BLUR = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTex;
+uniform vec2 uStep;
+void main() {
+  vec3 sum = vec3(0.0);
+  float total = 0.0;
+  for (int x = -3; x <= 3; x++) for (int y = -3; y <= 3; y++) {
+    float w = exp(-float(x * x + y * y) / 8.0);
+    sum += texture(uTex, vUv + vec2(x, y) * uStep).rgb * w;
+    total += w;
+  }
+  outColor = vec4(sum / total, 1.0);
+}`;
+
+const MIX = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uFrom, uTo;
+uniform float uProgress, uAspect;
+uniform int uType;
+
+void main() {
+  float p = uProgress;
+  vec3 a = texture(uFrom, vUv).rgb;
+  vec3 b = texture(uTo, vUv).rgb;
+  vec3 c = a;
+  if (uType == 1) c = mix(a, b, p);
+  else if (uType == 2) c = p < 0.5 ? a * (1.0 - p * 2.0) : b * (p * 2.0 - 1.0);
+  else if (uType == 3) {
+    float x = vUv.x + smoothstep(0.0, 1.0, p);
+    c = x < 1.0 ? texture(uFrom, vec2(x, vUv.y)).rgb : texture(uTo, vec2(x - 1.0, vUv.y)).rgb;
+  } else if (uType == 4) {
+    // yangi kadr pastdan ko‘tariladi
+    float s = smoothstep(0.0, 1.0, p);
+    c = vUv.y < s ? texture(uTo, vec2(vUv.x, vUv.y + 1.0 - s)).rgb : texture(uFrom, vec2(vUv.x, vUv.y - s)).rgb;
+  } else if (uType == 5) c = mix(a, b, smoothstep(vUv.x - 0.03, vUv.x + 0.03, p * 1.06 - 0.03));
+  else if (uType == 6) {
+    float s = smoothstep(0.0, 1.0, p);
+    a = texture(uFrom, (vUv - 0.5) / (1.0 + s * 0.6) + 0.5).rgb;
+    b = texture(uTo, (vUv - 0.5) / (1.3 - 0.3 * s) + 0.5).rgb;
+    c = mix(a, b, s);
+  } else if (uType == 7) {
+    float d = length((vUv - 0.5) * vec2(uAspect, 1.0));
+    float r = p * (length(vec2(uAspect, 1.0)) * 0.5 + 0.03);
+    c = mix(a, b, 1.0 - smoothstep(r - 0.015, r, d));
+  }
+  outColor = vec4(c, 1.0);
+}`;
+
+const OVERLAY = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTex;
+void main() {
+  outColor = texture(uTex, vec2(vUv.x, 1.0 - vUv.y));
+}`;
+
+const TRANSITIONS: TransitionType[] = ['none', 'fade', 'black', 'slide', 'slideUp', 'wipe', 'zoom', 'circle'];
+
+interface Target {
+  fbo: WebGLFramebuffer;
+  texture: WebGLTexture;
+  width: number;
+  height: number;
+}
+
+interface Program {
+  program: WebGLProgram;
+  uniform: (name: string) => WebGLUniformLocation | null;
+}
+
+export class Compositor {
+  private gl: WebGL2RenderingContext;
+  private layer: Program;
+  private blur: Program;
+  private mix: Program;
+  private overlay: Program;
+  private sourceTex: WebGLTexture;
+  private overlayTex: WebGLTexture;
+  private overlayKey = '';
+  private targets: Target[] = [];
+  private small: Target[] = [];
+  private luts = new Map<Lut, WebGLTexture>();
+  private identity: WebGLTexture;
+
+  constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null;
+    if (!gl) throw new Error('WebGL2 ishlamayapti. Chrome/Edge sozlamalarida apparat tezlashtirishni yoqing.');
+    this.gl = gl;
+    this.layer = this.build(LAYER);
+    this.blur = this.build(BLUR);
+    this.mix = this.build(MIX);
+    this.overlay = this.build(OVERLAY);
+    this.sourceTex = this.texture();
+    this.overlayTex = this.texture();
+    this.identity = this.lutTexture({
+      size: 2,
+      data: new Uint8Array([0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 255, 255, 0, 255, 0, 0, 255, 255, 255, 0, 255, 255, 0, 255, 255, 255, 255, 255, 255, 255]),
+    });
+    gl.bindVertexArray(gl.createVertexArray());
+  }
+
+  resize(width: number, height: number) {
+    if (this.canvas.width === width && this.canvas.height === height && this.targets.length) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
+    const gl = this.gl;
+    for (const t of [...this.targets, ...this.small]) {
+      gl.deleteFramebuffer(t.fbo);
+      gl.deleteTexture(t.texture);
+    }
+    this.targets = [this.target(width, height), this.target(width, height)];
+    const w = Math.max(16, Math.round(width / 16));
+    const h = Math.max(16, Math.round(height / 16));
+    this.small = [this.target(w, h), this.target(w, h)];
+    this.overlayKey = '';
+  }
+
+  render(plan: FramePlan) {
+    const gl = this.gl;
+    const { width, height } = this.canvas;
+    this.drawLayer(plan.from, this.targets[0]);
+    if (plan.to) this.drawLayer(plan.to, this.targets[1]);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(this.mix.program);
+    this.bind(0, this.targets[0].texture);
+    this.bind(1, this.targets[plan.to ? 1 : 0].texture);
+    gl.uniform1i(this.mix.uniform('uFrom'), 0);
+    gl.uniform1i(this.mix.uniform('uTo'), 1);
+    gl.uniform1i(this.mix.uniform('uType'), plan.to ? TRANSITIONS.indexOf(plan.transition) : 0);
+    gl.uniform1f(this.mix.uniform('uProgress'), plan.progress);
+    gl.uniform1f(this.mix.uniform('uAspect'), width / height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (!plan.overlay) return;
+    this.bind(0, this.overlayTex);
+    if (plan.overlayKey !== this.overlayKey) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, plan.overlay);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      this.overlayKey = plan.overlayKey;
+    }
+    gl.useProgram(this.overlay.program);
+    gl.uniform1i(this.overlay.uniform('uTex'), 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+  }
+
+  dispose() {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
+  private drawLayer(layer: Layer | null, target: Target) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, target.width, target.height);
+    if (!layer) {
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    this.bind(0, this.sourceTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source);
+
+    const scaleX = target.width / layer.width;
+    const scaleY = target.height / layer.height;
+    const cover = Math.max(scaleX, scaleY);
+    const contain = Math.min(scaleX, scaleY);
+    const letterbox = layer.fit === 'contain' && Math.abs(cover - contain) / cover > 0.005;
+
+    if (letterbox) {
+      // kichik o‘lchamda chizib, ikki marta xiralashtiriladi
+      const [a, b] = this.small;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fbo);
+      gl.viewport(0, 0, a.width, a.height);
+      this.drawSource(layer, cover, target, false);
+      gl.useProgram(this.blur.program);
+      gl.uniform1i(this.blur.uniform('uTex'), 2);
+      for (const [from, to] of [[a, b], [b, a]]) {
+        this.bind(2, from.texture);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+        gl.uniform2f(this.blur.uniform('uStep'), 1 / from.width, 1 / from.height);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      this.bind(2, a.texture);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+      gl.viewport(0, 0, target.width, target.height);
+    }
+    this.drawSource(layer, (letterbox ? contain : cover) * layer.zoom, target, letterbox);
+  }
+
+  private drawSource(layer: Layer, scale: number, output: Target, back: boolean) {
+    const gl = this.gl;
+    const u = this.layer.uniform;
+    const c = layer.color;
+    const filter = FILTERS[c.filter] ?? FILTERS.none;
+    const k = c.filterStrength;
+    gl.useProgram(this.layer.program);
+    this.bind(0, this.sourceTex);
+    let lut = this.identity;
+    if (layer.lut) {
+      lut = this.luts.get(layer.lut) ?? this.lutTexture(layer.lut);
+      this.luts.set(layer.lut, lut);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_3D, lut);
+    gl.uniform1i(u('uTex'), 0);
+    gl.uniform1i(u('uLut'), 1);
+    gl.uniform1i(u('uBack'), 2);
+    if (!back) this.bind(2, this.overlayTex);
+    gl.uniform1f(u('uHasBack'), back ? 1 : 0);
+    gl.uniform2f(u('uScale'), output.width / (layer.width * scale), output.height / (layer.height * scale));
+    gl.uniform4f(u('uAdjust'), c.brightness, c.contrast, c.saturation, c.temperature);
+    gl.uniform1f(u('uTint'), c.tint);
+    gl.uniform4f(u('uFilter'), filter.brightness * k, filter.contrast * k, filter.saturation * k, filter.temperature * k);
+    gl.uniform3f(u('uLook'), filter.fade * k, filter.sepia * k, filter.vignette * k);
+    gl.uniform1f(u('uLutSize'), layer.lut?.size ?? 2);
+    gl.uniform1f(u('uLutStrength'), layer.lut ? c.lutStrength : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  private bind(unit: number, texture: WebGLTexture) {
+    this.gl.activeTexture(this.gl.TEXTURE0 + unit);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, texture);
+  }
+
+  private texture(): WebGLTexture {
+    const gl = this.gl;
+    const texture = gl.createTexture();
+    this.bind(0, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
+  private lutTexture(lut: Lut): WebGLTexture {
+    const gl = this.gl;
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_3D, texture);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, lut.size, lut.size, lut.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut.data);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
+  private target(width: number, height: number): Target {
+    const gl = this.gl;
+    const texture = this.texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { fbo, texture, width, height };
+  }
+
+  private build(fragment: string): Program {
+    const gl = this.gl;
+    const program = gl.createProgram();
+    for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]] as const) {
+      const shader = gl.createShader(type)!;
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        throw new Error(`Shader xatosi: ${gl.getShaderInfoLog(shader)}`);
+      }
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    const cache = new Map<string, WebGLUniformLocation | null>();
+    return {
+      program,
+      uniform: (name) => {
+        if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
+        return cache.get(name)!;
+      },
+    };
+  }
+}

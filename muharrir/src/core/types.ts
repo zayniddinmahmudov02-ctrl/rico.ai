@@ -1,0 +1,137 @@
+/** Loyiha ma’lumotlari. Hammasi oddiy JSON: undo va saqlash shu nusxalarga tayanadi. */
+
+export type Aspect = '9:16' | '16:9' | '1:1';
+export type AssetKind = 'video' | 'image' | 'audio' | 'lut';
+
+export interface Asset {
+  id: string;
+  kind: AssetKind;
+  name: string;
+  size: number;
+  /** video va ovoz uchun, soniyada */
+  duration: number;
+  width: number;
+  height: number;
+  hasAudio: boolean;
+}
+
+export type FilterId = 'none' | 'kino' | 'issiq' | 'sovuq' | 'oqqora' | 'vintage' | 'yorqin' | 'mat';
+
+export interface ColorSettings {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  temperature: number;
+  /** yashil-pushti muvozanati («Avto rang» ishlatadi) */
+  tint: number;
+  filter: FilterId;
+  filterStrength: number;
+  lut: string | null;
+  lutStrength: number;
+}
+
+export type TransitionType = 'none' | 'fade' | 'black' | 'slide' | 'slideUp' | 'wipe' | 'zoom' | 'circle';
+export type MotionType = 'none' | 'zoomIn' | 'zoomOut';
+
+/** Asosiy (video/rasm) yo‘lakdagi klip. Kliplar ketma-ket turadi, orasida bo‘shliq yo‘q. */
+export interface Clip {
+  id: string;
+  assetId: string;
+  /** manbadagi boshlanish, soniya */
+  in: number;
+  duration: number;
+  volume: number;
+  fit: 'cover' | 'contain';
+  motion: MotionType;
+  /** oldingi klipdan shu klipga o‘tish */
+  transition: { type: TransitionType; duration: number };
+  color: ColorSettings;
+}
+
+/** Musiqa yoki AI ovoz. */
+export interface AudioClip {
+  id: string;
+  assetId: string;
+  role: 'music' | 'voice';
+  /** bog‘langan asosiy klip: u surilsa, ovoz ham suriladi */
+  anchor: string | null;
+  /** anchor bo‘lsa — o‘sha klipning manba vaqti, aks holda vaqt chizig‘i vaqti */
+  start: number;
+  in: number;
+  duration: number;
+  volume: number;
+  fadeIn: number;
+  fadeOut: number;
+  /** manba tugasa qaytadan boshlanadi va video oxirigacha davom etadi */
+  loop: boolean;
+}
+
+export interface Word {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** Bir ekranda ko‘rinadigan subtitr. Vaqtlar AudioClip.start bilan bir xil o‘lchovda. */
+export interface Cue {
+  id: string;
+  anchor: string | null;
+  words: Word[];
+}
+
+export type SubtitlePreset = 'klassik' | 'soz' | 'quti' | 'karaoke' | 'katta' | 'neon';
+
+export interface SubtitleStyle {
+  preset: SubtitlePreset;
+  size: number;
+  position: 'top' | 'middle' | 'bottom';
+  highlight: string;
+}
+
+export interface Logo {
+  assetId: string;
+  corner: 'tl' | 'tr' | 'bl' | 'br';
+  /** kadr kengligiga nisbatan */
+  size: number;
+  opacity: number;
+}
+
+export interface MixSettings {
+  duck: boolean;
+  /** nutq paytida musiqa necha dB pasayadi */
+  duckDb: number;
+  normalize: boolean;
+}
+
+export interface Project {
+  version: 1;
+  aspect: Aspect;
+  assets: Asset[];
+  clips: Clip[];
+  audio: AudioClip[];
+  cues: Cue[];
+  subtitle: SubtitleStyle;
+  logo: Logo | null;
+  mix: MixSettings;
+  script: { text: string; voice: 'f1' | 'm1'; manner: string };
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 10);
+
+export const defaultColor = (): ColorSettings => ({
+  brightness: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0,
+  filter: 'none', filterStrength: 1, lut: null, lutStrength: 1,
+});
+
+export const emptyProject = (): Project => ({
+  version: 1,
+  aspect: '9:16',
+  assets: [],
+  clips: [],
+  audio: [],
+  cues: [],
+  subtitle: { preset: 'soz', size: 1, position: 'bottom', highlight: '#ffd400' },
+  logo: null,
+  mix: { duck: true, duckDb: 14, normalize: true },
+  script: { text: '', voice: 'f1', manner: 'book' },
+});

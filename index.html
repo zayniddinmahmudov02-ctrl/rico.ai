@@ -2,28 +2,36 @@
 <html lang="uz">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <!-- Tashqi manzillarga so‘rov brauzer darajasida taqiqlanadi -->
     <meta http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236366f1'/%3E%3Cpath d='M7 18q9 10 18 0' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <title>rico-ai — gapiradigan portret studiyasi</title>
+    <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Rico AI — gapiradigan portret studiyasi</title>
   </head>
   <body>
     <header>
-      <div class="logo">rico<span>-ai</span></div>
-      <button data-cmd="image">Rasm yuklash</button>
-      <button data-cmd="audio">Ovoz yuklash</button>
-      <button data-cmd="sample" title="Chizilgan sinov yuzi va sun’iy sinov ovozi">Namuna</button>
+      <div class="logo">
+        <img src="/app-icon.svg" alt="" width="32" height="32" />
+        <span>Rico <b>AI</b></span>
+      </div>
+      <button data-cmd="image">Rasm<span class="desktop-only"> yuklash</span></button>
+      <button data-cmd="audio">Ovoz<span class="desktop-only"> yuklash</span></button>
+      <div class="menu" id="menu">
+        <button data-cmd="sample" title="Chizilgan sinov yuzi va sun’iy sinov ovozi">Namuna</button>
+        <span class="sep"></span>
+        <button data-cmd="open">Loyihani ochish</button>
+        <button data-cmd="save" title="Ctrl+S">Saqlash</button>
+      </div>
       <span class="sep"></span>
-      <button data-cmd="open">Loyihani ochish</button>
-      <button data-cmd="save" title="Ctrl+S">Saqlash</button>
-      <span class="sep"></span>
-      <button data-cmd="undo" title="Ctrl+Z">↶ Bekor qilish</button>
-      <button data-cmd="redo" title="Ctrl+Y">↷ Qaytarish</button>
+      <button data-cmd="undo" title="Ctrl+Z" aria-label="Bekor qilish">↶<span class="desktop-only"> Bekor qilish</span></button>
+      <button data-cmd="redo" title="Ctrl+Y" aria-label="Qaytarish">↷<span class="desktop-only"> Qaytarish</span></button>
       <span class="grow"></span>
-      <span class="private" title="Server, tashqi API va AI modeli ishlatilmaydi">🔒 Rasm va ovoz kompyuterdan chiqmaydi</span>
+      <span class="private" title="Server, tashqi API va AI modeli ishlatilmaydi">🔒<span class="desktop-only"> Rasm va ovoz qurilmadan chiqmaydi</span></span>
+      <button class="mobile-only" data-cmd="more" aria-label="Menyu">⋯</button>
       <input type="file" id="fileImage" accept="image/png,image/jpeg,image/webp" hidden />
       <input type="file" id="fileAudio" accept="audio/*,video/mp4,video/webm" hidden />
       <input type="file" id="fileProject" accept=".json,application/json" hidden />
@@ -45,14 +53,26 @@
           <button data-cmd="rotL" title="Chapga burish">⟲</button>
           <button data-cmd="rotR" title="O‘ngga burish">⟳</button>
         </div>
+        <label class="check"><input type="checkbox" id="groupDrag" /> Butun guruhni birga surish</label>
         <label class="check"><input type="checkbox" id="moveAll" /> Hamma nuqtani birga surish</label>
+        <div class="mobile-only">
+          <p class="target" id="selectedPoint">Nuqta tanlanmagan</p>
+          <div class="row">
+            <button data-cmd="nudgeL" aria-label="Chapga">◀</button>
+            <button data-cmd="nudgeU" aria-label="Tepaga">▲</button>
+            <button data-cmd="nudgeD" aria-label="Pastga">▼</button>
+            <button data-cmd="nudgeR" aria-label="O‘ngga">▶</button>
+          </div>
+          <button class="wide" data-cmd="zoomFace">Yuzga yaqinlashtirish</button>
+        </div>
         <label class="check"><input type="checkbox" id="showMesh" /> To‘rni ko‘rsatish</label>
         <label class="small">Himoya halqasi <output id="ringOut"></output></label>
         <input type="range" id="ring" min="1.08" max="1.6" step="0.01" />
         <p class="warn" id="warnings" hidden></p>
         <h3>Guruhlar <button class="link" data-cmd="allGroups">hammasi</button></h3>
         <ul id="groups"></ul>
-        <p class="hint">Shift bilan surish — butun guruh. Strelkalar — 1 px (Shift — 10 px). G‘ildirak — kattalashtirish. Guruh nomini bosing — faqat o‘sha ko‘rinadi.</p>
+        <p class="hint mobile-only">Ikki barmoq — kattalashtirish va surish. Nuqtani bir barmoq bilan torting: lupa uning aniq joyini ko‘rsatadi. Guruh nomini bosing — faqat o‘sha ko‘rinadi.</p>
+        <p class="hint desktop-only">Shift bilan surish — butun guruh. Strelkalar — 1 px (Shift — 10 px). G‘ildirak — kattalashtirish. Guruh nomini bosing — faqat o‘sha ko‘rinadi.</p>
       </aside>
 
       <section class="center">
@@ -64,21 +84,26 @@
           <canvas id="gl"></canvas>
           <canvas id="overlay"></canvas>
           <div id="empty">
-            <p><b>Yuz rasmini yuklang</b> yoki bu yerga tashlang</p>
+            <p><b>Yuz rasmini yuklang</b><span class="desktop-only"> yoki bu yerga tashlang</span></p>
             <p>Old tomondan, og‘iz yopiq holdagi rasm eng yaxshi natija beradi.</p>
             <button class="accent" data-cmd="sample">Namuna bilan boshlash</button>
           </div>
-          <div id="quickHint" hidden></div>
+          <div id="quickHint" hidden><span></span><button data-cmd="cancelQuick" aria-label="Bekor qilish">✕</button></div>
         </div>
       </section>
 
       <aside class="right">
         <nav class="tabs" id="panels">
+          <button data-panel="points" class="mobile-only">Nuqta</button>
+          <button data-panel="time" class="mobile-only">Vaqt</button>
           <button data-panel="speech" class="on">Nutq</button>
           <button data-panel="face">Mimika</button>
           <button data-panel="motion">Harakat</button>
           <button data-panel="export">Eksport</button>
         </nav>
+
+        <div class="panel" data-panel="points" hidden></div>
+        <div class="panel" data-panel="time" hidden></div>
 
         <div class="panel" data-panel="speech">
           <label class="small" for="text">Matn (o‘zbek lotin alifbosida)</label>
@@ -116,6 +141,7 @@
           <label class="check consent"><input type="checkbox" id="consent" /> Bu mening rasmim yoki egasi ruxsat bergan</label>
           <button class="wide accent" data-cmd="export" id="exportBtn" disabled>MP4 eksport qilish</button>
           <p class="warn" id="exportWhy"></p>
+          <p class="hint mobile-only">Eksport tugaguncha brauzerdan chiqmang va ekranni o‘chirmang.</p>
           <div id="progress" hidden>
             <progress max="1" value="0"></progress>
             <span></span>
@@ -124,6 +150,7 @@
           <div id="result" hidden>
             <video controls playsinline></video>
             <a class="button accent" download="rico-ai.mp4">MP4 faylni yuklab olish</a>
+            <button class="wide mobile-only" data-cmd="share" id="share" hidden>Ulashish yoki galereyaga saqlash</button>
           </div>
         </div>
       </aside>
@@ -133,11 +160,16 @@
       <div class="transport">
         <button data-cmd="play" id="play" title="Probel">▶</button>
         <span id="clock">0.00 / 0.00</span>
-        <div id="inspector"></div>
-        <span class="grow"></span>
-        <button data-cmd="tlOut" title="Uzoqlashtirish">−</button>
-        <button data-cmd="tlFit">Hammasi</button>
-        <button data-cmd="tlIn" title="Yaqinlashtirish">+</button>
+        <input type="range" id="scrub" class="mobile-only" min="0" max="5" step="0.01" value="0" aria-label="Vaqt" />
+        <div class="timeline-tools">
+          <div id="inspector"></div>
+          <span class="grow"></span>
+          <div class="zoom">
+            <button data-cmd="tlOut" title="Uzoqlashtirish">−</button>
+            <button data-cmd="tlFit">Hammasi</button>
+            <button data-cmd="tlIn" title="Yaqinlashtirish">+</button>
+          </div>
+        </div>
       </div>
       <div class="timeline"><canvas id="timeline"></canvas></div>
     </footer>

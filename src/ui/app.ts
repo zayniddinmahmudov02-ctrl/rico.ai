@@ -4,7 +4,7 @@ import { defaultMotion, Motion, MOTION_ITEMS } from '../anim/motion';
 import { makePose, neutralPose, PARAMS, poseAt, PRESETS, type Keyframe, type ParamId, type Pose } from '../anim/pose';
 import { EXPORT_H, EXPORT_W, exportMp4, exportProblem } from '../export/mp4';
 import { drawTestFace, testPoints } from '../face/testFace';
-import { GROUPS, makeTemplate, type GroupId } from '../face/template';
+import { GROUPS, makeTemplate, TEMPLATE, type GroupId } from '../face/template';
 import { prepareEyes } from '../gl/layers';
 import { Renderer } from '../gl/renderer';
 import { buildMesh } from '../mesh/triangulate';
@@ -14,6 +14,7 @@ import { encodeWav, synthesize } from '../speech/testVoice';
 import { parseText, type Word } from '../speech/uzbek';
 import { parseProject, serialize } from '../state/project';
 import { emptyState, Store, type Asset } from '../state/store';
+import { Layout } from './layout';
 import { Stage, type StageMode } from './stage';
 import { Timeline } from './timeline';
 
@@ -24,6 +25,9 @@ export interface Session {
   motion: Motion;
   analysis: Analysis | null;
   readonly duration: number;
+  readonly playhead: number;
+  /** telefon joylashuvi */
+  readonly compact: boolean;
   redraw(): void;
   seek(t: number): void;
   toast(message: string, error?: boolean): void;
@@ -79,6 +83,9 @@ export class App implements Session {
   private assetsReady: Promise<void> = Promise.resolve();
   private abort: AbortController | null = null;
   private resultUrl = '';
+  private resultFile: File | null = null;
+  private layout?: Layout;
+  private scrubbing = false;
   private toastTimer = 0;
 
   constructor() {
@@ -86,6 +93,10 @@ export class App implements Session {
     this.timeline = new Timeline($('#timeline'), $('#inspector'), this);
     this.buildPanels();
     this.bind();
+    this.layout = new Layout(() => {
+      this.stage.fit();
+      this.timeline.fit();
+    });
     this.store.subscribe(() => this.onState());
     this.onState();
     const loop = () => {
@@ -102,6 +113,10 @@ export class App implements Session {
     if (this.audioBuffer) return this.audioBuffer.duration;
     const { phones, keyframes } = this.store.state;
     return Math.max(5, (phones.at(-1)?.end ?? 0) + 0.5, ...keyframes.map((k) => k.t + k.transition + 1));
+  }
+
+  get compact() {
+    return this.layout?.mobile === true;
   }
 
   redraw() {
@@ -171,7 +186,13 @@ export class App implements Session {
   }
 
   private context(): AudioContext {
-    return (this.audioCtx ??= new AudioContext());
+    if (!this.audioCtx) {
+      // iPhone’da "jim" tugmasi yoqilgan bo‘lsa ham ovoz eshitilsin
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
+      this.audioCtx = new AudioContext();
+    }
+    return this.audioCtx;
   }
 
   private decode(asset: Asset): Promise<Decoded> {
@@ -210,6 +231,7 @@ export class App implements Session {
     state.points = makeTemplate(canvas.width / 2, canvas.height * 0.42, Math.min(canvas.width, canvas.height) * 0.2);
     this.store.commit();
     await this.assetsReady;
+    this.setMode('edit');
     this.stage.startQuickFit();
   }
 
@@ -370,6 +392,15 @@ export class App implements Session {
     this.timeline.render(this.playhead);
     $('#clock').textContent = `${this.playhead.toFixed(2)} / ${this.duration.toFixed(2)}`;
     if (!this.playing) this.syncSliders();
+    const scrub = $<HTMLInputElement>('#scrub');
+    if (!this.scrubbing) {
+      scrub.max = String(this.duration);
+      scrub.value = String(this.playhead);
+    }
+    const point = TEMPLATE[this.stage.selected];
+    $('#selectedPoint').textContent = point
+      ? `Tanlangan: ${GROUPS.find((g) => g.id === point.group)!.label}`
+      : 'Nuqta tanlanmagan';
   }
 
   // ---------- Mimika ----------
@@ -441,12 +472,26 @@ export class App implements Session {
     this.stage.setMode(mode);
     for (const b of document.querySelectorAll<HTMLElement>('#modes button')) b.classList.toggle('on', b.dataset.mode === mode);
     if (mode === 'edit') this.pause();
+    this.layout?.follow(mode);
+    this.redraw();
+  }
+
+  private selectPanel(name: string) {
+    const layout = this.layout!;
+    // telefonda ochiq bo‘limni qayta bosish uni yig‘adi — rasmga joy ochiladi
+    if (layout.mobile && layout.panel === name) {
+      document.body.classList.toggle('collapsed');
+      return;
+    }
+    layout.show(name);
+    if (layout.mobile) this.setMode(name === 'points' ? 'edit' : 'preview');
+    this.redraw();
   }
 
   quickHint(message: string | null) {
     const el = $('#quickHint');
     el.hidden = !message;
-    el.textContent = message ?? '';
+    el.querySelector('span')!.textContent = message ?? '';
   }
 
   meshWarnings(warnings: string[]) {
@@ -481,6 +526,7 @@ export class App implements Session {
   private clearResult() {
     if (this.resultUrl) URL.revokeObjectURL(this.resultUrl);
     this.resultUrl = '';
+    this.resultFile = null;
     $('#result').hidden = true;
   }
 
@@ -512,6 +558,8 @@ export class App implements Session {
     bar.value = 0;
     label.textContent = 'Tayyorlanmoqda…';
     let renderer: Renderer | null = null;
+    // eksport davomida telefon ekrani o‘chib qolmasin
+    const lock = await navigator.wakeLock?.request('screen').catch(() => null);
     try {
       renderer = new Renderer(canvas);
       const mesh = buildMesh(state.points, { width: source.width, height: source.height, ring: state.ring });
@@ -538,6 +586,8 @@ export class App implements Session {
       $<HTMLVideoElement>('#result video').src = this.resultUrl;
       $<HTMLAnchorElement>('#result a').href = this.resultUrl;
       $('#result').hidden = false;
+      this.resultFile = new File([blob], 'rico-ai.mp4', { type: 'video/mp4' });
+      $('#share').hidden = !navigator.canShare?.({ files: [this.resultFile] });
       this.toast(`Tayyor: ${(blob.size / 1e6).toFixed(1)} MB, ${((performance.now() - started) / 1000).toFixed(0)} s ichida.`);
       return blob;
     } catch (e) {
@@ -545,6 +595,7 @@ export class App implements Session {
       else this.fail(e);
       return null;
     } finally {
+      lock?.release().catch(() => {});
       renderer?.dispose();
       this.abort = null;
       $('#progress').hidden = true;
@@ -629,7 +680,23 @@ export class App implements Session {
       play: () => (this.playing ? this.pause() : this.play()),
       tlIn: () => this.timeline.zoom(1.4),
       tlOut: () => this.timeline.zoom(1 / 1.4),
-      tlFit: () => this.timeline.fit(),
+      tlFit: () => this.timeline.fit(true),
+      more: () => $('#menu').classList.toggle('open'),
+      share: () => this.resultFile && navigator.share({ files: [this.resultFile] }).catch((e) => {
+        if (e.name !== 'AbortError') this.fail(e);
+      }),
+      cancelQuick: () => {
+        this.stage.cancelQuickFit();
+        this.redraw();
+      },
+      zoomFace: () => {
+        this.setMode('edit');
+        this.stage.zoomFace();
+      },
+      nudgeL: () => this.stage.nudge(-1, 0),
+      nudgeR: () => this.stage.nudge(1, 0),
+      nudgeU: () => this.stage.nudge(0, -1),
+      nudgeD: () => this.stage.nudge(0, 1),
       export: () => this.export(),
       cancel: () => this.abort?.abort(),
     };
@@ -648,14 +715,13 @@ export class App implements Session {
 
     document.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('button');
+      // menyu tashqarisiga yoki ichidagi buyruqqa bosilsa yopiladi
+      if (el?.dataset.cmd !== 'more') $('#menu').classList.remove('open');
       if (!el) return;
       const { cmd, mode, panel, preset, solo } = el.dataset;
       if (cmd) run(() => this.command(cmd));
       if (mode) this.setMode(mode as StageMode);
-      if (panel) {
-        for (const b of document.querySelectorAll<HTMLElement>('#panels button')) b.classList.toggle('on', b === el);
-        for (const p of document.querySelectorAll<HTMLElement>('.panel')) p.hidden = p.dataset.panel !== panel;
-      }
+      if (panel) this.selectPanel(panel);
       if (preset) this.applyPreset(preset as (typeof PRESETS)[number]['id']);
       if (solo) this.setHidden(GROUPS.map((g) => g.id).filter((id) => id !== solo));
     });
@@ -663,7 +729,10 @@ export class App implements Session {
     document.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       const state = this.store.state;
-      if (el.id === 'text') {
+      if (el.id === 'scrub') {
+        if (this.stage.mode !== 'preview') this.setMode('preview');
+        this.seek(Number(el.value));
+      } else if (el.id === 'text') {
         state.text = el.value;
         this.speechInfo();
       } else if (el.id === 'ring') {
@@ -697,6 +766,7 @@ export class App implements Session {
         this.store.commit();
       } else if (el.id === 'consent') this.exportState();
       else if (el.id === 'moveAll') this.stage.moveAll = el.checked;
+      else if (el.id === 'groupDrag') this.stage.groupDrag = el.checked;
       else if (el.id === 'showMesh') {
         this.stage.showMesh = el.checked;
         this.redraw();
@@ -757,6 +827,9 @@ export class App implements Session {
       (document.activeElement as HTMLElement | null)?.blur();
     });
     $('#timeline').addEventListener('pointerdown', () => (document.activeElement as HTMLElement | null)?.blur());
+    const scrub = $('#scrub');
+    scrub.addEventListener('pointerdown', () => (this.scrubbing = true));
+    for (const type of ['pointerup', 'pointercancel', 'change']) scrub.addEventListener(type, () => (this.scrubbing = false));
 
     const stage = $('#stage');
     const over = (on: boolean) => stage.classList.toggle('drop', on);

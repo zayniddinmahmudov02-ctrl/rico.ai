@@ -12,9 +12,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node tests/e2e.mjs"
+    "e2e": "node tests/e2e.mjs && node tests/mobile.mjs",
+    "e2e:mobile": "node tests/mobile.mjs"
   },
   "dependencies": {
+    "@fontsource/sora": "^6.0.1",
     "@kninnug/constrainautor": "^4.1.0",
     "delaunator": "^5.1.0",
     "mediabunny": "^1.66.8"

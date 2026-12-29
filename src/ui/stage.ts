@@ -14,6 +14,7 @@ import { deform, type Deformed } from '../mesh/deform';
 import { buildMesh, type Mesh } from '../mesh/triangulate';
 import { restShape } from '../speech/visemes';
 import type { Session } from './app';
+import { Touches } from './gesture';
 
 export type StageMode = 'edit' | 'preview';
 
@@ -29,7 +30,20 @@ export class Stage {
   private hover = -1;
   private quick: Partial<QuickAnchors>[] = [];
   private quickIndex = -1;
-  private drag: { kind: 'points' | 'pan'; ids: number[]; start: Pt; origin: Pt[]; view: View; moved: boolean } | null = null;
+  private drag: {
+    kind: 'points' | 'pan'; id: number; ids: number[]; start: Pt; last: Pt; origin: Pt[]; view: View;
+    moved: boolean; touch: boolean;
+  } | null = null;
+  /** "Butun guruhni birga surish" (Shift o‘rnida) */
+  groupDrag = false;
+  private touches = new Touches();
+  private pinch: { center: Pt; dist: number; view: View } | null = null;
+  private blocked = false;
+  /** tez moslashda bosib turilgan nuqta */
+  private anchor: { id: number; at: Pt; touch: boolean } | null = null;
+  private lastSize: [number, number] = [0, 0];
+  /** to‘r qurilgan nuqtalar (surish paytida eskisi turadi) */
+  private meshPoints: Pt[] = [];
   private renderer: Renderer;
   private gl: HTMLCanvasElement;
   private overlay: HTMLCanvasElement;
@@ -42,10 +56,16 @@ export class Stage {
     this.overlay = root.querySelector('#overlay')!;
     this.renderer = new Renderer(this.gl, true);
     this.bind();
-    new ResizeObserver(() => {
-      this.needsFit = true;
+    new ResizeObserver(() => session.redraw()).observe(root);
+    // telefonda ilova fonga o‘tsa WebGL konteksti yo‘qolishi mumkin
+    this.gl.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    this.gl.addEventListener('webglcontextrestored', () => {
+      this.renderer = new Renderer(this.gl, true);
+      if (this.mesh) this.renderer.setImage(this.session.source);
+      this.backdropShown = false;
+      this.meshKey = '';
       session.redraw();
-    }).observe(root);
+    });
   }
 
   /** Rasm almashganda. */
@@ -68,11 +88,14 @@ export class Stage {
       this.meshKey = '';
       return;
     }
+    // surish paytida qayta qurilmaydi: telefonda ham ravon ishlaydi
+    if (this.drag?.kind === 'points' && this.mesh && !this.showMesh) return;
     const key = `${ring}|${points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(';')}`;
     if (key === this.meshKey) return;
     this.meshKey = key;
     const { width, height } = this.session.source;
     this.mesh = buildMesh(points, { width, height, ring });
+    this.meshPoints = points.map((p) => ({ ...p }));
     this.renderer.setMesh(this.mesh, prepareEyes(this.session.source, points));
     this.session.meshWarnings(this.mesh.warnings);
   }
@@ -80,21 +103,31 @@ export class Stage {
   setMode(mode: StageMode) {
     if (this.mode === mode) return;
     this.mode = mode;
+    this.cancelGesture();
     this.cancelQuickFit();
-    this.needsFit = true;
     this.session.redraw();
   }
 
   private layout() {
     const W = this.root.clientWidth;
     const H = this.root.clientHeight;
+    // o‘lcham biroz o‘zgarsa (masalan, telefonda manzil qatori) masshtab saqlanadi
+    const [lw, lh] = this.lastSize;
+    if (W !== lw || H !== lh) {
+      if (lw && !this.needsFit) {
+        if (Math.abs(W - lw) > lw * 0.25) this.needsFit = true;
+        else this.view = { ...this.view, x: this.view.x + (W - lw) / 2, y: this.view.y + (H - lh) / 2 };
+      }
+      this.lastSize = [W, H];
+    }
     let w = W;
     let h = H;
     if (this.mode === 'preview') {
-      h = Math.max(50, H - 24);
+      const margin = this.session.compact ? 8 : 24;
+      h = Math.max(50, H - margin);
       w = Math.round((h * 9) / 16);
-      if (w > W - 24) {
-        w = Math.max(30, W - 24);
+      if (w > W - margin) {
+        w = Math.max(30, W - margin);
         h = Math.round((w * 16) / 9);
       }
     }
@@ -183,7 +216,7 @@ export class Stage {
         this.backdropShown = false;
       }
       const mouth = restShape();
-      frame = deform(this.mesh, state.points, neutralPose(), mouth, 0);
+      frame = deform(this.mesh, this.meshPoints, neutralPose(), mouth, 0);
       this.renderer.render(frame, mouth, { scale: view.scale * dpr, x: view.x * dpr, y: view.y * dpr });
     } else {
       const fr = framing(width, height, state.points, state.framing, w, h);
@@ -197,7 +230,59 @@ export class Stage {
       this.renderer.render(frame, result.mouth, { scale: view.scale * dpr, x: view.x * dpr, y: view.y * dpr });
     }
     if (this.showMesh) this.drawWire(ctx, frame.positions, view);
-    if (this.mode === 'edit') this.drawPoints(ctx, view, state.points);
+    if (this.mode === 'edit') {
+      this.drawPoints(ctx, view, state.points);
+      this.drawLoupe(ctx, w, state.points);
+    }
+  }
+
+  /** Barmoq ostini kattalashtirib ko‘rsatadigan lupa. */
+  private drawLoupe(ctx: CanvasRenderingContext2D, w: number, points: Pt[]) {
+    let target: Pt;
+    let finger: Pt;
+    if (this.anchor?.touch) {
+      finger = this.anchor.at;
+      target = this.toImagePoint(finger);
+    } else if (this.drag?.touch && this.drag.kind === 'points' && this.drag.ids.length <= 2) {
+      finger = this.drag.last;
+      target = points[this.drag.ids[0]];
+    } else return;
+    const R = Math.min(62, w * 0.2);
+    const cx = finger.x < w / 2 ? w - R - 8 : R + 8;
+    const cy = R + 8;
+    const zoom = Math.max(this.view.scale * 3, 1.5);
+    const half = R / zoom;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.clip();
+    ctx.drawImage(this.session.source, target.x - half, target.y - half, 2 * half, 2 * half, cx - R, cy - R, 2 * R, 2 * R);
+    points.forEach((p, i) => {
+      if (this.hidden.has(TEMPLATE[i].group)) return;
+      const x = cx + (p.x - target.x) * zoom;
+      const y = cy + (p.y - target.y) * zoom;
+      if (Math.hypot(x - cx, y - cy) > R) return;
+      ctx.fillStyle = GROUPS.find((g) => g.id === TEMPLATE[i].group)!.color;
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    for (const [color, width] of [['#000', 3], ['#fff', 1]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(cx - 14, cy); ctx.lineTo(cx - 4, cy); ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 14, cy);
+      ctx.moveTo(cx, cy - 14); ctx.lineTo(cx, cy - 4); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 14);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   private drawWire(ctx: CanvasRenderingContext2D, pos: Float32Array, view: View) {
@@ -275,16 +360,16 @@ export class Stage {
       ctx.fillText(String(QUICK_STEPS.findIndex((s) => s.key === key) + 1), x + 9, y - 6);
     }
     if (this.quickIndex >= 0) {
-      this.session.quickHint(`${this.quickIndex + 1}/${QUICK_STEPS.length}: ${QUICK_STEPS[this.quickIndex].label} ustiga bosing (Esc — bekor qilish)`);
+      this.session.quickHint(`${this.quickIndex + 1}/${QUICK_STEPS.length}: ${QUICK_STEPS[this.quickIndex].label} ustiga bosing`);
     }
   }
 
   // ---------- Boshqaruv ----------
 
-  private hit(x: number, y: number): number {
+  private hit(x: number, y: number, reach: number): number {
     const points = this.session.store.state.points;
     let best = -1;
-    let dist = 11;
+    let dist = reach;
     points.forEach((p, i) => {
       if (this.hidden.has(TEMPLATE[i].group)) return;
       const d = Math.hypot(this.view.x + p.x * this.view.scale - x, this.view.y + p.y * this.view.scale - y);
@@ -297,13 +382,51 @@ export class Stage {
     return best;
   }
 
+  private toImagePoint(p: Pt): Pt {
+    return { x: (p.x - this.view.x) / this.view.scale, y: (p.y - this.view.y) / this.view.scale };
+  }
+
+  private placeAnchor(at: Pt) {
+    (this.quick[0] as Record<string, Pt>)[QUICK_STEPS[this.quickIndex].key] = this.toImagePoint(at);
+    this.quickIndex++;
+    if (this.quickIndex >= QUICK_STEPS.length) {
+      this.session.store.state.points = fitTemplate(this.quick[0] as QuickAnchors);
+      this.cancelQuickFit();
+      this.session.store.commit();
+      if (this.session.compact) this.zoomFace();
+      this.session.toast('Andoza moslandi. Endi nuqtalarni surib aniqlang.');
+    }
+  }
+
+  /** Yuz oynani to‘ldiradigan qilib yaqinlashtiriladi. */
+  zoomFace() {
+    const points = this.session.store.state.points;
+    if (!points.length) return;
+    const xs = HEAD_LOOP.map((i) => points[i].x);
+    const ys = HEAD_LOOP.map((i) => points[i].y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const w = this.root.clientWidth;
+    const h = this.root.clientHeight;
+    const scale = Math.min(w / ((x1 - x0) * 1.12), h / ((y1 - y0) * 1.12));
+    this.view = { scale, x: w / 2 - ((x0 + x1) / 2) * scale, y: h / 2 - ((y0 + y1) / 2) * scale };
+    this.needsFit = false;
+    this.session.redraw();
+  }
+
+  /** Ikkinchi barmoq tegsa, birinchisining ishi bekor qilinadi. */
+  private cancelGesture() {
+    const d = this.drag;
+    if (d?.kind === 'points' && d.moved) this.session.store.state.points = d.origin.map((p) => ({ ...p }));
+    this.drag = null;
+    this.anchor = null;
+  }
+
   private bind() {
     const el = this.overlay;
     const at = (e: PointerEvent | WheelEvent) => {
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
-    const image = (p: Pt) => ({ x: (p.x - this.view.x) / this.view.scale, y: (p.y - this.view.y) / this.view.scale });
 
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -315,33 +438,42 @@ export class Stage {
     el.addEventListener('pointerdown', (e) => {
       if (this.mode !== 'edit' || !this.mesh) return;
       const p = at(e);
-      const points = this.session.store.state.points;
-      if (this.quickIndex >= 0 && e.button === 0) {
-        (this.quick[0] as Record<string, Pt>)[QUICK_STEPS[this.quickIndex].key] = image(p);
-        this.quickIndex++;
-        if (this.quickIndex >= QUICK_STEPS.length) {
-          this.session.store.state.points = fitTemplate(this.quick[0] as QuickAnchors);
-          this.cancelQuickFit();
-          this.session.store.commit();
-          this.session.toast('Andoza moslandi. Endi nuqtalarni surib aniqlang.');
-        }
+      el.setPointerCapture(e.pointerId);
+      if (e.isPrimary) {
+        this.touches.clear();
+        this.pinch = null;
+        this.blocked = false;
+      }
+      this.touches.set(e.pointerId, p);
+      if (this.touches.size === 2) {
+        this.cancelGesture();
+        this.pinch = { ...this.touches.pair(), view: { ...this.view } };
         this.session.redraw();
         return;
       }
-      el.setPointerCapture(e.pointerId);
-      const hit = e.button === 0 ? this.hit(p.x, p.y) : -1;
+      if (this.touches.size > 2 || this.blocked) return;
+      const touch = e.pointerType === 'touch';
+      if (this.quickIndex >= 0 && e.button === 0) {
+        this.anchor = { id: e.pointerId, at: p, touch };
+        this.session.redraw();
+        return;
+      }
+      const points = this.session.store.state.points;
+      const hit = e.button === 0 ? this.hit(p.x, p.y, touch ? 22 : 11) : -1;
       let ids: number[] = [];
       if (e.button === 0 && this.moveAll) ids = TEMPLATE.map((_, i) => i);
       else if (hit >= 0) {
         this.selected = hit;
         const group = TEMPLATE[hit].group;
-        ids = e.shiftKey ? TEMPLATE.map((t, i) => (t.group === group ? i : -1)).filter((i) => i >= 0) : [hit];
+        ids = e.shiftKey || this.groupDrag
+          ? TEMPLATE.map((t, i) => (t.group === group ? i : -1)).filter((i) => i >= 0)
+          : [hit];
         // qorachiq surilsa, iris radiusi nuqtasi ham birga yuradi
         for (const eye of EYES) if (ids.includes(eye.pupil) && !ids.includes(eye.iris)) ids.push(eye.iris);
       }
       this.drag = {
-        kind: ids.length ? 'points' : 'pan', ids, start: p, view: { ...this.view },
-        origin: points.map((q) => ({ ...q })), moved: false,
+        kind: ids.length ? 'points' : 'pan', id: e.pointerId, ids, start: p, last: p, view: { ...this.view },
+        origin: points.map((q) => ({ ...q })), moved: false, touch,
       };
       this.session.redraw();
     });
@@ -349,9 +481,29 @@ export class Stage {
     el.addEventListener('pointermove', (e) => {
       if (this.mode !== 'edit' || !this.mesh) return;
       const p = at(e);
+      if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, p);
+      if (this.pinch) {
+        if (this.touches.size < 2) return;
+        const now = this.touches.pair();
+        const { view, center, dist } = this.pinch;
+        const scale = Math.min(40, Math.max(0.05, (view.scale * now.dist) / dist));
+        const k = scale / view.scale;
+        this.view = { scale, x: now.center.x - (center.x - view.x) * k, y: now.center.y - (center.y - view.y) * k };
+        this.session.redraw();
+        return;
+      }
+      if (this.blocked) return;
+      if (this.anchor) {
+        if (this.anchor.id === e.pointerId) {
+          this.anchor.at = p;
+          this.session.redraw();
+        }
+        return;
+      }
       const d = this.drag;
       if (!d) {
-        const hover = this.quickIndex >= 0 ? -1 : this.hit(p.x, p.y);
+        if (e.pointerType !== 'mouse') return;
+        const hover = this.quickIndex >= 0 ? -1 : this.hit(p.x, p.y, 11);
         el.style.cursor = this.quickIndex >= 0 ? 'crosshair' : hover >= 0 || this.moveAll ? 'move' : 'grab';
         el.title = hover >= 0 ? `${GROUPS.find((g) => g.id === TEMPLATE[hover].group)!.label} · ${TEMPLATE[hover].id}` : '';
         if (hover !== this.hover) {
@@ -360,11 +512,18 @@ export class Stage {
         }
         return;
       }
+      if (d.id !== e.pointerId) return;
+      d.last = p;
+      if (!d.moved) {
+        if (Math.hypot(p.x - d.start.x, p.y - d.start.y) <= (d.touch ? 6 : 1)) return;
+        d.moved = true;
+        // barmoqda boshlang‘ich sakrash bo‘lmasin
+        if (d.touch) d.start = p;
+      }
       const dx = p.x - d.start.x;
       const dy = p.y - d.start.y;
-      d.moved ||= Math.hypot(dx, dy) > 1;
       if (d.kind === 'pan') this.view = { ...d.view, x: d.view.x + dx, y: d.view.y + dy };
-      else if (d.moved) {
+      else {
         const points = this.session.store.state.points;
         for (const i of d.ids) {
           points[i] = { x: d.origin[i].x + dx / this.view.scale, y: d.origin[i].y + dy / this.view.scale };
@@ -373,13 +532,35 @@ export class Stage {
       this.session.redraw();
     });
 
-    const finish = () => {
+    const release = (e: PointerEvent) => {
+      if (!this.touches.has(e.pointerId)) return;
+      this.touches.delete(e.pointerId);
+      if (this.pinch) {
+        if (this.touches.size < 2) {
+          this.pinch = null;
+          this.blocked = this.touches.size > 0;
+        }
+        return;
+      }
+      if (this.blocked) {
+        this.blocked = this.touches.size > 0;
+        return;
+      }
+      if (this.anchor?.id === e.pointerId) {
+        const { at: where } = this.anchor;
+        this.anchor = null;
+        if (e.type === 'pointerup' && this.quickIndex >= 0) this.placeAnchor(where);
+        this.session.redraw();
+        return;
+      }
       const d = this.drag;
+      if (d?.id !== e.pointerId) return;
       this.drag = null;
-      if (d?.kind === 'points' && d.moved) this.session.store.commit();
+      if (d.kind === 'points' && d.moved) this.session.store.commit();
+      this.session.redraw();
     };
-    el.addEventListener('pointerup', finish);
-    el.addEventListener('pointercancel', finish);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
   }
 
   /** Klaviatura strelkalari bilan tanlangan nuqtani surish. */

@@ -1,0 +1,6 @@
+{
+  // Faqat statik fayllar: server kodi yo‘q. Sarlavhalar public/_headers faylida.
+  "name": "rico-ai",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

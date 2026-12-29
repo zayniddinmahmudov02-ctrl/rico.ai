@@ -1,0 +1,94 @@
+/** t vaqtidagi kadr rejasi. Manba tasvirlarini kim berishidan qat’i nazar bir xil. */
+import { clipsAt, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
+import type { Asset, Aspect, Project } from '../core/types';
+import type { Media } from '../media/library';
+import type { Compositor, FramePlan, Layer } from './compositor';
+import { drawOverlay, overlayKey } from './overlay';
+
+export const FPS = 30;
+
+export function outputSize(aspect: Aspect, short: number): { width: number; height: number } {
+  const long = Math.round((short * 16) / 9 / 2) * 2;
+  if (aspect === '1:1') return { width: short, height: short };
+  return aspect === '9:16' ? { width: short, height: long } : { width: long, height: short };
+}
+
+/** Klipning t vaqtdagi manba vaqti. Manbadan uzun klip boshidan takrorlanadi. */
+export function sourceTime(p: Placed, asset: Asset, t: number): number {
+  const local = Math.max(0, Math.min(p.clip.duration - 1 / FPS / 2, t - p.start));
+  if (asset.kind !== 'video') return 0;
+  const time = p.clip.in + local;
+  const span = asset.duration - p.clip.in;
+  if (time <= asset.duration - 0.001 || span <= 0.05) return Math.min(time, asset.duration - 0.001);
+  return p.clip.in + (local % span);
+}
+
+export interface Picture {
+  source: TexImageSource;
+  width: number;
+  height: number;
+}
+
+export class Scene {
+  readonly placed: Placed[];
+  readonly cues: PlacedCue[];
+  private assets: Map<string, Asset>;
+  private overlay = new OffscreenCanvas(2, 2);
+  private overlayState = { key: '', drawn: false };
+
+  constructor(readonly project: Project, private media: Media) {
+    this.placed = place(project.clips);
+    this.cues = placeCues(project, this.placed);
+    this.assets = new Map(project.assets.map((a) => [a.id, a]));
+  }
+
+  asset(id: string): Asset | undefined {
+    return this.assets.get(id);
+  }
+
+  /** `picture` — video kadrini beradi; rasm kutubxonadan olinadi. */
+  draw(compositor: Compositor, t: number, picture: (p: Placed, asset: Asset) => Picture | null) {
+    const { project } = this;
+    const { width, height } = compositor.canvas;
+    const layer = (p: Placed): Layer | null => {
+      const asset = this.assets.get(p.clip.assetId);
+      if (!asset) return null;
+      const bitmap = asset.kind === 'image' ? this.media.get(asset.id)?.bitmap : undefined;
+      const found = bitmap ? { source: bitmap, width: bitmap.width, height: bitmap.height } : picture(p, asset);
+      if (!found) return null;
+      const progress = Math.max(0, Math.min(1, (t - p.start) / p.clip.duration));
+      const zoom = p.clip.motion === 'zoomIn' ? 1 + 0.14 * progress : p.clip.motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
+      const lut = p.clip.color.lut ? (this.media.get(p.clip.color.lut)?.lut ?? null) : null;
+      return { ...found, fit: p.clip.fit, zoom, color: p.clip.color, lut };
+    };
+
+    const [first, second] = clipsAt(this.placed, t);
+    const plan: FramePlan = {
+      from: first ? layer(first) : null,
+      to: second ? layer(second) : null,
+      transition: second?.clip.transition.type ?? 'none',
+      progress: second ? Math.max(0, Math.min(1, (t - second.start) / (second.overlap || 1))) : 0,
+      overlay: null,
+      overlayKey: '',
+    };
+
+    if (this.overlay.width !== width || this.overlay.height !== height) {
+      this.overlay.width = width;
+      this.overlay.height = height;
+      this.overlayState.key = '';
+    }
+    const logoImage = project.logo ? (this.media.get(project.logo.assetId)?.bitmap ?? null) : null;
+    const key = overlayKey(this.cues, t, project.subtitle, logoImage ? project.logo : null, width, height);
+    if (key !== this.overlayState.key) {
+      this.overlayState = {
+        key,
+        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, project.subtitle, project.logo, logoImage),
+      };
+    }
+    if (this.overlayState.drawn) {
+      plan.overlay = this.overlay;
+      plan.overlayKey = key;
+    }
+    compositor.render(plan);
+  }
+}

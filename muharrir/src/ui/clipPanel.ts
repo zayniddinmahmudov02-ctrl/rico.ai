@@ -1,0 +1,144 @@
+/** «Klip» bo‘limi: tanlangan klip, ovoz yoki subtitr sozlamalari. */
+import { moveClip, place, placeCues, removeClip } from '../core/timeline';
+import type { AudioClip, Clip, MotionType, TransitionType } from '../core/types';
+import type { Ctx, Panel } from './context';
+import { button, checkbox, field, h, select, slider } from './dom';
+import { splitSelected } from './actions';
+import { retimeCue } from '../features/captions';
+
+export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] = [
+  ['none', 'Yo‘q'], ['fade', 'Eritib o‘tish'], ['black', 'Qora orqali'], ['slide', 'Yonga surish'],
+  ['slideUp', 'Yuqoriga surish'], ['wipe', 'Parda'], ['zoom', 'Yaqinlashib'], ['circle', 'Doira'],
+];
+
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+const seconds = (v: number) => `${v.toFixed(1)} s`;
+
+export class ClipPanel implements Panel {
+  element = h('div', { class: 'panel-body' });
+
+  constructor(private ctx: Ctx) {}
+
+  update() {
+    if (this.element.contains(document.activeElement) && document.activeElement?.matches('textarea')) return;
+    const s = this.ctx.selection;
+    const { project } = this.ctx.store;
+    let content: (Node | null)[] | null = null;
+    if (s?.kind === 'clip') {
+      const clip = project.clips.find((c) => c.id === s.id);
+      if (clip) content = this.clip(clip);
+    } else if (s?.kind === 'audio') {
+      const item = project.audio.find((a) => a.id === s.id);
+      if (item) content = this.audio(item);
+    } else if (s?.kind === 'cue') content = this.cue(s.id);
+    this.element.replaceChildren(...(content ?? [
+      h('p', { class: 'hint' }, 'Vaqt chizig‘ida klip, musiqa yoki subtitrni tanlang.'),
+      h('dl', { class: 'keys' },
+        ...[['Probel', 'ijro / to‘xtatish'], ['S', 'klipni bo‘lish'], ['Delete', 'o‘chirish'],
+          ['← →', 'bitta kadr (Shift — 1 s)'], ['Ctrl+Z / Ctrl+Y', 'bekor qilish / qaytarish']]
+          .flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    ].filter(Boolean) as Node[]));
+  }
+
+  private live() {
+    this.ctx.store.preview();
+  }
+
+  private done = () => this.ctx.store.commit();
+
+  private clip(clip: Clip): (Node | null)[] {
+    const { store } = this.ctx;
+    const { project } = store;
+    const index = project.clips.indexOf(clip);
+    const asset = project.assets.find((a) => a.id === clip.assetId)!;
+    const set = (change: () => void) => {
+      change();
+      store.commit();
+    };
+    return [
+      h('h3', {}, asset.name),
+      asset.kind === 'image'
+        ? slider('Davomiylik', clip.duration, {
+          min: 0.5, max: Math.max(15, Math.ceil(clip.duration)), step: 0.1, format: seconds,
+          input: (v) => { clip.duration = v; this.live(); }, change: this.done,
+        })
+        : h('p', { class: 'hint' }, `Manbadan ${clip.in.toFixed(1)} – ${(clip.in + clip.duration).toFixed(1)} s (jami ${asset.duration.toFixed(1)} s)`),
+      asset.hasAudio ? slider('Ovoz balandligi', clip.volume, {
+        min: 0, max: 2, step: 0.05, format: percent, reset: 1,
+        input: (v) => { clip.volume = v; this.live(); }, change: this.done,
+      }) : null,
+      field('Kadrga moslash', select([['cover', 'Kadrni to‘ldirish'], ['contain', 'To‘liq ko‘rsatish']], clip.fit,
+        (v) => set(() => (clip.fit = v)), { id: 'fit' })),
+      field('Harakat', select<MotionType>([['none', 'Yo‘q'], ['zoomIn', 'Sekin yaqinlashish'], ['zoomOut', 'Sekin uzoqlashish']], clip.motion,
+        (v) => set(() => (clip.motion = v)), { id: 'motion' })),
+      field('O‘tish (oldingi klipdan)', select(TRANSITION_OPTIONS, clip.transition.type,
+        (v) => set(() => (clip.transition.type = v)), { id: 'transition', disabled: index === 0 })),
+      clip.transition.type !== 'none' && index > 0 ? slider('O‘tish vaqti', clip.transition.duration, {
+        min: 0.2, max: 2, step: 0.1, format: seconds,
+        input: (v) => { clip.transition.duration = v; this.live(); }, change: this.done,
+      }) : null,
+      index > 0 ? button('Bu o‘tishni hamma klipga', () => set(() => {
+        for (const c of project.clips.slice(1)) c.transition = { ...clip.transition };
+      }), { class: 'wide' }) : null,
+      h('div', { class: 'row' },
+        button('✂ Bo‘lish', () => splitSelected(this.ctx), { title: 'S' }),
+        button('◀ Oldinga', () => set(() => moveClip(project, clip.id, index - 1)), { disabled: index === 0 }),
+        button('Keyinga ▶', () => set(() => moveClip(project, clip.id, index + 1)), { disabled: index === project.clips.length - 1 })),
+      button('🗑 Klipni o‘chirish', () => {
+        this.ctx.select(null);
+        store.update((p) => removeClip(p, clip.id));
+      }, { class: 'wide danger' }),
+    ];
+  }
+
+  private audio(item: AudioClip): (Node | null)[] {
+    const { store } = this.ctx;
+    const asset = store.project.assets.find((a) => a.id === item.assetId)!;
+    const num = (label: string, key: 'volume' | 'fadeIn' | 'fadeOut', max: number, format: (v: number) => string) =>
+      slider(label, item[key], {
+        min: 0, max, step: 0.05, format,
+        input: (v) => { item[key] = v; this.live(); }, change: this.done,
+      });
+    return [
+      h('h3', {}, `${item.role === 'music' ? '🎵' : '🗣'} ${asset.name}`),
+      num('Balandlik', 'volume', 2, percent),
+      num('Asta boshlanish', 'fadeIn', 5, seconds),
+      num('Asta tugash', 'fadeOut', 5, seconds),
+      item.role === 'music' ? checkbox('Video oxirigacha takrorlash', item.loop, (v) => {
+        item.loop = v;
+        if (!v) item.duration = Math.min(item.duration, asset.duration - item.in);
+        store.commit();
+      }) : null,
+      button('🗑 O‘chirish', () => {
+        this.ctx.select(null);
+        store.update((p) => (p.audio = p.audio.filter((a) => a.id !== item.id)));
+      }, { class: 'wide danger' }),
+    ];
+  }
+
+  private cue(id: string): (Node | null)[] | null {
+    const { store } = this.ctx;
+    const cue = store.project.cues.find((c) => c.id === id);
+    const placed = placeCues(store.project, place(store.project.clips)).find((c) => c.cue.id === id);
+    if (!cue || !placed) return null;
+    const text = h('textarea', { rows: 3, spellcheck: false, id: 'cueText' });
+    text.value = cue.words.map((w) => w.text).join(' ');
+    text.addEventListener('change', () => {
+      retimeCue(cue, text.value);
+      if (!cue.words.length) {
+        this.ctx.select(null);
+        store.project.cues = store.project.cues.filter((c) => c.id !== id);
+      }
+      store.commit();
+    });
+    return [
+      h('h3', {}, 'Subtitr'),
+      text,
+      h('p', { class: 'hint' }, `${placed.start.toFixed(2)} – ${placed.end.toFixed(2)} s`),
+      button('🗑 O‘chirish', () => {
+        this.ctx.select(null);
+        store.update((p) => (p.cues = p.cues.filter((c) => c.id !== id)));
+      }, { class: 'wide danger' }),
+    ];
+  }
+}

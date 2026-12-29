@@ -48,7 +48,23 @@ export function makeBackdrop(source: HTMLCanvasElement): HTMLCanvasElement {
   c.height = 480;
   const ctx = c.getContext('2d')!;
   const scale = Math.max(c.width / source.width, c.height / source.height) * 1.15;
-  ctx.filter = 'blur(14px) brightness(0.42) saturate(0.9)';
-  ctx.drawImage(source, (c.width - source.width * scale) / 2, (c.height - source.height * scale) / 2, source.width * scale, source.height * scale);
+  const draw = (target: CanvasRenderingContext2D, k: number) => target.drawImage(
+    source, ((c.width - source.width * scale) / 2) * k, ((c.height - source.height * scale) / 2) * k,
+    source.width * scale * k, source.height * scale * k);
+  if (typeof ctx.filter === 'string') {
+    ctx.filter = 'blur(14px) brightness(0.42) saturate(0.9)';
+    draw(ctx, 1);
+  } else {
+    // Safari: juda kichik nusxani cho‘zish xira effekt beradi
+    const tiny = document.createElement('canvas');
+    tiny.width = 24;
+    tiny.height = 43;
+    draw(tiny.getContext('2d')!, tiny.width / c.width);
+    const out = c.getContext('2d')!;
+    out.imageSmoothingQuality = 'high';
+    out.drawImage(tiny, 0, 0, c.width, c.height);
+    out.fillStyle = 'rgba(0,0,0,0.58)';
+    out.fillRect(0, 0, c.width, c.height);
+  }
   return c;
 }

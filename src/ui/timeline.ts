@@ -2,6 +2,7 @@
 import { PRESETS } from '../anim/pose';
 import { VISEMES, type TimedPhone, type Viseme } from '../speech/visemes';
 import type { Session } from './app';
+import { Touches } from './gesture';
 
 const RULER = 22;
 const WAVE = 68;
@@ -15,15 +16,24 @@ export const TIMELINE_HEIGHT = KEY_Y + KEY_H;
 const MIN_PHONE = 0.02;
 
 type Drag =
-  | { kind: 'seek' }
-  | { kind: 'left' | 'right' | 'move' | 'ripple'; index: number; x: number; origin: TimedPhone[]; moved: boolean }
-  | { kind: 'key'; id: number; x: number; t: number; moved: boolean };
+  | { kind: 'seek'; id: number }
+  | { kind: 'pan'; id: number; x: number; y: number; scroll: number; moved: boolean }
+  | {
+    kind: 'left' | 'right' | 'move' | 'ripple'; id: number; index: number; x: number; origin: TimedPhone[];
+    moved: boolean; threshold: number;
+  }
+  | { kind: 'key'; id: number; keyId: number; x: number; t: number; moved: boolean; threshold: number };
 
 export class Timeline {
   pxPerSec = 120;
   scroll = 0;
   selected: { type: 'phone' | 'key'; id: number } | null = null;
   private drag: Drag | null = null;
+  private touches = new Touches();
+  private pinch: { dist: number; time: number; pps: number } | null = null;
+  private blocked = false;
+  /** keyingi chizishda moslashtirish: true — hammasi sig‘sin */
+  private pendingFit: boolean | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private inspector: HTMLElement, private session: Session) {
     this.bind();
@@ -38,10 +48,8 @@ export class Timeline {
   private x = (t: number) => (t - this.scroll) * this.pxPerSec;
   private time = (x: number) => x / this.pxPerSec + this.scroll;
 
-  fit() {
-    const width = this.canvas.parentElement!.clientWidth;
-    this.pxPerSec = Math.min(400, Math.max(20, width / Math.max(1, this.session.duration + 0.3)));
-    this.scroll = 0;
+  fit(all = false) {
+    this.pendingFit = all;
     this.session.redraw();
   }
 
@@ -60,6 +68,7 @@ export class Timeline {
 
   follow(t: number) {
     const view = this.canvas.clientWidth / this.pxPerSec;
+    if (!view) return;
     if (t < this.scroll || t > this.scroll + view * 0.9) {
       this.scroll = t - view * 0.1;
       this.clampScroll();
@@ -71,6 +80,15 @@ export class Timeline {
   render(playhead: number) {
     const w = this.canvas.parentElement!.clientWidth;
     const h = TIMELINE_HEIGHT;
+    // yashirin bo‘lim (telefonda) — faqat tahrirlash qatori yangilanadi
+    if (w === 0) return this.syncInspector();
+    if (this.pendingFit !== null) {
+      // tor ekranda bloklar juda mayda bo‘lib qolmasin
+      const min = this.session.compact && !this.pendingFit ? 130 : 20;
+      this.pxPerSec = Math.min(400, Math.max(min, w / Math.max(1, this.session.duration + 0.3)));
+      this.scroll = 0;
+      this.pendingFit = null;
+    }
     const dpr = window.devicePixelRatio || 1;
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr);
@@ -136,6 +154,12 @@ export class Timeline {
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 1, PHONE_Y + 2, Math.max(2, width - 2), PHONE_H - 4);
+        if (this.session.compact || matchMedia('(pointer: coarse)').matches) {
+          // barmoq uchun tutqichlar
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(x - 6, PHONE_Y + 8, 5, PHONE_H - 16);
+          ctx.fillRect(x + width + 1, PHONE_Y + 8, 5, PHONE_H - 16);
+        }
       }
     }
 
@@ -201,7 +225,98 @@ export class Timeline {
     return [s, e];
   }
 
-  // ---------- Sichqoncha ----------
+  // ---------- Sichqoncha va barmoq ----------
+
+  private phoneAt(x: number) {
+    const phones = this.state.phones;
+    const t = this.time(x);
+    const edge = 5 / this.pxPerSec;
+    // tanlangan blok chetlari ustun
+    const isSelected = (i: number) => Number(phones[i].id === this.selected?.id);
+    const order = phones.map((_, i) => i).sort((a, b) => isSelected(b) - isSelected(a));
+    for (const i of order) {
+      const p = phones[i];
+      const near = Math.min(edge, (p.end - p.start) / 3);
+      if (Math.abs(t - p.end) <= Math.max(near, 2 / this.pxPerSec)) return { index: i, part: 'right' as const };
+      if (Math.abs(t - p.start) <= Math.max(near, 2 / this.pxPerSec)) return { index: i, part: 'left' as const };
+    }
+    const index = phones.findIndex((p) => t >= p.start && t < p.end);
+    return index >= 0 ? { index, part: 'move' as const } : null;
+  }
+
+  /** Tanlangan blokning barmoqqa mos keng tutqichlari. */
+  private handleAt(x: number) {
+    const sel = this.selected;
+    const index = sel?.type === 'phone' ? this.state.phones.findIndex((p) => p.id === sel.id) : -1;
+    if (index < 0) return null;
+    const a = this.x(this.state.phones[index].start);
+    const b = this.x(this.state.phones[index].end);
+    const inner = Math.min(14, (b - a) * 0.25);
+    if (x >= a - 22 && x <= a + inner) return { index, part: 'left' as const };
+    if (x >= b - inner && x <= b + 22) return { index, part: 'right' as const };
+    return x > a && x < b ? { index, part: 'move' as const } : null;
+  }
+
+  private keyAt(x: number, reach = 9) {
+    return this.state.keyframes.find((k) => Math.abs(this.x(k.t) - x) <= reach);
+  }
+
+  private wordAt(x: number) {
+    const t = this.time(x);
+    return this.state.words.findIndex((_, w) => {
+      const [s, end] = this.wordSpan(w);
+      return t >= s && t < end;
+    });
+  }
+
+  private toggleWord(i: number) {
+    this.state.words[i].emphasis = this.state.words[i].emphasis > 0 ? 0 : 1;
+    this.session.store.commit();
+  }
+
+  private selectKey(key: { id: number; t: number; transition: number }) {
+    this.selected = { type: 'key', id: key.id };
+    this.session.seek(key.t + key.transition);
+  }
+
+  private startPhoneDrag(index: number, kind: 'left' | 'right' | 'move' | 'ripple', x: number, id: number, threshold: number) {
+    this.selected = { type: 'phone', id: this.state.phones[index].id };
+    this.drag = { kind, id, index, x, origin: this.state.phones.map((p) => ({ ...p })), moved: false, threshold };
+    this.session.redraw();
+  }
+
+  /** Barmoq surilmasdan ko‘tarilganda. */
+  private tap(x: number, y: number) {
+    if (y >= PHONE_Y && y < WORD_Y) {
+      const hit = this.phoneAt(x);
+      if (hit) {
+        const p = this.state.phones[hit.index];
+        this.selected = { type: 'phone', id: p.id };
+        // tanlangan tovush shakli ko‘rinib tursin
+        this.session.seek((p.start + p.end) / 2);
+        return;
+      }
+    } else if (y >= WORD_Y && y < KEY_Y) {
+      const word = this.wordAt(x);
+      if (word >= 0) return this.toggleWord(word);
+    } else if (y >= KEY_Y) {
+      const key = this.keyAt(x, 20);
+      if (key) return this.selectKey(key);
+    }
+    this.selected = null;
+    this.session.seek(this.time(x));
+  }
+
+  private cancelDrag() {
+    const d = this.drag;
+    this.drag = null;
+    if (!d || d.kind === 'seek' || d.kind === 'pan' || !d.moved) return;
+    if (d.kind === 'key') {
+      const key = this.state.keyframes.find((k) => k.id === d.keyId);
+      if (key) key.t = d.t;
+    } else this.state.phones = d.origin;
+    this.session.redraw();
+  }
 
   private bind() {
     const c = this.canvas;
@@ -210,80 +325,107 @@ export class Timeline {
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
 
-    const phoneAt = (x: number) => {
-      const phones = this.state.phones;
-      const t = this.time(x);
-      const edge = 5 / this.pxPerSec;
-      // tanlangan blok chetlari ustun
-      const isSelected = (i: number) => Number(phones[i].id === this.selected?.id);
-      const order = phones.map((_, i) => i).sort((a, b) => isSelected(b) - isSelected(a));
-      for (const i of order) {
-        const p = phones[i];
-        const near = Math.min(edge, (p.end - p.start) / 3);
-        if (Math.abs(t - p.end) <= Math.max(near, 2 / this.pxPerSec)) return { index: i, part: 'right' as const };
-        if (Math.abs(t - p.start) <= Math.max(near, 2 / this.pxPerSec)) return { index: i, part: 'left' as const };
-      }
-      const index = phones.findIndex((p) => t >= p.start && t < p.end);
-      return index >= 0 ? { index, part: 'move' as const } : null;
-    };
-
-    const keyAt = (x: number) => this.state.keyframes.find((k) => Math.abs(this.x(k.t) - x) <= 9);
-
     c.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       const { x, y } = at(e);
-      c.setPointerCapture(e.pointerId);
-      if (y >= PHONE_Y && y < WORD_Y) {
-        const hit = phoneAt(x);
-        if (hit) {
-          this.selected = { type: 'phone', id: this.state.phones[hit.index].id };
-          const kind = e.shiftKey && hit.part === 'move' ? 'ripple' : hit.part;
-          this.drag = { kind, index: hit.index, x, origin: this.state.phones.map((p) => ({ ...p })), moved: false };
-          this.session.redraw();
+      const id = e.pointerId;
+      c.setPointerCapture(id);
+      if (e.isPrimary) {
+        this.touches.clear();
+        this.pinch = null;
+        this.blocked = false;
+      }
+      this.touches.set(id, { x, y });
+      if (this.touches.size === 2) {
+        this.cancelDrag();
+        const pair = this.touches.pair();
+        this.pinch = { dist: pair.dist, time: this.time(pair.center.x), pps: this.pxPerSec };
+        return;
+      }
+      if (this.touches.size > 2 || this.blocked) return;
+
+      if (e.pointerType === 'touch') {
+        if (y < RULER) {
+          this.drag = { kind: 'seek', id };
+          this.session.seek(this.time(x));
           return;
+        }
+        if (y >= PHONE_Y && y < WORD_Y) {
+          // faqat tanlangan blok tahrirlanadi — aylantirishda tasodifan siljimaydi
+          const hit = this.handleAt(x);
+          if (hit) return this.startPhoneDrag(hit.index, hit.part, x, id, 5);
+        } else if (y >= KEY_Y) {
+          const key = this.keyAt(x, 20);
+          if (key && this.selected?.type === 'key' && this.selected.id === key.id) {
+            this.drag = { kind: 'key', id, keyId: key.id, x, t: key.t, moved: false, threshold: 5 };
+            return;
+          }
+        }
+        this.drag = { kind: 'pan', id, x, y, scroll: this.scroll, moved: false };
+        return;
+      }
+
+      if (y >= PHONE_Y && y < WORD_Y) {
+        const hit = this.phoneAt(x);
+        if (hit) {
+          return this.startPhoneDrag(hit.index, e.shiftKey && hit.part === 'move' ? 'ripple' : hit.part, x, id, 2);
         }
         this.selected = null;
       } else if (y >= WORD_Y && y < KEY_Y) {
-        const t = this.time(x);
-        const i = this.state.words.findIndex((_, w) => {
-          const [s, end] = this.wordSpan(w);
-          return t >= s && t < end;
-        });
-        if (i >= 0) {
-          this.state.words[i].emphasis = this.state.words[i].emphasis > 0 ? 0 : 1;
-          this.session.store.commit();
-          return;
-        }
+        const word = this.wordAt(x);
+        if (word >= 0) return this.toggleWord(word);
       } else if (y >= KEY_Y) {
-        const key = keyAt(x);
+        const key = this.keyAt(x);
         if (key) {
-          this.selected = { type: 'key', id: key.id };
-          this.drag = { kind: 'key', id: key.id, x, t: key.t, moved: false };
-          this.session.seek(key.t + key.transition);
-          return;
+          this.drag = { kind: 'key', id, keyId: key.id, x, t: key.t, moved: false, threshold: 2 };
+          return this.selectKey(key);
         }
       }
-      this.drag = { kind: 'seek' };
+      this.drag = { kind: 'seek', id };
       this.session.seek(this.time(x));
     });
 
     c.addEventListener('pointermove', (e) => {
       const { x, y } = at(e);
-      const d = this.drag;
-      if (!d) {
-        const hit = y >= PHONE_Y && y < WORD_Y ? phoneAt(x) : null;
-        c.style.cursor = hit ? (hit.part === 'move' ? 'grab' : 'ew-resize') : y >= KEY_Y && keyAt(x) ? 'grab' : 'text';
+      if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, { x, y });
+      if (this.pinch) {
+        if (this.touches.size < 2) return;
+        const pair = this.touches.pair();
+        this.pxPerSec = Math.min(900, Math.max(15, (this.pinch.pps * pair.dist) / this.pinch.dist));
+        this.scroll = this.pinch.time - pair.center.x / this.pxPerSec;
+        this.clampScroll();
+        this.session.redraw();
         return;
       }
+      if (this.blocked) return;
+      const d = this.drag;
+      if (!d) {
+        if (e.pointerType !== 'mouse') return;
+        const hit = y >= PHONE_Y && y < WORD_Y ? this.phoneAt(x) : null;
+        c.style.cursor = hit ? (hit.part === 'move' ? 'grab' : 'ew-resize') : y >= KEY_Y && this.keyAt(x) ? 'grab' : 'text';
+        return;
+      }
+      if (d.id !== e.pointerId) return;
       if (d.kind === 'seek') {
         this.session.seek(this.time(x));
         return;
       }
-      if (!d.moved && Math.abs(x - d.x) < 2) return;
-      d.moved = true;
+      if (d.kind === 'pan') {
+        if (!d.moved && Math.hypot(x - d.x, y - d.y) < 8) return;
+        d.moved = true;
+        this.scroll = d.scroll - (x - d.x) / this.pxPerSec;
+        this.clampScroll();
+        this.session.redraw();
+        return;
+      }
+      if (!d.moved) {
+        if (Math.abs(x - d.x) < d.threshold) return;
+        d.moved = true;
+        if (d.threshold > 2) d.x = x;
+      }
       const delta = (x - d.x) / this.pxPerSec;
       if (d.kind === 'key') {
-        const key = this.state.keyframes.find((k) => k.id === d.id);
+        const key = this.state.keyframes.find((k) => k.id === d.keyId);
         if (key) key.t = Math.max(0, d.t + delta);
       } else {
         this.state.phones = movePhone(d.origin, d.index, d.kind, delta, this.session.duration);
@@ -291,19 +433,37 @@ export class Timeline {
       this.session.redraw();
     });
 
-    const finish = () => {
+    const release = (e: PointerEvent) => {
+      if (!this.touches.has(e.pointerId)) return;
+      this.touches.delete(e.pointerId);
+      if (this.pinch) {
+        if (this.touches.size < 2) {
+          this.pinch = null;
+          this.blocked = this.touches.size > 0;
+        }
+        return;
+      }
+      if (this.blocked) {
+        this.blocked = this.touches.size > 0;
+        return;
+      }
       const d = this.drag;
+      if (d?.id !== e.pointerId) return;
       this.drag = null;
-      if (d && d.kind !== 'seek' && d.moved) {
+      if (d.kind === 'pan') {
+        if (!d.moved && e.type === 'pointerup') this.tap(d.x, d.y);
+        return;
+      }
+      if (d.kind !== 'seek' && d.moved) {
         this.state.keyframes.sort((a, b) => a.t - b.t);
         this.session.store.commit();
       }
     };
-    c.addEventListener('pointerup', finish);
-    c.addEventListener('pointercancel', finish);
+    c.addEventListener('pointerup', release);
+    c.addEventListener('pointercancel', release);
     c.addEventListener('dblclick', (e) => {
       const { x, y } = at(e);
-      if (y >= PHONE_Y && y < WORD_Y && !phoneAt(x)) this.addPhone(this.time(x));
+      if (y >= PHONE_Y && y < WORD_Y && !this.phoneAt(x)) this.addPhone(this.time(x));
     });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -322,19 +482,20 @@ export class Timeline {
     return this.state.phones.reduce((m, p) => Math.max(m, p.id), 0) + 1;
   }
 
-  addPhone(t: number) {
+  addPhone(t: number): boolean {
     const phones = this.state.phones;
-    if (phones.some((p) => t >= p.start && t < p.end)) return;
+    if (phones.some((p) => t >= p.start && t < p.end)) return false;
     const next = phones.find((p) => p.start > t);
     const prev = [...phones].reverse().find((p) => p.end <= t);
     const start = Math.max(prev?.end ?? 0, t - 0.05);
     const end = Math.min(next?.start ?? this.session.duration, start + 0.12);
-    if (end - start < MIN_PHONE) return;
+    if (end - start < MIN_PHONE) return false;
     const phone: TimedPhone = { id: this.nextId(), ch: 'a', viseme: 'A', start, end, word: -1 };
     phones.push(phone);
     phones.sort((a, b) => a.start - b.start);
     this.selected = { type: 'phone', id: phone.id };
     this.session.store.commit();
+    return true;
   }
 
   private splitSelected() {
@@ -376,16 +537,23 @@ export class Timeline {
 
   private buildInspector() {
     const options = Object.entries(VISEMES).map(([id, v]) => `<option value="${id}">${v.label}</option>`).join('');
+    const nudge = '<button data-a="earlier" aria-label="Oldinroqqa surish">◀</button><button data-a="later" aria-label="Keyinroqqa surish">▶</button>';
     this.inspector.innerHTML = `
-      <span class="hint" data-for="none">Blokni suring yoki chetidan torting · Shift — keyingilarini ham surish · bo‘sh joyga ikki marta bosing — yangi tovush · so‘zni bosing — urg‘u</span>
+      <span data-for="none">
+        <button data-a="add" title="Ijro chizig‘i turgan joyga">＋ Tovush</button>
+        <span class="hint desktop-only">Blokni suring yoki chetidan torting · Shift — keyingilarini ham surish · so‘zni bosing — urg‘u</span>
+        <span class="hint mobile-only">Bosing — tanlash · suring — aylantirish · ikki barmoq — masshtab</span>
+      </span>
       <span data-for="phone">
         <label>Shakl <select data-f="viseme">${options}</select></label>
-        <label>Boshlanishi <input data-f="start" type="number" step="0.01" min="0"></label>
-        <label>Tugashi <input data-f="end" type="number" step="0.01" min="0"></label>
+        ${nudge}
+        <label class="desktop-only">Boshlanishi <input data-f="start" type="number" step="0.01" min="0"></label>
+        <label class="desktop-only">Tugashi <input data-f="end" type="number" step="0.01" min="0"></label>
         <button data-a="split">Bo‘lish</button>
         <button data-a="delete">O‘chirish</button>
       </span>
       <span data-for="key">
+        ${nudge}
         <label>Vaqti <input data-f="t" type="number" step="0.05" min="0"></label>
         <label>O‘tish (s) <input data-f="transition" type="number" step="0.05" min="0" max="5"></label>
         <button data-a="delete">O‘chirish</button>
@@ -394,6 +562,11 @@ export class Timeline {
       const action = (e.target as HTMLElement).dataset.a;
       if (action === 'split') this.splitSelected();
       if (action === 'delete') this.deleteSelected();
+      if (action === 'earlier') this.nudge(-0.01);
+      if (action === 'later') this.nudge(0.01);
+      if (action === 'add' && !this.addPhone(this.session.playhead)) {
+        this.session.toast('Bu joyda tovush bor. Bo‘sh joyga o‘ting yoki blokni "Bo‘lish" bilan ajrating.');
+      }
     });
     this.inspector.addEventListener('change', (e) => {
       const el = e.target as HTMLInputElement | HTMLSelectElement;

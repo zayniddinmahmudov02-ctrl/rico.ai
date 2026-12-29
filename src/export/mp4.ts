@@ -27,11 +27,11 @@ async function videoConfig(): Promise<VideoEncoderConfig | null> {
 /** Eksport imkoni bormi; bo‘lmasa sababi. */
 export async function exportProblem(): Promise<string | null> {
   if (typeof VideoEncoder === 'undefined' || typeof AudioEncoder === 'undefined') {
-    return 'Bu brauzerda WebCodecs yo‘q. Chrome yoki Edge’ning yangi versiyasidan foydalaning.';
+    return 'Bu brauzerda video va ovoz kodlash yo‘q. Chrome yoki Edge’ning yangi versiyasi, iPhone’da esa iOS 26 yoki yangirog‘i kerak.';
   }
   if (!(await videoConfig())) return 'Bu brauzerda H.264 kodlash ishlamaydi.';
   if (!(await AudioEncoder.isConfigSupported(AUDIO_CONFIG)).supported) {
-    return 'Bu brauzerda AAC kodlash yo‘q (Windows yoki macOS’dagi Chrome/Edge kerak).';
+    return 'Bu brauzerda AAC kodlash yo‘q. Windows, macOS yoki Android’da Chrome/Edge, iPhone’da iOS 26+ kerak.';
   }
   return null;
 }
