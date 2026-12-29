@@ -233,6 +233,7 @@ body.mobile #steps { flex: none; gap: 0; padding: 4px 2px; justify-content: spac
 body.mobile #steps > b { display: none; }
 body.mobile #steps button { flex: 1 1 0; min-width: 0; min-height: 34px; justify-content: center; gap: 4px; padding: 4px 2px; font-size: 12px; border-radius: 8px; }
 body.mobile #steps button i { width: 17px; height: 17px; font-size: 10px; border-width: 1px; }
+body.mobile #steps button.done i { font-size: 0; }
 body.mobile #steps button.done i::after { font-size: 10px; }
 body.mobile #steps button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.mobile .center { order: 1; flex: 1 1 0; min-height: 0; }
@@ -280,10 +281,13 @@ body.mobile #slowBtn { min-width: 0; }
 @media (max-width: 380px) {
   /* tor ekranda faqat belgi qoladi; yozuv ekran o‘quvchilari uchun saqlanadi */
   body.mobile header .logo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  /* qadam raqami o‘rniga faqat ✓ belgisi — "Jonlantirish" sig‘sin */
+}
+
+@media (max-width: 440px) {
+  /* tor ekranda raqam doirasi o‘rniga yashil chiziq — "Jonlantirish" to‘liq sig‘sin */
   body.mobile #steps button i { display: none; }
-  body.mobile #steps button.done span::before { content: '✓ '; color: var(--rico-green-light); }
-  body.mobile #steps button.on.done span::before { color: #fff; }
+  body.mobile #steps button { font-size: 11.5px; padding: 4px 1px; }
+  body.mobile #steps button.done:not(.on) { color: var(--rico-green-light); box-shadow: inset 0 -2px var(--rico-green); border-radius: 8px 8px 2px 2px; }
 }
 
 @media (orientation: landscape) {

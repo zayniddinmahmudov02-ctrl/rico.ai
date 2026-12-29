@@ -80,7 +80,7 @@ try {
   await shot('02-korinish');
 
   console.log('\n— Nuqtalar va to‘r');
-  await page.click('#modes [data-mode="edit"]');
+  await page.click('#steps [data-step="points"]');
   await shot('03-nuqtalar');
   await page.check('#showMesh');
   await shot('04-tor');
@@ -117,6 +117,7 @@ try {
   await page.click('[data-cmd="zoomFit"]');
 
   console.log('\n— Mimika');
+  await page.click('#steps [data-step="animate"]');
   await page.click('#panels [data-panel="face"]');
   for (const preset of ['oddiy', 'tabassum', 'xursand', 'hayron', 'jiddiy']) {
     await rico(() => window.rico.seek(0.5));
@@ -182,7 +183,85 @@ try {
   await page.click('#play');
   check(head > 0.9 && head < 2.2, 'ovoz bilan ijro', `1.5 s da ${head.toFixed(2)} s`);
 
+  console.log('\n— Interfeys: qadamlar, vaqt chizig‘i, yordam');
+  const labelsOf = await page.$$eval('#steps [data-step]', (b) => b.map((x) => x.querySelector('span').textContent));
+  check(labelsOf.join(' → ') === 'Rasm → Ovoz → Nuqtalar → Jonlantirish → Eksport', 'qadamlar qatori', labelsOf.join(' → '));
+  const leftIn = {};
+  for (const step of ['image', 'voice', 'points', 'animate', 'export']) {
+    await page.click(`#steps [data-step="${step}"]`);
+    await settle();
+    leftIn[step] = await page.isVisible('.left');
+  }
+  check(Object.entries(leftIn).every(([k, v]) => v === (k === 'points')), 'chap panel faqat "Nuqtalar" qadamida', JSON.stringify(leftIn));
+  check(await rico(() => window.rico.stage.mode === 'preview'), 'boshqa qadamlarda 9:16 ko‘rinish');
+  await page.click('#steps [data-step="animate"]');
+  await rico(() => window.rico.seek(3));
+  await page.click('[data-cmd="toStart"]');
+  check((await rico(() => window.rico.playhead)) === 0, 'boshiga qaytish tugmasi');
+  await page.click('#legendBtn');
+  const chips = await page.locator('#legend .chip').count();
+  check(await page.isVisible('#legend') && chips >= 18, 'tovush ranglari izohi', `${chips} ta rang`);
+  await shot('09a-ranglar');
+  // sichqoncha bilan bosilgan tugmadan keyin ham Probel ijroni boshqaradi
+  await page.click('#legendBtn');
+  check(await page.isHidden('#legend'), 'izoh qayta bosilganda yopiladi');
+  await page.keyboard.press('Space');
+  check(await rico(() => window.rico.playing), 'Probel — ijro (tugma bosilgandan keyin ham)');
+  await page.keyboard.press('Space');
+  check(!(await rico(() => window.rico.playing)), 'Probel — pauza');
+  await page.click('#slowBtn');
+  await rico(() => window.rico.seek(0));
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(1200);
+  const slowHead = await rico(() => window.rico.playhead);
+  await page.keyboard.press('Space');
+  check(slowHead > 0.4 && slowHead < 0.8 && await page.getAttribute('#slowBtn', 'aria-pressed') === 'true', '0.5× tezlik', `1.2 s da ${slowHead.toFixed(2)} s`);
+  await page.click('#slowBtn');
+  await page.click('#loopBtn');
+  await rico(() => window.rico.seek(window.rico.duration - 0.25));
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(700);
+  const loopHead = await rico(() => ({ t: window.rico.playhead, playing: window.rico.playing }));
+  await page.keyboard.press('Space');
+  await page.click('#loopBtn');
+  check(loopHead.playing && loopHead.t < 1, 'takrorlash: oxiridan boshiga o‘tadi', `${loopHead.t.toFixed(2)} s`);
+  await rico(() => { window.rico.timeline.pxPerSec = 40; window.rico.timeline.scroll = 0; window.rico.redraw(); });
+  await settle();
+  const tlBox = await page.locator('#timeline').boundingBox();
+  const first = (await state()).phones.filter((p) => p.word === 0);
+  await page.mouse.move(tlBox.x + ((first[0].start + first.at(-1).end) / 2) * 40, tlBox.y + 138);
+  const tip = await page.locator('.tl-tip').textContent();
+  check(await page.isVisible('.tl-tip') && tip.includes('Assalomu'), 'sig‘magan so‘zda tooltip', tip);
+  await shot('09b-tooltip');
+  await page.mouse.move(tlBox.x + 5, tlBox.y - 60);
+  check(await page.isHidden('.tl-tip'), 'tooltip yo‘qoladi');
+  await page.click('[data-cmd="tlFit"]');
+  const ui = await rico(() => {
+    const rgb = (c) => c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => {
+      const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const hint = document.querySelector('.panel:not([hidden]) .hint') ?? document.querySelector('.hint');
+    const a = lum(rgb(getComputedStyle(hint).color));
+    const b = lum(rgb(getComputedStyle(document.querySelector('aside.right')).backgroundColor));
+    const unclear = [...document.querySelectorAll('button')]
+      .filter((x) => x.textContent.trim().length <= 3 && !x.title && !x.getAttribute('aria-label'))
+      .map((x) => x.textContent.trim() || x.outerHTML.slice(0, 40));
+    const logo = document.querySelector('header .logo img');
+    return {
+      contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), unclear,
+      logo: logo.naturalWidth > 0 && logo.src.endsWith('.svg'),
+      favicon: [...document.querySelectorAll('link[rel="icon"]')].map((l) => l.getAttribute('href')),
+    };
+  });
+  check(ui.contrast >= 7, 'yordam matni kontrasti (WCAG AAA ≥ 7)', `${ui.contrast.toFixed(1)}:1`);
+  check(!ui.unclear.length, 'belgili tugmalarda tooltip bor', ui.unclear.join(', '));
+  const svg = await (await page.request.get(`${BASE}app-icon.svg`)).text();
+  check(ui.logo && ui.favicon.includes('/app-icon.svg') && svg.includes('<svg'), 'SVG to‘tiqush logotipi va favicon', ui.favicon.join(', '));
+
   console.log('\n— Saqlash va ochish');
+  await page.click('#steps [data-step="points"]');
   await page.click('[data-cmd="rotR"]');
   const saved = await state();
   const jsonPath = await download(() => page.click('header [data-cmd="save"]'), 'loyiha.json');
@@ -206,7 +285,7 @@ try {
   errors.splice(0, errors.length, ...errors.filter((m) => !m.includes('yaroqsiz')));
 
   console.log('\n— Eksport');
-  await page.click('#panels [data-panel="export"]');
+  await page.click('#steps [data-step="export"]');
   check(await page.isDisabled('#exportBtn'), 'ruxsat belgisisiz eksport yopiq');
   await page.check('#consent');
   check(!(await page.isDisabled('#exportBtn')), 'belgi qo‘yilgach eksport ochiladi');
@@ -215,6 +294,12 @@ try {
   await page.waitForSelector('#result:not([hidden])', { timeout: 240000 });
   const took = (Date.now() - t0) / 1000;
   await shot('09-eksport');
+  const view = await page.evaluate(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    return { video: box('#result video'), stage: box('#stage'), link: box('#result a'), h: innerHeight };
+  });
+  check(view.video.height > view.stage.height * 0.75 && view.link.bottom <= view.h && view.link.top > 0,
+    'tayyor video markazda katta, yuklab olish tugmasi aylantirmasdan ko‘rinadi', `video ${Math.round(view.video.height)} px, tugma ${Math.round(view.link.bottom)} / ${view.h} px`);
   const mp4Path = await download(() => page.click('#result a'), 'natija.mp4');
   const mp4 = readFileSync(mp4Path);
 
@@ -235,8 +320,9 @@ try {
   console.log(`      eksport ${took.toFixed(1)} s davom etdi, fayl ${(mp4.length / 1e6).toFixed(2)} MB`);
 
   // Videodagi kadr ko‘rish funksiyasi chizgan kadrga mos keladimi
-  await page.click('#modes [data-mode="preview"]');
+  await page.click('#result [data-cmd="closeResult"]');
   await settle();
+  check(await page.isHidden('#result') && await page.isVisible('#openResult'), '"Jonli ko‘rinish" videoni yopadi, qayta ochish tugmasi chiqadi');
   const b64 = mp4.toString('base64');
   const frames = await rico(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
@@ -328,6 +414,7 @@ try {
   console.log('\n— Reklama qatlami va fon musiqasi');
   await page.click('header [data-cmd="sample"]');
   await page.waitForFunction(() => window.rico.store.state.keyframes.length === 4 && window.rico.analysis);
+  await page.click('#steps [data-step="animate"]');
   await page.click('#panels [data-panel="ad"]');
   await page.fill('[data-ad="title.text"]', 'Yangi kolleksiya keldi!');
   await page.fill('[data-ad="badge.text"]', '-30%');
@@ -367,7 +454,7 @@ try {
     window.rico.store.state.text = 'Salom aziz mijozlar, bizning do‘konga keling. Bugun hamma mahsulotga chegirma bor.';
     await window.rico.loadAudio(new File([encodeWav(samples, a.sampleRate)], 'pauza.wav', { type: 'audio/wav' }));
   });
-  await page.click('#panels [data-panel="export"]');
+  await page.click('#steps [data-step="export"]');
   await page.check('#consent');
   const labels = rico(() => new Promise((resolve) => {
     const seen = [];
@@ -412,7 +499,7 @@ try {
   await page.setInputFiles('#fileProject', adJson);
   await page.waitForFunction(() => window.rico.musicBuffer && window.rico.store.state.ad.badge.text === '-30%');
   check((await state()).ad.title.to === 4, 'reklama va musiqa loyiha faylida saqlanadi');
-  await page.click('#panels [data-panel="export"]');
+  await page.click('#steps [data-step="export"]');
   await page.check('#consent');
 
   console.log('\n— Eksportni to‘xtatish');

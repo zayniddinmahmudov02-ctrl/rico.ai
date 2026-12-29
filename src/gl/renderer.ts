@@ -1,7 +1,9 @@
-/** WebGL2 chizuvchi: ko‘z qatlamlari → og‘iz ichi → teri to‘ri. */
+/** WebGL2 chizuvchi: ko‘z qatlamlari → og‘iz ichi (tish va til) → teri to‘ri. */
+import type { Pt } from '../face/template';
 import type { Affine, Deformed } from '../mesh/deform';
 import type { Mesh, Rows } from '../mesh/triangulate';
-import type { MouthShape } from '../speech/visemes';
+import { defaultTeeth, type TeethSettings } from '../mouth/settings';
+import { brightnessAround, teethSet } from '../mouth/teeth';
 import type { EyeAsset } from './layers';
 
 /** rasm pikseli → kanvas pikseli */
@@ -58,109 +60,56 @@ void main() {
   color = vec4(mix(texture(uOriginal, uv).rgb, c, uClean), 1.0);
 }`;
 
+// Og‘iz ichi Ogiz.draw bilan 2D kanvasga chiziladi; bu shader uni teshikka joylaydi.
 const FS_MOUTH = `#version 300 es
 precision highp float;
 in vec2 vPos;
-in vec2 vExtra;      // x: 0 yuqori lab … 1 pastki lab, y: −1 … 1 burchakdan burchakka
-uniform vec2 uUpper;
-uniform vec2 uLower;
-uniform vec2 uAxis;
-uniform float uWidth;
-uniform float uTeethTop;
-uniform float uTeethBottom;
-uniform float uTongue;
-uniform float uGap;
-uniform vec3 uLight;     // rasm yorug‘ligiga mos tish rangi
+in vec3 vRest;      // xy: tinch holat pikseli, z: tinch holatga nisbatan ochilish
 uniform sampler2D uTex;
 uniform vec2 uImageSize;
-in vec3 vRest;      // xy: tinch holat pikseli, z: tinch holatga nisbatan ochilish
+uniform sampler2D uInside;
+uniform float uHasInside;
+uniform vec4 uInsideRect;   // og‘iz ichi kanvasining o‘rni, chiqish kanvasi piksellarida
+uniform vec3 uViewPx;       // rasm pikseli → chiqish pikseli: masshtab, x, y
 out vec4 color;
-
-// x — og‘iz o‘qi bo‘yicha (−1…1). Qaytadi: x — tish ichidagi o‘rin (−1…1), y — nechanchi tish
-vec2 toothAt(float x) {
-  float a = abs(x);
-  float lo = 0.0, hi = 0.2, n = 0.0;
-  if (a >= 0.2) { lo = 0.2; hi = 0.36; n = 1.0; }
-  if (a >= 0.36) { lo = 0.36; hi = 0.5; n = 2.0; }
-  if (a >= 0.5) { lo = 0.5; hi = 0.62; n = 3.0; }
-  if (a >= 0.62) { lo = 0.62; hi = 0.73; n = 4.0; }
-  if (a >= 0.73) { lo = 0.73; hi = 0.86; n = 5.0; }
-  return vec2((a - lo) / (hi - lo) * 2.0 - 1.0, n);
-}
-
 void main() {
-  float w = uWidth;
-  float aa = 1.2 / w;
-  vec2 down = vec2(-uAxis.y, uAxis.x);
-  vec2 a = vPos - uUpper;
-  vec2 b = vPos - uLower;
-  float x = dot(a, uAxis) / (w * 0.5);
-  float yu = dot(a, down) / w;
-  float yl = dot(b, down) / w;
-  float side = 1.0 - 0.42 * x * x;
-
-  // og‘iz bo‘shlig‘i: chetlari qizg‘ish, ichkarisi (tomoq) qorong‘i
-  float deep = 1.0 - min(1.0, length(vec2(x * 0.95, (vExtra.x - 0.45) * 1.5)));
-  vec3 c = mix(vec3(0.27, 0.075, 0.08), vec3(0.055, 0.008, 0.015), smoothstep(0.0, 0.8, deep));
-
-  // til: yumshoq gumbaz, o‘rtasida ariqcha
-  vec2 t = vec2(x * 0.5 / 0.35, (yl - 0.038 + 0.075 * uTongue) / 0.125);
-  float tongue = 1.0 - smoothstep(0.85, 1.08, length(t));
-  vec3 tc = mix(vec3(0.70, 0.31, 0.33), vec3(0.36, 0.09, 0.12), smoothstep(0.1, 1.05, length(t - vec2(0.0, -0.35))));
-  tc *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.12, abs(t.x))) * smoothstep(-0.9, -0.2, t.y);
-  c = mix(c, tc, tongue);
-
-  // pastki tishlar (jag‘ bilan harakatlanadi)
-  vec2 lt = toothAt(x + 0.035);
-  float lowTop = -0.048 * uTeethBottom * side + 0.008 * pow(abs(lt.x), 4.0);
-  float low = smoothstep(lowTop - aa, lowTop + aa, yl) * (1.0 - smoothstep(0.64, 0.76, abs(x))) * step(0.02, uTeethBottom);
-  vec3 lc = uLight * 0.86 * (1.0 - 0.5 * x * x) * (1.0 - 0.2 * smoothstep(0.7, 1.0, abs(lt.x)));
-  lc *= 1.0 - 0.3 * smoothstep(0.015, 0.07, yl - lowTop);
-  c = mix(c, lc, low);
-
-  // til uchi (L, T, D, N)
-  float tip = smoothstep(0.35, 0.9, uTongue) * step(0.02, uGap);
-  vec2 q = vec2(x * 0.5 / 0.17, (yu - 0.135) / 0.06);
-  c = mix(c, vec3(0.72, 0.31, 0.33) * (1.0 - 0.3 * length(q)), (1.0 - smoothstep(0.82, 1.08, length(q))) * tip);
-
-  // yuqori tishlar: markaziy kurak tishlar yirikroq, pastki burchaklari yumaloq
-  vec2 ut = toothAt(x);
-  float len = ut.y < 0.5 ? 1.0 : ut.y < 1.5 ? 0.9 : ut.y < 2.5 ? 0.96 : 0.8;
-  float bottom = 0.078 * uTeethTop * side * len - 0.011 * pow(abs(ut.x), 4.0);
-  float up = (1.0 - smoothstep(bottom - aa, bottom + aa, yu)) * (1.0 - smoothstep(0.76, 0.88, abs(x)));
-  vec3 uc = uLight * (1.0 - 0.4 * x * x);
-  uc *= 1.0 - 0.17 * smoothstep(0.72, 1.0, abs(ut.x));          // tishlar orasidagi soya
-  uc *= 1.0 - 0.14 * smoothstep(0.022, -0.02, yu);              // milkka yaqin qism
-  uc *= mix(vec3(1.0), vec3(0.93, 0.95, 0.99), smoothstep(0.018, 0.0, bottom - yu));  // shaffofroq uchi
-  uc += 0.07 * exp(-pow((ut.x + 0.25) / 0.3, 2.0) - pow((yu - bottom * 0.55) / 0.017, 2.0));
-  // ustki tishlar soyasi — ikki qator bir-biriga qo‘shilib ketmasin
-  c *= 1.0 - 0.42 * step(bottom, yu) * smoothstep(0.017, 0.002, yu - bottom) * (1.0 - smoothstep(0.7, 0.85, abs(x)));
-  c = mix(c, uc, up);
-
-  // milk: yuqori lab ko‘tarilgandagina ko‘rinadi
-  float gumLine = -0.026 * uTeethTop - 0.011 * pow(abs(ut.x), 2.0);
-  float gum = (1.0 - smoothstep(gumLine - aa, gumLine + aa, yu)) * (1.0 - smoothstep(0.66, 0.82, abs(x)));
-  c = mix(c, vec3(0.66, 0.29, 0.32), gum);
-
-  // lablar soyasi va burchaklar
-  float top = smoothstep(0.0, 0.4, vExtra.x);
-  float bot = smoothstep(0.0, 0.16, 1.0 - vExtra.x);
-  c *= mix(0.5, 1.0, top) * mix(0.74, 1.0, bot);
-  c *= 1.0 - 0.62 * smoothstep(0.45, 1.0, abs(vExtra.y));
+  vec2 p = vPos * uViewPx.x + uViewPx.yz;
+  vec3 c = uHasInside > 0.5 ? texture(uInside, (p - uInsideRect.xy) / uInsideRect.zw).rgb : vec3(0.086, 0.024, 0.039);
   // ochilmagan joyda rasmning o‘zi ko‘rinadi (yopiq lab chizig‘i yoki asl tishlar)
   vec3 photo = texture(uTex, vRest.xy / uImageSize).rgb;
-  c = mix(photo, c, smoothstep(0.003, 0.03, vRest.z));
-  color = vec4(c, 1.0);
+  color = vec4(mix(photo, c, smoothstep(0.003, 0.03, vRest.z)), 1.0);
 }`;
 
-/** Ko‘z oqi rangidan tish rangi: iliqroq, haddan tashqari oq yoki qora emas. */
-function toothColor(eyes: EyeAsset[]): [number, number, number] {
-  const mean = [0, 1, 2].map((c) => eyes.reduce((s, e) => s + e.white[c], 0) / Math.max(1, eyes.length) / 255);
-  const luma = 0.299 * mean[0] + 0.587 * mean[1] + 0.114 * mean[2];
-  const target = Math.min(0.86, Math.max(0.42, luma * 0.93));
-  const warm = [1.03, 1, 0.91];
-  // rang tusining bir qismi saqlanadi (masalan, sarg‘ish yoritilgan surat)
-  return mean.map((v, c) => Math.min(0.93, target * (1 + 0.4 * (v / Math.max(0.05, luma) - 1)) * warm[c])) as [number, number, number];
+/** Shundan kam ochilgan og‘izda tish chizilmaydi — rasmning o‘zi ko‘rinadi. */
+export const TEETH_MIN_OPEN = 0.003;
+
+/**
+ * Og‘iz lentasining har bir ustuni uchun tinch holatga nisbatan ochilish,
+ * og‘iz kengligi ulushida (burchak ustunlari qo‘shnisidan olinadi).
+ */
+export function mouthOpening(mesh: Mesh, positions: Float32Array): number[] {
+  const { upper, lower } = mesh.mouth;
+  const n = upper.length;
+  const gap = (p: ArrayLike<number>, i: number) =>
+    Math.hypot(p[lower[i] * 2] - p[upper[i] * 2], p[lower[i] * 2 + 1] - p[upper[i] * 2 + 1]);
+  const width = Math.hypot(
+    positions[upper[n - 1] * 2] - positions[upper[0] * 2], positions[upper[n - 1] * 2 + 1] - positions[upper[0] * 2 + 1]) || 1;
+  const open = upper.map((_, i) => Math.max(0, gap(positions, i) - gap(mesh.rest, i)) / width);
+  open[0] = open[1];
+  open[n - 1] = open[n - 2];
+  return open;
+}
+
+/** Og‘iz atrofidagi teri yorug‘ligi (tinch holat, rasm piksellarida). */
+function mouthBrightness(source: HTMLCanvasElement, mesh: Mesh): number {
+  const ids = [...mesh.mouth.upper, ...mesh.mouth.lower];
+  const xs = ids.map((v) => mesh.rest[v * 2]);
+  const ys = ids.map((v) => mesh.rest[v * 2 + 1]);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const w = x1 - x0;
+  return brightnessAround(source, x0 - w * 0.25, cy - w * 0.45, x1 + w * 0.25, cy + w * 0.45);
 }
 
 interface Program {
@@ -168,10 +117,12 @@ interface Program {
   uniform: (name: string) => WebGLUniformLocation | null;
 }
 
+/** Og‘iz ichini chizish uchun kerakli qism (MouthShape ham mos keladi). */
 export interface MouthLook {
-  teethTop: number;
-  teethBottom: number;
+  /** til ko‘tarilishi 0..1 */
   tongue: number;
+  /** yo‘q bo‘lsa — standart (erkak, 1, 0) */
+  teeth?: TeethSettings;
 }
 
 export class Renderer {
@@ -185,7 +136,14 @@ export class Renderer {
   private imageH = 1;
   private eyes: (EyeAsset & { tex: WebGLTexture; irisTex: WebGLTexture; origTex: WebGLTexture })[] = [];
   private mesh: Mesh | null = null;
-  private light: [number, number, number] = [0.88, 0.85, 0.77];
+  private source: HTMLCanvasElement | null = null;
+  /** Ogiz.brightnessFrom — rasm va nuqtalar o‘zgarganda bir marta */
+  private brightness = 0.9;
+  private inside = document.createElement('canvas');
+  private insideCtx = this.inside.getContext('2d')!;
+  private insideTex: WebGLTexture;
+  private insideSize: [number, number] = [0, 0];
+  private insideRect: [number, number, number, number] = [0, 0, 1, 1];
   private vao: WebGLVertexArrayObject;
   private posBuf: WebGLBuffer;
   private extraBuf: WebGLBuffer;
@@ -216,6 +174,7 @@ export class Renderer {
     gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
     gl.bindVertexArray(null);
+    this.insideTex = this.texture(this.inside);
   }
 
   private compile(fragment: string): Program {
@@ -259,6 +218,7 @@ export class Renderer {
     this.imageTex = this.texture(source);
     this.imageW = source.width;
     this.imageH = source.height;
+    this.source = source;
   }
 
   /** "To‘liq rasm" rejimi uchun xira fon (null — fon yo‘q). */
@@ -269,7 +229,7 @@ export class Renderer {
 
   setMesh(mesh: Mesh, eyes: EyeAsset[]) {
     this.mesh = mesh;
-    this.light = toothColor(eyes);
+    this.brightness = this.source ? mouthBrightness(this.source, mesh) : 0.9;
     for (const e of this.eyes) {
       this.gl.deleteTexture(e.tex);
       this.gl.deleteTexture(e.irisTex);
@@ -314,8 +274,63 @@ export class Renderer {
     return { pos, extra, idx };
   }
 
+  /**
+   * Og‘iz ichini (tish, til) Ogiz.draw bilan 2D kanvasga chizib, teksturaga yuklaydi.
+   * pos — og‘iz lentasi (strip), rasm piksellarida. Rasmlar hali yuklanmagan bo‘lsa false.
+   */
+  private drawInside(pos: Float32Array, n: number, look: MouthLook, view: View): boolean {
+    const teeth = look.teeth ?? defaultTeeth();
+    const set = teethSet(teeth.gender);
+    if (!set) return false;
+    const upperLip: Pt[] = [];
+    const lowerLip: Pt[] = [];
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      for (const [row, k] of [[upperLip, 0], [lowerLip, 2]] as const) {
+        const p = { x: pos[i * 4 + k] * view.scale + view.x, y: pos[i * 4 + k + 1] * view.scale + view.y };
+        row.push(p);
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+      }
+    }
+    x0 = Math.max(0, Math.floor(x0) - 4);
+    y0 = Math.max(0, Math.floor(y0) - 4);
+    x1 = Math.min(this.canvas.width, Math.ceil(x1) + 4);
+    y1 = Math.min(this.canvas.height, Math.ceil(y1) + 4);
+    if (x1 - x0 < 2 || y1 - y0 < 2) return false;
+
+    const c = this.inside;
+    // kanvas faqat kattalashadi — har kadrda qayta ajratilmaydi
+    if (c.width < x1 - x0 || c.height < y1 - y0) {
+      c.width = Math.max(c.width, Math.ceil((x1 - x0) / 64) * 64);
+      c.height = Math.max(c.height, Math.ceil((y1 - y0) / 64) * 64);
+    }
+    const ctx = this.insideCtx;
+    ctx.setTransform(1, 0, 0, 1, -x0, -y0);
+    ctx.fillStyle = '#16060a';
+    ctx.fillRect(x0, y0, c.width, c.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    Ogiz.draw(ctx, set, {
+      upperLip, lowerLip, tongueUp: look.tongue, brightness: this.brightness,
+      teethScale: teeth.scale, teethShift: teeth.shift,
+    });
+
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.insideTex);
+    if (this.insideSize[0] !== c.width || this.insideSize[1] !== c.height) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      this.insideSize = [c.width, c.height];
+    } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    this.insideRect = [x0, y0, c.width, c.height];
+    return true;
+  }
+
   /** frame = null bo‘lsa faqat fon tozalanadi (rasm yo‘q holat). */
-  render(frame: Deformed | null, look: MouthShape | MouthLook, view: View, clear: [number, number, number] = [0.05, 0.055, 0.075]) {
+  render(frame: Deformed | null, look: MouthLook, view: View, clear: [number, number, number] = [0.05, 0.055, 0.075]) {
     const gl = this.gl;
     const mesh = this.mesh;
     const width = this.canvas.width;
@@ -372,39 +387,28 @@ export class Renderer {
       this.draw(s.pos, s.extra, s.idx);
     });
 
-    // Og‘iz ichi
-    use(this.mouth);
-    const m = frame.mouth;
-    const s = this.strip(mesh.mouth, frame.positions);
-    let gap = 0;
-    for (let i = 0; i < s.pos.length; i += 4) gap = Math.max(gap, Math.hypot(s.pos[i + 2] - s.pos[i], s.pos[i + 3] - s.pos[i + 1]));
-    gl.uniform2f(this.mouth.uniform('uUpper'), m.upperAnchor.x, m.upperAnchor.y);
-    gl.uniform2f(this.mouth.uniform('uLower'), m.lowerAnchor.x, m.lowerAnchor.y);
-    gl.uniform2f(this.mouth.uniform('uAxis'), m.axisX.x, m.axisX.y);
-    gl.uniform1f(this.mouth.uniform('uWidth'), m.width);
-    gl.uniform3f(this.mouth.uniform('uLight'), ...this.light);
-    gl.uniform1f(this.mouth.uniform('uTeethTop'), look.teethTop);
-    gl.uniform1f(this.mouth.uniform('uTeethBottom'), look.teethBottom);
-    gl.uniform1f(this.mouth.uniform('uTongue'), look.tongue);
-    gl.uniform1f(this.mouth.uniform('uGap'), gap / m.width);
-    // har bir ustun uchun tinch holatga nisbatan ochilish
+    // Og‘iz ichi: tish va til (Ogiz), yuz deformatsiyasidan keyingi lab nuqtalari bo‘yicha
     const rows = mesh.mouth;
-    const rest = new Float32Array(rows.upper.length * 6);
-    for (let i = 0; i < rows.upper.length; i++) {
+    const s = this.strip(rows, frame.positions);
+    const n = rows.upper.length;
+    const open = mouthOpening(mesh, frame.positions);
+    const rest = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
       const u = rows.upper[i];
       const l = rows.lower[i];
-      const before = Math.hypot(mesh.rest[l * 2] - mesh.rest[u * 2], mesh.rest[l * 2 + 1] - mesh.rest[u * 2 + 1]);
-      const after = Math.hypot(s.pos[i * 4 + 2] - s.pos[i * 4], s.pos[i * 4 + 3] - s.pos[i * 4 + 1]);
-      const open = Math.max(0, after - before) / m.width;
-      // burchaklarda ham qo‘shni ustun qiymati ishlatiladi
-      rest.set([mesh.rest[u * 2], mesh.rest[u * 2 + 1], open, mesh.rest[l * 2], mesh.rest[l * 2 + 1], open], i * 6);
+      rest.set([mesh.rest[u * 2], mesh.rest[u * 2 + 1], open[i], mesh.rest[l * 2], mesh.rest[l * 2 + 1], open[i]], i * 6);
     }
-    const last = rows.upper.length - 1;
-    rest[2] = rest[5] = rest[8];
-    rest[last * 6 + 2] = rest[last * 6 + 5] = rest[(last - 1) * 6 + 2];
+    // yopiq og‘izda (M, B, P, pauza) hech narsa chizilmaydi — rasmning o‘zi ko‘rinadi
+    const inside = Math.max(...open) > TEETH_MIN_OPEN && this.drawInside(s.pos, n, look, view);
+    use(this.mouth);
     gl.uniform1i(this.mouth.uniform('uTex'), 0);
+    gl.uniform1i(this.mouth.uniform('uInside'), 1);
+    gl.uniform1f(this.mouth.uniform('uHasInside'), inside ? 1 : 0);
+    gl.uniform4f(this.mouth.uniform('uInsideRect'), ...this.insideRect);
+    gl.uniform3f(this.mouth.uniform('uViewPx'), view.scale, view.x, view.y);
     gl.uniform2f(this.mouth.uniform('uImageSize'), this.imageW, this.imageH);
     bind(0, this.imageTex);
+    bind(1, this.insideTex);
     this.draw(s.pos, s.extra, s.idx, rest);
 
     // Teri

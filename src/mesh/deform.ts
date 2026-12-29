@@ -39,7 +39,16 @@ const PIVOT_Y = 1.15;
 const PIVOT_Z = -0.55;
 const DEG = Math.PI / 180;
 
-export function deform(mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, blink: number): Deformed {
+export interface DeformExtra {
+  /** pose.smile ichidagi avtomatik tabassum: lab burchaklarini ko‘taradi, lablarni ochmaydi */
+  autoSmile?: number;
+  /** −1..1 nafas: bo‘yin asosi (yelka chizig‘i) ko‘tariladi */
+  breath?: number;
+}
+
+export function deform(
+  mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, blink: number, opts: DeformExtra = {},
+): Deformed {
   const frame = mesh.frame;
   const L = points.map((p) => toLocal(frame, p));
   const D = L.map((p) => ({ ...p }));
@@ -123,7 +132,8 @@ export function deform(mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, 
   const round = clamp(mouth.round + pose.pucker);
   const upperUp = mouth.upper + pose.upperLip;
   const lowerDown = pose.lowerLip;
-  const smileOpen = smilePos * 0.022;
+  // tabassumda lablar biroz ochiladi — faqat qo‘lda berilgan qismi bilan
+  const smileOpen = Math.max(0, smilePos - (opts.autoSmile ?? 0)) * 0.022;
   const thickness = 1 + round * 0.22 - clamp(pose.lipPress) * 0.3 - smilePos * 0.1 - clamp(mouth.close) * 0.06;
 
   MOUTH.upperInner.forEach((ui, k) => {
@@ -177,6 +187,11 @@ export function deform(mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, 
   move(id('chin.0'), 0, -0.02 * pose.chinRaise);
   move(id('chin.1'), 0, -0.022 * pose.chinRaise);
   move(id('chin.2'), 0, -0.02 * pose.chinRaise);
+
+  // ---------- Nafas: bo‘yin asosi ----------
+  // yelka qo‘zg‘almas (fon cho‘zilmasin), shuning uchun faqat bo‘yinning pastki nuqtalari
+  const breath = opts.breath ?? 0;
+  for (const name of ['neck.1', 'neck.3', 'neck.4']) move(id(name), 0, -0.008 * breath);
 
   // ---------- Tugunlar va bosh harakati ----------
   const pitch = clamp(pose.headNod, -1.3, 1.3) * 7 * DEG;

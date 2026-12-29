@@ -74,6 +74,16 @@ const tab = async (name) => {
   await page.tap(`#panels [data-panel="${name}"]`);
   await settle();
 };
+const STEP_OF = { image: 'image', speech: 'voice', time: 'voice', points: 'points', face: 'animate', motion: 'animate', ad: 'animate', export: 'export' };
+/** bo‘limni ochadi: kerak bo‘lsa avval uning qadamiga o‘tadi, yig‘ilgan bo‘lsa yoyadi */
+const open = async (name) => {
+  if (await page.isHidden(`#panels [data-panel="${name}"]`)) {
+    await page.tap(`#steps [data-step="${STEP_OF[name]}"]`);
+    await settle();
+  }
+  if ((await rico(() => window.rico['layout'].panel)) !== name) await tab(name);
+  if (await page.locator('body.collapsed').count()) await tab(name);
+};
 const screenOf = (p) => rico((q) => {
   const stage = window.rico.stage;
   const r = document.getElementById('overlay').getBoundingClientRect();
@@ -86,7 +96,7 @@ const moved = (a, b) => a.filter((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y
 /** ekrandan chiqib ketgan boshqaruv elementlari */
 const overflow = () => page.evaluate(() => {
   const bad = [];
-  const all = 'header button, #modes button, #panels button, .transport > *, .panel:not([hidden]) :is(button, input, select, textarea)';
+  const all = 'header button, #steps button, #panels button:not([hidden]), .transport > *, .panel:not([hidden]) :is(button, input, select, textarea)';
   for (const el of document.querySelectorAll(all)) {
     const r = el.getBoundingClientRect();
     if (r.width && (r.left < -0.5 || r.right > innerWidth + 0.5)) bad.push((el.id || el.textContent || el.tagName).trim().slice(0, 20));
@@ -102,9 +112,8 @@ const overflow = () => page.evaluate(() => {
 });
 
 const layoutCheck = async (label, shots) => {
-  for (const name of ['points', 'time', 'speech', 'face', 'motion', 'ad', 'export']) {
-    await tab(name);
-    if (await page.locator('body.collapsed').count()) await tab(name);
+  for (const name of ['image', 'speech', 'points', 'face', 'motion', 'ad', 'time', 'export']) {
+    await open(name);
     const bad = await overflow();
     const stage = await page.locator('#stage').boundingBox();
     check(!bad.length && stage.height >= 150, `${label}: "${name}" bo‘limi sig‘adi`, bad.length ? bad.join(', ') : `rasm maydoni ${Math.round(stage.width)}×${Math.round(stage.height)}`);
@@ -130,7 +139,7 @@ try {
   await layoutCheck('390', true);
 
   console.log('\n— Ijro va vaqt surgichi');
-  await tab('speech');
+  await open('speech');
   await rico(() => window.rico.seek(0));
   await page.tap('#play');
   await page.waitForTimeout(1200);
@@ -145,8 +154,8 @@ try {
   await tab('speech');
 
   console.log('\n— Nuqtalar: barmoq bilan');
-  await tab('points');
-  check(await rico(() => window.rico.stage.mode === 'edit'), '"Nuqta" bo‘limi tahrirlash rejimini ochadi');
+  await open('points');
+  check(await rico(() => window.rico.stage.mode === 'edit'), '"Nuqtalar" qadami tahrirlash rejimini ochadi');
   await page.tap('[data-cmd="zoomFace"]');
   await settle();
   await shot('05-yuzga');
@@ -212,7 +221,7 @@ try {
   check(!(await rico(() => window.rico.stage['drag'] || window.rico.stage['pinch'])), 'barmoqlar ko‘tarilgach holat tozalanadi');
 
   console.log('\n— Vaqt chizig‘i: barmoq bilan');
-  await tab('time');
+  await open('time');
   await page.tap('[data-cmd="tlIn"]');
   await page.tap('[data-cmd="tlIn"]');
   await rico(() => { window.rico.seek(0); window.rico.timeline.scroll = 0; window.rico.redraw(); });
@@ -271,12 +280,12 @@ try {
   check(Math.abs((await rico(() => window.rico.playhead)) - expected) < 0.02, 'bosib vaqtga o‘tish');
 
   console.log('\n— Mimika va eksport');
-  await tab('face');
+  await open('face');
   await rico(() => window.rico.seek(0.5));
   await page.tap('#presets [data-preset="hayron"]');
   check((await state()).keyframes[0].preset === 'hayron', 'tayyor holat tanlash');
   await shot('08-hayron');
-  await tab('export');
+  await open('export');
   await page.check('#consent');
   await page.tap('#exportBtn');
   await page.waitForSelector('#result:not([hidden])', { timeout: 240000 });
@@ -292,6 +301,9 @@ try {
     };
   });
   check(info.size === '1080×1920', 'eksport qilingan video', info.size);
+  const link = await page.locator('#result a').boundingBox();
+  const video = await page.locator('#result video').boundingBox();
+  check(link.y > 0 && link.y + link.height <= 780 && video.height > 300, 'video markazda, yuklab olish tugmasi ekranda', `video ${Math.round(video.height)} px, tugma ${Math.round(link.y + link.height)} / 780 px`);
   check(info.shareShown === info.canShare, '"Ulashish" tugmasi faqat qo‘llanganda ko‘rinadi', String(info.shareShown));
 
   console.log('\n— Telefondan rasm yuklash va barmoq bilan moslash');
@@ -331,7 +343,7 @@ try {
   }
 
   console.log('\n— Kompyuter joylashuviga qaytish');
-  await tab('time');
+  await open('time');
   await page.setViewportSize({ width: 1440, height: 900 });
   await settle();
   const desktop = await rico(() => ({

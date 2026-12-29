@@ -19,6 +19,8 @@ import { emptyState, Store, type Asset } from '../state/store';
 import { applyAdField, buildAdPanel, syncAdPanel } from './adPanel';
 import { Layout, STEPS, type Step } from './layout';
 import { Stage, type StageMode } from './stage';
+import { TeethPanel } from './teethPanel';
+import { loadTeeth } from '../mouth/teeth';
 import { Timeline } from './timeline';
 
 /** Sahna va vaqt chizig‘i ilovadan foydalanadigan qism. */
@@ -113,6 +115,7 @@ export class App implements Session {
     this.stage = new Stage($('#stage'), this);
     this.timeline = new Timeline($('#timeline'), $('#inspector'), this);
     this.buildPanels();
+    new TeethPanel($('.panel[data-panel="face"]'), this);
     this.bind();
     this.layout = new Layout(() => {
       this.stage.fit();
@@ -753,6 +756,7 @@ export class App implements Session {
     const lock = await navigator.wakeLock?.request('screen').catch(() => null);
     try {
       await loadAdFonts(state.ad);
+      await loadTeeth(state.teeth.gender); // tish va til rasmlari (createScene sinxron)
       const sound = music && curve ? await mixAudio(audio, music, curve) : audio;
       if (this.abort.signal.aborted) throw new DOMException('Eksport to‘xtatildi.', 'AbortError');
       scene = createScene(source, state, this.motion, analysis, length);

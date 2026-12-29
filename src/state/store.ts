@@ -4,6 +4,7 @@ import { neutralPose, type Keyframe, type Pose } from '../anim/pose';
 import { defaultMotion, type MotionSettings } from '../anim/motion';
 import type { FramingMode } from '../anim/frame';
 import type { Pt } from '../face/template';
+import { defaultTeeth, type TeethSettings } from '../mouth/settings';
 import type { WordInfo } from '../speech/align';
 import type { TimedPhone } from '../speech/visemes';
 
@@ -23,6 +24,8 @@ export interface EditState {
   framing: FramingMode;
   ring: number;
   ad: AdSettings;
+  /** og‘iz ichi: Erkak/Ayol tishlari, o‘lchami va balandligi */
+  teeth: TeethSettings;
 }
 
 export interface ProjectState extends EditState {
@@ -34,7 +37,7 @@ export interface ProjectState extends EditState {
 
 export const emptyState = (): ProjectState => ({
   image: null, audio: null, music: null, ad: defaultAd(), points: [], text: '', phones: [], words: [], base: neutralPose(), keyframes: [],
-  motion: defaultMotion(), framing: 'auto', ring: 1.22,
+  motion: defaultMotion(), framing: 'auto', ring: 1.22, teeth: defaultTeeth(),
 });
 
 /** Katta fayllar (rasm, ovoz) nusxalanmaydi — havola sifatida saqlanadi. */

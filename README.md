@@ -18,26 +18,39 @@ Linux va Firefox’da eksport odatda ishlamaydi.
 
 ## Ishlash tartibi
 
-1. **Rasm yuklash** → **Tez moslash**: qorachiqlar, og‘iz burchaklari va iyak
-   ustiga 5 marta bosing, keyin nuqtalarni surib aniqlang. Qovoq nuqtalarini
-   ko‘zning ochiq chetiga, ichki lab nuqtalarini lablar tutashgan chiziqqa,
-   bosh konturini soch bilan birga qo‘ying.
-2. **Ovoz yuklash** va matnni yozib **Vaqtni hisoblash**.
-3. Vaqt chizig‘ida tovushlarni qo‘lda aniqlashtiring.
-4. **Mimika** va **Harakat** panellarida holatlarni sozlang.
+Yuqoridagi qadamlar qatori: **Rasm → Ovoz → Nuqtalar → Jonlantirish → Eksport**
+(istalgan qadamga qaytish mumkin, bajarilganlari ✓ bilan belgilanadi).
+
+1. **Rasm**: yuklangach "Nuqtalar" qadami ochiladi — **Tez moslash**:
+   qorachiqlar, og‘iz burchaklari va iyak ustiga 5 marta bosing.
+2. **Ovoz**: ovoz faylini yuklang, matnni yozib **Vaqtni hisoblash**ni bosing.
+   Vaqt chizig‘ida tovushlarni qo‘lda aniqlashtiring.
+3. **Nuqtalar** (chap panel faqat shu qadamda ochiladi): nuqtalarni surib
+   aniqlang. Qovoq nuqtalarini ko‘zning ochiq chetiga, ichki lab nuqtalarini
+   lablar tutashgan chiziqqa, bosh konturini soch bilan birga qo‘ying.
+4. **Jonlantirish**: **Avto mimika** — ★ so‘zlarda qosh va bosh, boshida va
+   oxirida tabassum (natija vaqt chizig‘ida tahrirlanadi); **Mimika**,
+   **Harakat** va **Reklama** (subtitr, sarlavha, chegirma belgisi, yakuniy
+   chaqiriq, fon musiqasi, Reels xavfsiz zonasi).
 5. **Eksport**: ruxsat belgisini qo‘ying → MP4 (1080×1920, 30 kadr/s, H.264 + AAC).
+   Tayyor video markazda katta ochiladi, yuklab olish tugmasi ostida.
 
 Sinash uchun **Namuna** tugmasi chizilgan yuz va sun’iy ovozni yuklaydi
 (u tushunarli nutq emas, faqat bo‘g‘inli signal).
 
 | Tugma | Vazifa |
 |---|---|
-| Probel | ijro / to‘xtatish |
+| Probel | ijro / to‘xtatish (tugma bosilgandan keyin ham) |
+| Home | boshiga qaytish |
 | Ctrl+Z, Ctrl+Y | bekor qilish, qaytarish |
 | Ctrl+S | loyihani saqlash (JSON) |
 | Strelkalar | nuqtani yoki tanlangan tovushni surish |
 | Delete | tanlangan tovush yoki holatni o‘chirish |
 | Shift + surish | nuqtalar guruhini / keyingi tovushlarni ham surish |
+
+Vaqt chizig‘i tugmalari: ⏮ boshiga, ⟳ takrorlash, **0.5×** sekin ijro (ton
+saqlanadi, fon musiqasisiz), **Ranglar** — tovush ranglari izohi. Sig‘magan
+so‘z yoki tovush ustiga sichqonchani olib borsangiz, to‘liq yozuvi chiqadi.
 
 ## Telefonda
 
@@ -66,7 +79,10 @@ o‘rnida ishlaydi. Eksport tugaguncha brauzerdan chiqmang.
 - Ko‘zoynak, yuzni to‘sgan soch yoki qo‘l ham teri bilan birga deformatsiyalanadi.
 - Bosh atrofidagi "himoya halqasi"dan tashqari hech narsa o‘zgarmaydi. Halqa
   ichidagi fon (bosh bilan halqa orasi) bosh qimirlaganda biroz cho‘ziladi.
-- Og‘iz ichi (tish, til) dasturiy chizilgan, fotosurat emas.
+- Og‘iz ichi (tish, til) umumiy model tishlari (Erkak/Ayol), rasmdagi odamning
+  o‘z tishlari emas. O‘lchami va balandligi "Jonlantirish → Mimika → Tish va til"
+  bo‘limida sozlanadi va loyiha bilan saqlanadi. Tasvirlar: USC ICT-FaceKit (MIT),
+  `public/assets/mouth/LICENSE-ICT-FaceKit.txt` — o‘chirmang.
 
 ## Tuzilma
 
@@ -76,8 +92,10 @@ src/mesh    Delaunay to‘ri va deformatsiya
 src/gl      WebGL2 chizuvchi, ko‘z qatlamlari
 src/speech  o‘zbek matni, vizemalar, ovoz tahlili, vaqt taqsimoti
 src/anim    mimika, tabiiy harakat, kadr
+src/mouth   ogiz.js (tish va til), mimika.js (og‘iz shakli, yuz harakati) ulanishi
 src/state   holat, bekor qilish, loyiha fayli
-src/export  WebCodecs → MP4
+src/export  WebCodecs → MP4, video kadri (yuz + reklama qatlami)
+src/ad      subtitr, sarlavha, chegirma, chaqiriq, fon musiqasi
 src/ui      interfeys, nuqta muharriri, vaqt chizig‘i
 ```
 

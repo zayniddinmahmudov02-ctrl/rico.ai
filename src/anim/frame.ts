@@ -3,23 +3,38 @@ import { frameOf, IDX, toImage, type Pt } from '../face/template';
 import { deform, type Deformed } from '../mesh/deform';
 import type { Mesh } from '../mesh/triangulate';
 import type { View } from '../gl/renderer';
+import { speechMouth } from '../mouth/face';
+import type { TeethSettings } from '../mouth/settings';
 import { energyAt, type Analysis } from '../speech/audio';
-import { mouthAt, type MouthShape } from '../speech/visemes';
+import type { MouthShape } from '../speech/visemes';
 import type { EditState } from '../state/store';
 import type { Motion } from './motion';
 import { poseAt } from './pose';
 
+/** Og‘iz shakli va og‘iz ichini chizish sozlamasi (tish). */
+export type FrameMouth = MouthShape & { teeth: TeethSettings };
+
+/** Video uzunligi: ovoz bo‘lsa uning davomiyligi (App.duration bilan bir xil). */
+export function clipDuration(state: EditState, analysis: Analysis | null): number {
+  if (analysis) return analysis.duration;
+  return Math.max(5, (state.phones.at(-1)?.end ?? 0) + 0.5, ...state.keyframes.map((k) => k.t + k.transition + 1));
+}
+
 export function computeFrame(
   mesh: Mesh, state: EditState, motion: Motion, analysis: Analysis | null, t: number,
-): { deformed: Deformed; mouth: MouthShape } {
+): { deformed: Deformed; mouth: FrameMouth } {
   const base = poseAt(t, state.base, state.keyframes);
-  const { pose, blink } = motion.apply(t, base, state.motion, state.phones, state.words);
+  const { pose, blink, autoSmile, breath } = motion.apply(
+    t, base, state.motion, state.phones, state.words, clipDuration(state, analysis));
   // balandlik ±20 ms bo‘yicha silliqlanadi (simmetrik — kechikish bermaydi)
   const loudness = analysis
     ? (energyAt(analysis, t - 0.02) + 2 * energyAt(analysis, t) + energyAt(analysis, t + 0.02)) / 4
     : 0.8;
-  const mouth = mouthAt(state.phones, t, loudness);
-  return { deformed: deform(mesh, state.points, pose, mouth, blink), mouth };
+  const mouth = speechMouth(state.phones, t, loudness);
+  return {
+    deformed: deform(mesh, state.points, pose, mouth, blink, { autoSmile, breath }),
+    mouth: { ...mouth, teeth: state.teeth },
+  };
 }
 
 export type FramingMode = 'auto' | 'cover' | 'contain';

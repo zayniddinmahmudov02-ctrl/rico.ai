@@ -1,7 +1,9 @@
 /**
- * Tabiiy harakatlar. Hammasi vaqtning sof funksiyasi (urug‘li tasodif),
- * shuning uchun ko‘rish va eksport bir xil chiqadi.
+ * Tabiiy harakatlar: Mimika.faceAt (qosh, lab burchaklari, bosh, qorachiq, nafas)
+ * va urug‘li pirpirash jadvali. Hammasi vaqtning sof funksiyasi, shuning uchun
+ * ko‘rish va eksport bir xil chiqadi.
  */
+import { eyeAt, faceAt, stressTimes } from '../mouth/face';
 import type { WordInfo } from '../speech/align';
 import type { TimedPhone } from '../speech/visemes';
 import { smooth, type Pose } from './pose';
@@ -13,6 +15,7 @@ export interface MotionSettings {
   sway: number;
   nod: number;
   brow: number;
+  smile: number;
 }
 
 export const MOTION_ITEMS: { id: keyof MotionSettings; label: string }[] = [
@@ -22,9 +25,10 @@ export const MOTION_ITEMS: { id: keyof MotionSettings; label: string }[] = [
   { id: 'sway', label: 'Boshning sokin tebranishi' },
   { id: 'nod', label: 'Urg‘uda bosh irg‘ash' },
   { id: 'brow', label: 'Urg‘uda qosh ko‘tarish' },
+  { id: 'smile', label: 'Boshida va oxirida tabassum' },
 ];
 
-export const defaultMotion = (): MotionSettings => ({ blink: 1, gaze: 1, breath: 1, sway: 0.6, nod: 1, brow: 1 });
+export const defaultMotion = (): MotionSettings => ({ blink: 1, gaze: 1, breath: 1, sway: 1, nod: 1, brow: 1, smile: 1 });
 
 export function random(seed: number) {
   let a = seed >>> 0;
@@ -39,24 +43,42 @@ export function random(seed: number) {
 
 const HORIZON = 900; // soniya
 
+/** deform(): headTurn = 1 → 8°, headNod = 1 → 7° */
+const TURN_DEG = 8;
+const NOD_DEG = 7;
+
+const MOUTH_EXPR = ['smile', 'mouthWidth', 'pucker', 'lipPress', 'jawOpen', 'upperLip', 'lowerLip', 'cheekRaise'] as const;
+const BROW_EXPR = ['browL', 'browR', 'browInner', 'browFurrow', 'forehead'] as const;
+
+/**
+ * Vaqt chizig‘ida (qo‘lda yoki "Avto mimika" holatida) shu sohaga ifoda berilgan
+ * bo‘lsa, u ustun: avtomatik qism 0.15 dan boshlab to‘liq so‘nadi.
+ */
+const free = (pose: Pose, ids: readonly (keyof Pose)[]) =>
+  1 - smooth(Math.max(...ids.map((id) => Math.abs(pose[id]))) / 0.15);
+
+export interface MotionFrame {
+  pose: Pose;
+  /** 0 — ochiq, 1 — yopiq */
+  blink: number;
+  /** pose.smile ichidagi avtomatik tabassum — lablarni ochmaydi (pauzada tish ko‘rinmaydi) */
+  autoSmile: number;
+  /** −1..1 nafas (sozlama bilan) */
+  breath: number;
+}
+
 export class Motion {
   private blinkGaps: number[] = [];
-  private saccades: { t: number; x: number; y: number }[] = [{ t: 0, x: 0, y: 0 }];
   private cache: { rate: number; times: number[] } = { rate: -1, times: [] };
 
   constructor(seed = 1) {
     const rb = random(seed);
     for (let t = 0; t < HORIZON; ) {
-      // tasodifiy 2–6 soniyada bir
+      // tasodifiy 2–6 soniyada bir. Mimika.faceAt().blink ishlatilmaydi:
+      // u ba’zan 1.3 s da qayta pirpiratadi va tezlik sozlamasini bilmaydi.
       const gap = 2 + rb() * 4;
       this.blinkGaps.push(gap);
       t += gap;
-    }
-    const rg = random(seed + 1);
-    for (let t = 0.6; t < HORIZON; t += 0.5 + rg() * 1.5) {
-      // ko‘pincha kameraga qaraydi
-      const away = rg() < 0.45;
-      this.saccades.push({ t, x: away ? (rg() - 0.5) * 0.6 : (rg() - 0.5) * 0.1, y: away ? (rg() - 0.5) * 0.3 : 0 });
     }
   }
 
@@ -79,59 +101,39 @@ export class Motion {
     return 0;
   }
 
+  /** Qorachiqning mayda siljishi (Mimika eyeX). */
   gaze(t: number): { x: number; y: number } {
-    let i = 0;
-    while (i + 1 < this.saccades.length && this.saccades[i + 1].t <= t) i++;
-    const now = this.saccades[i];
-    const before = this.saccades[Math.max(0, i - 1)];
-    const w = smooth((t - now.t) / 0.06);
-    return { x: before.x + (now.x - before.x) * w, y: before.y + (now.y - before.y) * w };
+    return { x: eyeAt(t), y: 0 };
   }
 
   /** Mimika ustiga tabiiy harakatlarni qo‘shadi. */
-  apply(t: number, pose: Pose, set: MotionSettings, phones: TimedPhone[], words: WordInfo[]): { pose: Pose; blink: number } {
+  apply(
+    t: number, pose: Pose, set: MotionSettings, phones: TimedPhone[], words: WordInfo[], duration: number,
+  ): MotionFrame {
     const out = { ...pose };
-    const gaze = this.gaze(t);
-    out.gazeX += gaze.x * set.gaze;
-    out.gazeY += gaze.y * set.gaze;
+    const f = faceAt(t, stressTimes(phones, words), duration);
 
-    const breath = Math.sin((t * Math.PI * 2) / 4.1);
-    out.headShift += breath * 0.3 * set.breath;
-    out.nostrilFlare += Math.max(0, breath) * 0.12 * set.breath;
+    out.gazeX += this.gaze(t).x * set.gaze;
 
-    out.headTurn += (Math.sin(t * 0.73) * 0.6 + Math.sin(t * 1.9 + 1) * 0.4) * 0.16 * set.sway;
-    out.headNod += (Math.sin(t * 0.91 + 2) * 0.6 + Math.sin(t * 2.3) * 0.4) * 0.11 * set.sway;
+    // nafas: bosh, bo‘yin va yelka chizig‘i biroz ko‘tariladi
+    const breath = f.breath * set.breath;
+    out.headShift += breath * 0.3;
+    out.nostrilFlare += Math.max(0, breath) * 0.12;
+
+    // bosh: Mimika gradusda beradi; headY dagi urg‘u irg‘ashi (brow × 1.2) alohida sozlanadi
+    const nod = f.brow * 1.2;
+    out.headTurn += (f.headX / TURN_DEG) * set.sway;
+    out.headNod += ((f.headY - nod) / NOD_DEG) * set.sway + (nod / NOD_DEG) * set.nod;
+    // yonga og‘ish Mimika’da yo‘q — oldingi sokin tebranish qoldi
     out.headTilt += (Math.sin(t * 0.53 + 4) * 0.7 + Math.sin(t * 1.37) * 0.3) * 0.15 * set.sway;
 
-    let nod = 0;
-    let brow = 0;
-    for (const p of emphasisPoints(phones, words)) {
-      const x = t - p.t;
-      if (x < -0.3 || x > 0.8) continue;
-      // irg‘ash: tez pastga, sekin qaytish
-      const n = (x + 0.12) / 0.2;
-      if (n > 0) nod = Math.max(nod, n * Math.exp(1 - n) * p.strength);
-      const b = x < 0.05 ? smooth((x + 0.22) / 0.27) : 1 - smooth((x - 0.25) / 0.45);
-      brow = Math.max(brow, b * p.strength);
-    }
-    out.headNod += nod * 0.55 * set.nod;
-    out.browL += brow * 0.45 * set.brow;
-    out.browR += brow * 0.45 * set.brow;
+    const brow = f.brow * 0.45 * set.brow * free(pose, BROW_EXPR);
+    out.browL += brow;
+    out.browR += brow;
 
-    return { pose: out, blink: this.blink(t, set.blink) };
+    const autoSmile = Math.max(0, f.smile * set.smile * free(pose, MOUTH_EXPR));
+    out.smile += autoSmile;
+
+    return { pose: out, blink: this.blink(t, set.blink), autoSmile, breath };
   }
-}
-
-/** Urg‘uli so‘zning oxirgi unlisi — irg‘ash shu paytga to‘g‘ri keladi. */
-export function emphasisPoints(phones: TimedPhone[], words: WordInfo[]): { t: number; strength: number }[] {
-  const out: { t: number; strength: number }[] = [];
-  words.forEach((w, i) => {
-    if (w.emphasis <= 0) return;
-    const own = phones.filter((p) => p.word === i);
-    if (!own.length) return;
-    const vowels = own.filter((p) => ['A', 'E', 'I', 'O', 'OO', 'U'].includes(p.viseme));
-    const at = vowels[vowels.length - 1] ?? own[0];
-    out.push({ t: (at.start + at.end) / 2, strength: w.emphasis });
-  });
-  return out;
 }

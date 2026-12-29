@@ -3,6 +3,7 @@ import { parseAd } from '../ad/settings';
 import { makePose, PARAMS, type Keyframe, type Pose } from '../anim/pose';
 import { defaultMotion, MOTION_ITEMS } from '../anim/motion';
 import { TEMPLATE } from '../face/template';
+import { parseTeeth } from '../mouth/settings';
 import type { WordInfo } from '../speech/align';
 import { VISEMES, type TimedPhone, type Viseme } from '../speech/visemes';
 import { emptyState, type Asset, type ProjectState } from './store';
@@ -82,5 +83,6 @@ export function parseProject(json: string): ProjectState {
   state.motion = motion;
   state.framing = ['auto', 'cover', 'contain'].includes(raw.framing) ? raw.framing : 'auto';
   state.ring = num(raw.ring, 1.22, 1.08, 1.6);
+  state.teeth = parseTeeth(raw.teeth);
   return state;
 }
