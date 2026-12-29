@@ -1,4 +1,5 @@
 /** Og‘iz shakllari (vizemalar) va ular orasidagi silliq o‘tish. */
+import { smooth } from '../anim/pose';
 
 export interface MouthShape {
   /** lablar orasining ochilishi (jag‘ bilan) */
@@ -28,11 +29,11 @@ export const VISEMES = {
   A: { label: 'A', color: '#e5544b', shape: shape({ open: 1, wide: 0.15, upper: 0.15 }) },
   E: { label: 'E', color: '#e57a3c', shape: shape({ open: 0.55, wide: 0.6, upper: 0.3, teethTop: 1, teethBottom: 0.8 }) },
   I: { label: 'I', color: '#e59c2e', shape: shape({ open: 0.3, wide: 0.85, upper: 0.35, teethTop: 1, teethBottom: 1 }) },
-  O: { label: 'O', color: '#c4589c', shape: shape({ open: 0.75, wide: -0.45, round: 0.55 }) },
-  OO: { label: 'O‘', color: '#a65fc0', shape: shape({ open: 0.48, wide: -0.6, round: 0.8 }) },
+  O: { label: 'O', color: '#c4589c', shape: shape({ open: 0.75, wide: -0.45, round: 0.55, teethTop: 0.6, teethBottom: 0.25 }) },
+  OO: { label: 'O‘', color: '#a65fc0', shape: shape({ open: 0.48, wide: -0.6, round: 0.8, teethTop: 0.55, teethBottom: 0.25 }) },
   U: { label: 'U', color: '#7f66d6', shape: shape({ open: 0.28, wide: -0.85, round: 1, teethTop: 0.5, teethBottom: 0.3 }) },
   MBP: { label: 'M B P', color: '#2f9e8f', shape: shape({ close: 1 }) },
-  FV: { label: 'F V', color: '#3ba56b', shape: shape({ open: 0.2, upper: 0.55, tuck: 1, teethTop: 1, teethBottom: 0.2 }) },
+  FV: { label: 'F V', color: '#3ba56b', shape: shape({ open: 0.2, upper: 1, tuck: 1, teethTop: 1, teethBottom: 0 }) },
   TDN: { label: 'T D N', color: '#4a8fd4', shape: shape({ open: 0.3, wide: 0.2, tongue: 0.85, teethTop: 0.7, teethBottom: 0.5 }) },
   L: { label: 'L', color: '#3f7fc4', shape: shape({ open: 0.45, tongue: 1, teethTop: 0.7, teethBottom: 0.4 }) },
   R: { label: 'R', color: '#5a74c8', shape: shape({ open: 0.32, wide: -0.1, round: 0.15, tongue: 0.6, teethTop: 0.7, teethBottom: 0.5 }) },
@@ -75,6 +76,29 @@ function hold(p: TimedPhone, t: number): number {
   return x * x * (3 - 2 * x);
 }
 
+/** pauzada og‘iz shu vaqtda yopiladi / keyingi tovush oldidan ochila boshlaydi (s) */
+const CLOSE_TIME = 0.08;
+const OPEN_TIME = 0.07;
+
+/**
+ * Pauza to‘sig‘i: 1 — nutq ketmoqda, 0 — pauza (og‘iz to‘liq yopiq).
+ * 60 ms dan qisqa uzilish pauza hisoblanmaydi, 160 ms dan uzuni to‘liq pauza.
+ */
+export function speakingAt(phones: TimedPhone[], t: number): number {
+  let before = -Infinity;
+  let after = Infinity;
+  for (const p of phones) {
+    if (p.start > t) {
+      after = p.start;
+      break;
+    }
+    before = Math.max(before, p.end);
+  }
+  if (t < before) return 1;
+  const pause = smooth((after - before - 0.06) / 0.1);
+  return 1 - pause * Math.min(smooth((t - before) / CLOSE_TIME), smooth((after - t) / OPEN_TIME));
+}
+
 /**
  * t vaqtdagi og‘iz shakli. Qo‘shni tovushlar bir-biriga ta’sir qiladi
  * (koartikulyatsiya), M/B/P va F/V esa qat’iy bajariladi.
@@ -114,7 +138,8 @@ export function mouthAt(phones: TimedPhone[], t: number, energy = 0.8): MouthSha
   addShape(VISEMES.SIL.shape, rest);
 
   for (const k of KEYS) out[k] = total > 0 ? acc[k] / total : out[k];
-  out.open *= 0.72 + 0.35 * Math.min(1, Math.max(0, energy));
+  // ochilish ovoz balandligiga bog‘liq: past ovoz — kichik, baland ovoz — katta
+  out.open *= 0.5 + 0.6 * smooth((energy - 0.3) / 0.65);
   out.close = close;
   out.tuck = Math.max(out.tuck * 0.5, tuck);
   if (tuck > 0) {
@@ -122,5 +147,7 @@ export function mouthAt(phones: TimedPhone[], t: number, energy = 0.8): MouthSha
     out.upper += (VISEMES.FV.shape.upper - out.upper) * tuck;
     out.round *= 1 - tuck;
   }
+  const gate = speakingAt(phones, t);
+  for (const k of ['open', 'wide', 'round', 'upper', 'tuck', 'tongue'] as const) out[k] *= gate;
   return out;
 }

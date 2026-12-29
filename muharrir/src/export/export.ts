@@ -1,5 +1,4 @@
 /** MP4 (H.264 + AAC) eksporti: Mediabunny + WebCodecs. */
-import { registerAacEncoder } from '@mediabunny/aac-encoder';
 import {
   ALL_FORMATS, AudioSample, AudioSampleSource, BlobSource, BufferTarget, canEncodeAudio, canEncodeVideo,
   CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, type WrappedCanvas,
@@ -29,6 +28,8 @@ let aacRegistered = false;
 /** brauzerda AAC kodlovchi bo‘lmasa, WASM kodlovchi ulanadi */
 export async function ensureAac(): Promise<void> {
   if (aacRegistered || (await canEncodeAudio('aac', AUDIO))) return;
+  // FFmpeg asosidagi kodlovchi (~1 MB) faqat brauzerning o‘zida AAC bo‘lmasa yuklanadi
+  const { registerAacEncoder } = await import('@mediabunny/aac-encoder');
   registerAacEncoder();
   aacRegistered = true;
 }

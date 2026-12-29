@@ -59,7 +59,10 @@ export class Scene {
       const progress = Math.max(0, Math.min(1, (t - p.start) / p.clip.duration));
       const zoom = p.clip.motion === 'zoomIn' ? 1 + 0.14 * progress : p.clip.motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
       const lut = p.clip.color.lut ? (this.media.get(p.clip.color.lut)?.lut ?? null) : null;
-      return { ...found, fit: p.clip.fit, zoom, color: p.clip.color, lut };
+      // yotiq video tik kadrda (yoki aksincha) kesib yuborilmaydi
+      const difference = Math.abs(Math.log((found.width / found.height) / (width / height)));
+      const fit = p.clip.fit === 'auto' ? (difference > 0.6 ? 'contain' : 'cover') : p.clip.fit;
+      return { ...found, fit, zoom, color: p.clip.color, lut };
     };
 
     const [first, second] = clipsAt(this.placed, t);

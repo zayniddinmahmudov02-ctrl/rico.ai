@@ -18,6 +18,8 @@ export interface EyeAsset {
   irisX: number;
   irisY: number;
   irisHalf: number;
+  /** ko‘z oqining o‘rtacha rangi (0..255) — tish rangi shu yorug‘likka moslanadi */
+  white: [number, number, number];
 }
 
 const clampInt = (v: number, a: number, b: number) => Math.min(b, Math.max(a, Math.round(v)));
@@ -164,6 +166,9 @@ export function prepareEyes(source: HTMLCanvasElement, points: Pt[]): EyeAsset[]
       }
     }
 
-    return { original, sclera, iris, x: x0, y: y0, irisX: ox + half, irisY: oy + half, irisHalf: half };
+    return {
+      original, sclera, iris, x: x0, y: y0, irisX: ox + half, irisY: oy + half, irisHalf: half,
+      white: [white[0], white[1], white[2]],
+    };
   });
 }

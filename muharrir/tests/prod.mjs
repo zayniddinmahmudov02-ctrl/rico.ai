@@ -1,0 +1,72 @@
+/**
+ * Cloudflare’ga chiqadigan yig‘ilma (dist/) CSP sarlavhalari bilan:
+ *   npm run build && npm run check:prod
+ * Brauzerning o‘z AAC kodlovchisi ataylab o‘chiriladi — zaxira kodlovchi (WASM, blob: worker) sinaladi.
+ * Modellar Hugging Face’dan shu manzil uchun alohida yuklanadi (Cache API manzilga bog‘liq).
+ */
+import { join } from 'node:path';
+import { ALL_FORMATS, FilePathSource, Input } from 'mediabunny';
+import { check, failures, fixture, out, shot, start } from './browser.mjs';
+
+const { page, base, errors, close, context } = await start({ profile: 'prod', port: 5274, built: true });
+await context.addInitScript(() => {
+  const original = AudioEncoder.isConfigSupported.bind(AudioEncoder);
+  AudioEncoder.isConfigSupported = async (config) =>
+    config.codec.startsWith('mp4a') ? { supported: false, config } : original(config);
+});
+const requested = [];
+page.on('request', (r) => requested.push(r.url()));
+const toast = (text, timeout = 600_000) => page.waitForSelector(`#toast:has-text("${text}")`, { timeout });
+const choose = async (selector, files) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(selector)]);
+  await chooser.setFiles(files);
+};
+
+try {
+  page.on('dialog', (d) => d.accept());
+  await page.goto(base);
+  await page.waitForSelector('#addMedia');
+  check(await page.evaluate(() => crossOriginIsolated), 'yig‘ilma: COOP/COEP ishlaydi');
+  check(await page.evaluate(() => !('rico' in window)), 'sinov yordamchisi yig‘ilmaga kirmagan');
+
+  await choose('#addMedia', [fixture('narrator_news.mp4')]);
+  await page.waitForSelector('.tl-item.clip');
+
+  await page.click('#left [data-tab="subtitles"]');
+  let started = Date.now();
+  await page.click('#transcribe');
+  await toast('ta subtitr yozildi');
+  check(await page.locator('.cue-row').count() > 15, 'subtitr modeli CSP ostida yuklandi va ishladi',
+    `${((Date.now() - started) / 1000).toFixed(0)} s`);
+
+  await page.click('#left [data-tab="script"]');
+  await page.fill('#script', 'Salom! Bu yig‘ilgan saytdagi sinov.\n\nIkkinchi sahna, 2026-yil.');
+  started = Date.now();
+  await page.click('#createVideo');
+  await toast('Video tayyor');
+  check(await page.locator('.tl-item.clip').count() === 2, 'ovoz modeli CSP ostida yuklandi va ishladi',
+    `${((Date.now() - started) / 1000).toFixed(0)} s`);
+  await shot(page, 'prod-1');
+
+  await page.click('#export');
+  await page.selectOption('#quality', '720');
+  await page.click('#startExport');
+  await page.waitForSelector('#downloadLink, dialog .progress p:has-text("Xato")', { timeout: 300_000 });
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#downloadLink')]);
+  const path = join(out, 'prod-eksport.mp4');
+  await file.saveAs(path);
+  const input = new Input({ source: new FilePathSource(path), formats: ALL_FORMATS });
+  const audio = await input.getPrimaryAudioTrack();
+  const codec = audio ? await audio.getCodec() : null;
+  check(codec === 'aac' && requested.some((u) => u.includes('aac-encoder')), 'AAC zaxira kodlovchisi (brauzerda AAC yo‘q holat)', String(codec));
+  input.dispose();
+} catch (e) {
+  check(false, 'sinov to‘xtadi', e.message);
+  await shot(page, 'prod-xato').catch(() => {});
+} finally {
+  const real = errors.filter((e) => !/GPU stall|Automatic fallback to software WebGL|willReadFrequently/.test(e));
+  check(!real.length, 'konsolda xato yo‘q (CSP buzilishi ham)', real.slice(0, 6).join(' | '));
+  await close();
+}
+console.log(failures ? `\n${failures} ta xato` : '\nHammasi o‘tdi');
+process.exit(failures ? 1 : 0);

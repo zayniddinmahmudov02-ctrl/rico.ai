@@ -14,6 +14,17 @@ const KEY_Y = WORD_Y + WORD_H;
 const KEY_H = 30;
 export const TIMELINE_HEIGHT = KEY_Y + KEY_H;
 const MIN_PHONE = 0.02;
+const FONT = '11px system-ui, sans-serif';
+
+/** Ranglar izohi: tovushlar lab va til holati bo‘yicha guruhlangan. */
+const LEGEND: [string, Viseme[]][] = [
+  ['Unlilar — og‘iz ochiladi', ['A', 'E', 'I', 'O', 'OO', 'U']],
+  ['Lablar to‘liq yopiladi', ['MBP']],
+  ['Pastki lab tishga tegadi', ['FV']],
+  ['Til ishlaydi', ['TDN', 'L', 'R', 'SZ', 'SH', 'Y']],
+  ['Tomoq tovushlari', ['KG', 'NG', 'QX', 'H']],
+  ['Og‘iz yopiq', ['SIL']],
+];
 
 type Drag =
   | { kind: 'seek'; id: number }
@@ -34,8 +45,14 @@ export class Timeline {
   private blocked = false;
   /** keyingi chizishda moslashtirish: true — hammasi sig‘sin */
   private pendingFit: boolean | null = null;
+  /** sig‘magan so‘z yoki tovush uchun yozuv */
+  private tip = document.createElement('div');
 
   constructor(private canvas: HTMLCanvasElement, private inspector: HTMLElement, private session: Session) {
+    this.tip.className = 'tl-tip';
+    this.tip.hidden = true;
+    this.tip.setAttribute('role', 'tooltip');
+    document.body.append(this.tip);
     this.bind();
     this.buildInspector();
     new ResizeObserver(() => session.redraw()).observe(canvas.parentElement!);
@@ -100,7 +117,7 @@ export class Timeline {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#0f1118';
     ctx.fillRect(0, 0, w, h);
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = FONT;
     ctx.textBaseline = 'middle';
 
     // o‘lchov chizg‘ichi
@@ -111,7 +128,7 @@ export class Timeline {
       const x = this.x(i * step);
       ctx.fillStyle = '#2a2f3d';
       ctx.fillRect(x, RULER - 6, 1, h);
-      ctx.fillStyle = '#8b93a7';
+      ctx.fillStyle = '#b4bccd';
       ctx.fillText(`${(i * step).toFixed(step < 1 ? 1 : 0)} s`, x + 3, RULER / 2);
     }
 
@@ -129,8 +146,8 @@ export class Timeline {
         if (from < a.peaks.length) ctx.fillRect(px, mid - v * (WAVE / 2 - 3), 1, Math.max(1, v * (WAVE - 6)));
       }
     } else {
-      ctx.fillStyle = '#5b6377';
-      ctx.fillText('Ovoz yuklanmagan', 10, RULER + WAVE / 2);
+      ctx.fillStyle = '#a9b1c3';
+      ctx.fillText('Ovoz yuklanmagan — "2 Ovoz" qadamida yuklang', 10, RULER + WAVE / 2);
     }
 
     // tovushlar
@@ -201,8 +218,8 @@ export class Timeline {
       ctx.fillText(PRESETS.find((p) => p.id === k.preset)?.label ?? k.preset, x + 11, cy);
     }
     if (!this.state.keyframes.length) {
-      ctx.fillStyle = '#4b5266';
-      ctx.fillText('Mimika holatlari: o‘ng paneldagi "Shu vaqtga holat qo‘shish" tugmasi', 10, KEY_Y + KEY_H / 2);
+      ctx.fillStyle = '#a9b1c3';
+      ctx.fillText('Mimika holatlari: "4 Jonlantirish" → "Avto mimika" yoki "Shu vaqtga holat qo‘shish"', 10, KEY_Y + KEY_H / 2);
     }
 
     const px = this.x(playhead);
@@ -223,6 +240,50 @@ export class Timeline {
       e = Math.max(e, p.end);
     }
     return [s, e];
+  }
+
+  /** Ranglar izohini to‘ldiradi (bir marta). */
+  buildLegend(root: HTMLElement) {
+    const chip = (color: string, label: string, extra = '') =>
+      `<span class="chip"><i style="background:${color}${extra}"></i>${label}</span>`;
+    root.innerHTML = LEGEND.map(([title, ids]) =>
+      `<div><b>${title}</b>${ids.map((id) => chip(VISEMES[id].color, VISEMES[id].label)).join('')}</div>`).join('')
+      + `<div><b>Boshqa qatorlar</b>${chip('rgba(250, 204, 21, 0.6)', '★ urg‘uli so‘z')}${chip('#2dd4bf', 'mimika holati', ';transform:rotate(45deg);border-radius:1px')}${chip('rgba(99, 102, 241, 0.5)', 'ovozli bo‘lak')}</div>`;
+  }
+
+  /** Sig‘magan so‘z yoki tovush ustida to‘liq yozuv (null — hammasi ko‘rinib turibdi). */
+  private tipText(x: number, y: number): string | null {
+    const ctx = this.canvas.getContext('2d')!;
+    ctx.font = FONT;
+    if (y >= PHONE_Y && y < WORD_Y) {
+      const t = this.time(x);
+      const p = this.state.phones.find((q) => t >= q.start && t < q.end);
+      if (!p) return null;
+      const width = (p.end - p.start) * this.pxPerSec;
+      const v = VISEMES[p.viseme];
+      const label = p.ch || v.label;
+      if (width > 9 && ctx.measureText(label).width <= width - 2) return null;
+      return `${label} · ${v.label} · ${p.start.toFixed(2)}–${p.end.toFixed(2)} s`;
+    }
+    if (y >= WORD_Y && y < KEY_Y) {
+      const i = this.wordAt(x);
+      if (i < 0) return null;
+      const word = this.state.words[i];
+      const [s, e] = this.wordSpan(i);
+      const text = `${word.emphasis > 0 ? '★ ' : ''}${word.text}`;
+      if (ctx.measureText(text).width <= (e - s) * this.pxPerSec - 7) return null;
+      return word.emphasis > 0 ? `${text} (urg‘u)` : text;
+    }
+    return null;
+  }
+
+  private showTip(text: string | null, clientX = 0, clientY = 0) {
+    this.tip.hidden = !text;
+    if (!text) return;
+    this.tip.textContent = text;
+    const w = this.tip.offsetWidth;
+    this.tip.style.left = `${Math.max(4, Math.min(innerWidth - w - 4, clientX - w / 2))}px`;
+    this.tip.style.top = `${clientY - 34}px`;
   }
 
   // ---------- Sichqoncha va barmoq ----------
@@ -401,6 +462,7 @@ export class Timeline {
       const d = this.drag;
       if (!d) {
         if (e.pointerType !== 'mouse') return;
+        this.showTip(this.tipText(x, y), e.clientX, e.clientY);
         const hit = y >= PHONE_Y && y < WORD_Y ? this.phoneAt(x) : null;
         c.style.cursor = hit ? (hit.part === 'move' ? 'grab' : 'ew-resize') : y >= KEY_Y && this.keyAt(x) ? 'grab' : 'text';
         return;
@@ -426,7 +488,10 @@ export class Timeline {
       const delta = (x - d.x) / this.pxPerSec;
       if (d.kind === 'key') {
         const key = this.state.keyframes.find((k) => k.id === d.keyId);
-        if (key) key.t = Math.max(0, d.t + delta);
+        if (key) {
+        key.t = Math.max(0, d.t + delta);
+        delete key.auto;
+      }
       } else {
         this.state.phones = movePhone(d.origin, d.index, d.kind, delta, this.session.duration);
       }
@@ -461,6 +526,8 @@ export class Timeline {
     };
     c.addEventListener('pointerup', release);
     c.addEventListener('pointercancel', release);
+    c.addEventListener('pointerleave', () => this.showTip(null));
+    c.addEventListener('pointerdown', () => this.showTip(null));
     c.addEventListener('dblclick', (e) => {
       const { x, y } = at(e);
       if (y >= PHONE_Y && y < WORD_Y && !this.phoneAt(x)) this.addPhone(this.time(x));
@@ -526,6 +593,7 @@ export class Timeline {
       const key = this.state.keyframes.find((k) => k.id === sel.id);
       if (!key) return false;
       key.t = Math.max(0, key.t + seconds);
+      delete key.auto;
     } else {
       const i = this.state.phones.findIndex((p) => p.id === sel.id);
       if (i < 0) return false;
@@ -537,7 +605,7 @@ export class Timeline {
 
   private buildInspector() {
     const options = Object.entries(VISEMES).map(([id, v]) => `<option value="${id}">${v.label}</option>`).join('');
-    const nudge = '<button data-a="earlier" aria-label="Oldinroqqa surish">◀</button><button data-a="later" aria-label="Keyinroqqa surish">▶</button>';
+    const nudge = '<button data-a="earlier" aria-label="Oldinroqqa surish" title="10 ms oldinroqqa surish">◀</button><button data-a="later" aria-label="Keyinroqqa surish" title="10 ms keyinroqqa surish">▶</button>';
     this.inspector.innerHTML = `
       <span data-for="none">
         <button data-a="add" title="Ijro chizig‘i turgan joyga">＋ Tovush</button>
@@ -549,14 +617,14 @@ export class Timeline {
         ${nudge}
         <label class="desktop-only">Boshlanishi <input data-f="start" type="number" step="0.01" min="0"></label>
         <label class="desktop-only">Tugashi <input data-f="end" type="number" step="0.01" min="0"></label>
-        <button data-a="split">Bo‘lish</button>
-        <button data-a="delete">O‘chirish</button>
+        <button data-a="split" title="Tanlangan tovushni o‘rtasidan ikkiga bo‘lish">Bo‘lish</button>
+        <button data-a="delete" title="Tanlangan tovushni o‘chirish (Delete)">O‘chirish</button>
       </span>
       <span data-for="key">
         ${nudge}
         <label>Vaqti <input data-f="t" type="number" step="0.05" min="0"></label>
-        <label>O‘tish (s) <input data-f="transition" type="number" step="0.05" min="0" max="5"></label>
-        <button data-a="delete">O‘chirish</button>
+        <label title="Oldingi holatdan shu holatga o‘tish davomiyligi">O‘tish (s) <input data-f="transition" type="number" step="0.05" min="0" max="5"></label>
+        <button data-a="delete" title="Tanlangan holatni o‘chirish (Delete)">O‘chirish</button>
       </span>`;
     this.inspector.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).dataset.a;
@@ -578,6 +646,7 @@ export class Timeline {
         if (!key || !Number.isFinite(Number(el.value))) return;
         if (field === 't') key.t = Math.max(0, Number(el.value));
         if (field === 'transition') key.transition = Math.min(5, Math.max(0, Number(el.value)));
+        delete key.auto;
       } else {
         const i = this.state.phones.findIndex((p) => p.id === sel.id);
         const p = this.state.phones[i];

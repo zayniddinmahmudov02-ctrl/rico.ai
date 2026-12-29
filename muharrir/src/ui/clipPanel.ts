@@ -37,7 +37,7 @@ export class ClipPanel implements Panel {
         ...[['Probel', 'ijro / to‘xtatish'], ['S', 'klipni bo‘lish'], ['Delete', 'o‘chirish'],
           ['← →', 'bitta kadr (Shift — 1 s)'], ['Ctrl+Z / Ctrl+Y', 'bekor qilish / qaytarish']]
           .flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    ].filter(Boolean) as Node[]));
+    ]).filter((n): n is Node => !!n));
   }
 
   private live() {
@@ -67,7 +67,7 @@ export class ClipPanel implements Panel {
         min: 0, max: 2, step: 0.05, format: percent, reset: 1,
         input: (v) => { clip.volume = v; this.live(); }, change: this.done,
       }) : null,
-      field('Kadrga moslash', select([['cover', 'Kadrni to‘ldirish'], ['contain', 'To‘liq ko‘rsatish']], clip.fit,
+      field('Kadrga moslash', select([['auto', 'Avtomatik'], ['cover', 'Kadrni to‘ldirish'], ['contain', 'To‘liq, xira fon']], clip.fit,
         (v) => set(() => (clip.fit = v)), { id: 'fit' })),
       field('Harakat', select<MotionType>([['none', 'Yo‘q'], ['zoomIn', 'Sekin yaqinlashish'], ['zoomOut', 'Sekin uzoqlashish']], clip.motion,
         (v) => set(() => (clip.motion = v)), { id: 'motion' })),

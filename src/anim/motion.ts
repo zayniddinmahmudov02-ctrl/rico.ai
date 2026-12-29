@@ -47,8 +47,8 @@ export class Motion {
   constructor(seed = 1) {
     const rb = random(seed);
     for (let t = 0; t < HORIZON; ) {
-      // ba’zan ketma-ket ikki marta
-      const gap = rb() < 0.12 ? 0.32 : 2 + rb() * 3.4;
+      // tasodifiy 2–6 soniyada bir
+      const gap = 2 + rb() * 4;
       this.blinkGaps.push(gap);
       t += gap;
     }
@@ -66,7 +66,7 @@ export class Motion {
     if (this.cache.rate !== rate) {
       const times: number[] = [];
       let at = 0.4;
-      for (const gap of this.blinkGaps) times.push((at += gap < 0.5 ? gap : gap / rate));
+      for (const gap of this.blinkGaps) times.push((at += gap / rate));
       this.cache = { rate, times };
     }
     for (const at of this.cache.times) {

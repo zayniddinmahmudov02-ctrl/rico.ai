@@ -17,6 +17,8 @@ export interface Word {
   punct: '' | ',' | '.';
   /** matnda ta’kidlangan: "!", BOSH HARFLAR yoki *yulduzcha* */
   emphatic: boolean;
+  /** subtitrdagi yozuv: son raqam bilan ko‘rsatiladi, qolgan so‘zlarida bo‘sh */
+  show?: string;
 }
 
 const p = (viseme: Viseme, weight: number, energy: number) => ({ viseme, weight, energy });
@@ -107,14 +109,23 @@ export function wordToPhones(word: string): PhoneSpec[] {
 export function parseText(text: string): Word[] {
   const prepared = text
     .replace(APOSTROPHES, '‘')
-    .replace(/(\d)[\s ](?=\d{3}\b)/g, '$1')
-    .replace(/\d+/g, (d) => ` ${d.length > 12 ? [...d].map((c) => ONES[Number(c)]).join(' ') : numberToUzbek(Number(d))} `)
-    .replace(/%/g, ' foiz ');
+    .replace(/(\d)[\s ](?=\d{3}\b)/g, '$1');
 
   const words: Word[] = [];
   // so‘z yoki tinish belgisi
-  const tokens = prepared.match(/\*?[\p{L}‘]+(?:-[\p{L}‘]+)*\*?|[.!?…,;:—–\n]+|\s-\s/gu) ?? [];
+  const tokens = prepared.match(/\*?\d+%?\*?|%|\*?[\p{L}‘]+(?:-[\p{L}‘]+)*\*?|[.!?…,;:—–\n]+|\s-\s/gu) ?? [];
   for (const token of tokens) {
+    if (/\d|%/.test(token)) {
+      // son so‘z bilan o‘qiladi, subtitrda esa raqam ko‘rinadi
+      const digits = token.replace(/\D/g, '');
+      const said = !digits ? [] : digits.length > 12 ? [...digits].map((c) => ONES[Number(c)]) : numberToUzbek(Number(digits)).split(' ');
+      if (token.includes('%')) said.push('foiz');
+      said.forEach((text, i) => words.push({
+        text, phones: wordToPhones(text), punct: '', emphatic: token.includes('*'),
+        show: i ? '' : token.replace(/\*/g, ''),
+      }));
+      continue;
+    }
     if (!/\p{L}/u.test(token)) {
       const last = words[words.length - 1];
       if (!last) continue;

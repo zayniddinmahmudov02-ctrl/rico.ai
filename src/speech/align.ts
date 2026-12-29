@@ -11,6 +11,10 @@ export interface WordInfo {
   text: string;
   /** urg‘u kuchi 0..1 */
   emphasis: number;
+  /** so‘zdan keyingi tinish — subtitr qatorini bo‘lishda */
+  punct?: ',' | '.';
+  /** subtitrdagi yozuv, o‘qilishidan farq qilsa (son: "30%"; davomi — bo‘sh) */
+  show?: string;
 }
 
 export interface Alignment {
@@ -211,7 +215,12 @@ export function align(words: Word[], analysis: Analysis): Alignment {
   const info = words.map((w, i): WordInfo => {
     // ovozli bo‘lak topilmagan bo‘lsa, balandlikdan urg‘u chiqarilmaydi
     const byLoudness = analysis.segments.length ? Math.min(1, Math.max(0, (loud[i] - median - 0.035) * 9)) : 0;
-    return { text: w.text, emphasis: Math.round(Math.max(w.emphatic ? 1 : 0, byLoudness) * 100) / 100 };
+    return {
+      text: w.text,
+      emphasis: Math.round(Math.max(w.emphatic ? 1 : 0, byLoudness) * 100) / 100,
+      ...(w.punct ? { punct: w.punct } : {}),
+      ...(w.show !== undefined ? { show: w.show } : {}),
+    };
   });
   return { phones, words: info };
 }

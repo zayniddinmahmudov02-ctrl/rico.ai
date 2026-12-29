@@ -14,7 +14,11 @@ export function computeFrame(
 ): { deformed: Deformed; mouth: MouthShape } {
   const base = poseAt(t, state.base, state.keyframes);
   const { pose, blink } = motion.apply(t, base, state.motion, state.phones, state.words);
-  const mouth = mouthAt(state.phones, t, analysis ? energyAt(analysis, t) : 0.8);
+  // balandlik ±20 ms bo‘yicha silliqlanadi (simmetrik — kechikish bermaydi)
+  const loudness = analysis
+    ? (energyAt(analysis, t - 0.02) + 2 * energyAt(analysis, t) + energyAt(analysis, t + 0.02)) / 4
+    : 0.8;
+  const mouth = mouthAt(state.phones, t, loudness);
   return { deformed: deform(mesh, state.points, pose, mouth, blink), mouth };
 }
 

@@ -8,6 +8,7 @@ import type { Clip } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
 import type { Ctx } from './context';
 import { clock, h } from './dom';
+import { timelineTouch } from './mobileTimeline';
 
 const PEAK_RATE = 50;
 const peakCache = new WeakMap<Pcm, Float32Array>();
@@ -31,7 +32,21 @@ export class TimelineView {
     this.playhead = h('div', { class: 'tl-playhead' });
     this.scroll = h('div', { class: 'tl-scroll' }, this.content);
     element.append(this.labels, this.scroll);
-    this.content.addEventListener('pointerdown', (e) => this.down(e));
+    const touch = timelineTouch({
+      scroll: this.scroll,
+      tap: (target, clientX) => this.tap(target, clientX),
+      scrub: (clientX) => this.ctx.player.seek(this.timeAt(clientX)),
+      edit: (e, item, edge) => this.edit(e, item, edge),
+      zoom: (factor, atClientX) => this.zoom(factor, atClientX),
+    });
+    let finger = false;
+    this.content.addEventListener('pointerdown', (e) => {
+      finger = e.pointerType !== 'mouse';
+      if (finger) touch(e);
+      else this.down(e);
+    });
+    // bosib turganda brauzer menyusi chiqmasin
+    this.content.addEventListener('contextmenu', (e) => finger && e.preventDefault());
     this.scroll.addEventListener('wheel', (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
@@ -191,16 +206,29 @@ export class TimelineView {
     return best;
   }
 
-  private drag(move: (e: PointerEvent) => void, up: (e: PointerEvent) => void) {
-    const stop = (e: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
+  /** Qaytgan funksiya sudrashni `up` chaqirmasdan bekor qiladi. */
+  private drag(start: PointerEvent, move: (e: PointerEvent) => void, up: (e: PointerEvent) => void): () => void {
+    // barmoq titrashi tahrir deb hisoblanmasin
+    let slop = start.pointerType === 'mouse' ? 0 : 6;
+    const moved = (e: PointerEvent) => {
+      if (e.pointerId !== start.pointerId || Math.abs(e.clientX - start.clientX) < slop) return;
+      slop = 0;
+      move(e);
+    };
+    const remove = () => {
+      window.removeEventListener('pointermove', moved);
       window.removeEventListener('pointerup', stop);
       window.removeEventListener('pointercancel', stop);
+    };
+    const stop = (e: PointerEvent) => {
+      if (e.pointerId !== start.pointerId) return;
+      remove();
       up(e);
     };
-    window.addEventListener('pointermove', move);
+    window.addEventListener('pointermove', moved);
     window.addEventListener('pointerup', stop);
     window.addEventListener('pointercancel', stop);
+    return remove;
   }
 
   private down(e: PointerEvent) {
@@ -212,39 +240,60 @@ export class TimelineView {
       const scrub = (ev: PointerEvent) => this.ctx.player.seek(this.timeAt(ev.clientX));
       if (!target.closest('.tl-ruler') && this.ctx.selection) this.ctx.select(null);
       scrub(e);
-      this.drag(scrub, () => {});
+      this.drag(e, scrub, () => {});
       return;
     }
     e.preventDefault();
-    const kind = item.dataset.kind as 'clip' | 'audio' | 'cue';
-    const id = item.dataset.id!;
     const edge = target.classList.contains('handle') ? (target.classList.contains('start') ? 'start' : 'end') : null;
-    this.ctx.select({ kind, id });
-    if (kind === 'clip') this.dragClip(e, id, edge);
-    else if (kind === 'audio') this.dragAudio(e, id, edge);
-    else this.dragCue(e, id);
+    this.edit(e, item, edge);
   }
 
-  private dragClip(e: PointerEvent, id: string, edge: 'start' | 'end' | null) {
+  /** Elementni tanlaydi va sudrashni boshlaydi. */
+  private edit(e: PointerEvent, item: HTMLElement, edge: 'start' | 'end' | null): () => void {
+    const kind = item.dataset.kind as 'clip' | 'audio' | 'cue';
+    const id = item.dataset.id!;
+    this.ctx.select({ kind, id });
+    if (kind === 'clip') return this.dragClip(e, id, edge);
+    if (kind === 'audio') return this.dragAudio(e, id, edge);
+    return this.dragCue(e, id);
+  }
+
+  /** Barmoq bilan bir marta bosish: tanlash yoki kursorni qo‘yish. */
+  private tap(target: HTMLElement, clientX: number) {
+    const item = target.closest<HTMLElement>('[data-kind]');
+    if (!item) {
+      if (!target.closest('.tl-ruler') && this.ctx.selection) this.ctx.select(null);
+      this.ctx.player.seek(this.timeAt(clientX));
+      return;
+    }
+    const kind = item.dataset.kind as 'clip' | 'audio' | 'cue';
+    const id = item.dataset.id!;
+    this.ctx.select({ kind, id });
+    if (kind !== 'cue') return;
+    const { project } = this.ctx.store;
+    const found = placeCues(project, place(project.clips)).find((c) => c.cue.id === id);
+    if (found) this.ctx.player.seek(found.start);
+  }
+
+  private dragClip(e: PointerEvent, id: string, edge: 'start' | 'end' | null): () => void {
     const { store } = this.ctx;
     const clip = store.project.clips.find((c) => c.id === id);
-    if (!clip) return;
+    if (!clip) return () => {};
     const asset = store.project.assets.find((a) => a.id === clip.assetId)!;
     const x0 = e.clientX;
 
     if (edge) {
       const original: Clip = structuredClone(clip);
-      this.drag((ev) => {
+      return this.drag(e, (ev) => {
         trimClip(clip, original, asset, edge, (ev.clientX - x0) / this.scale);
         store.preview();
       }, () => store.commit());
-      return;
     }
 
     // tartibni almashtirish: qaysi oraliqqa tushishini chiziq ko‘rsatadi
     const marker = h('div', { class: 'tl-drop' });
     let index = -1;
-    this.drag((ev) => {
+    return this.drag(e, (ev) => {
       if (index < 0 && Math.abs(ev.clientX - x0) < 6) return;
       const placed = place(store.project.clips);
       const t = this.timeAt(ev.clientX);
@@ -261,13 +310,13 @@ export class TimelineView {
     });
   }
 
-  private dragAudio(e: PointerEvent, id: string, edge: 'start' | 'end' | null) {
+  private dragAudio(e: PointerEvent, id: string, edge: 'start' | 'end' | null): () => void {
     const { store } = this.ctx;
     const item = store.project.audio.find((a) => a.id === id);
-    if (!item) return;
+    if (!item) return () => {};
     const placed = place(store.project.clips);
     const found = placeAudio(store.project, placed).find((a) => a.item.id === id);
-    if (!found) return;
+    if (!found) return () => {};
     const asset = store.project.assets.find((a) => a.id === item.assetId)!;
     const original = structuredClone(item);
     const x0 = e.clientX;
@@ -281,7 +330,7 @@ export class TimelineView {
       item.start = t + shift;
     };
 
-    this.drag((ev) => {
+    return this.drag(e, (ev) => {
       if (!moved && Math.abs(ev.clientX - x0) < 4) return;
       moved = true;
       const delta = (ev.clientX - x0) / this.scale;
@@ -301,17 +350,17 @@ export class TimelineView {
     }, () => moved && store.commit());
   }
 
-  private dragCue(e: PointerEvent, id: string) {
+  private dragCue(e: PointerEvent, id: string): () => void {
     const { store } = this.ctx;
     const cue = store.project.cues.find((c) => c.id === id);
-    if (!cue) return;
+    if (!cue) return () => {};
     const placed = place(store.project.clips);
     const found = placeCues(store.project, placed).find((c) => c.cue.id === id);
-    if (!found) return;
+    if (!found) return () => {};
     const x0 = e.clientX;
     const original = structuredClone(found.words);
     let moved = false;
-    this.drag((ev) => {
+    return this.drag(e, (ev) => {
       if (!moved && Math.abs(ev.clientX - x0) < 4) return;
       moved = true;
       const delta = Math.max(-found.start, (ev.clientX - x0) / this.scale);

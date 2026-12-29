@@ -116,7 +116,8 @@ export function deform(mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, 
   const cx = (L[MOUTH.cornerL].x + L[MOUTH.cornerR].x) / 2;
   const half = Math.max(0.1, (L[MOUTH.cornerR].x - L[MOUTH.cornerL].x) / 2);
   const open = Math.max(0, mouth.open + pose.jawOpen);
-  const extra = Math.min(1.25, open) * 0.3;
+  // cheklangan: kattaroq ochilish iyak bilan bo‘yin orasidagi terini cho‘zib buzadi
+  const extra = Math.min(1.15, open) * 0.25;
   const pressed = clamp(pose.lipPress) * clamp(1 - open * 3);
   const closure = 1 - (1 - clamp(mouth.close)) * (1 - pressed);
   const round = clamp(mouth.round + pose.pucker);
@@ -130,9 +131,12 @@ export function deform(mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, 
     const uo = MOUTH.upperOuter[k];
     const lo = MOUTH.lowerOuter[k];
     const u = clamp((L[ui].x - cx) / half, -1, 1);
-    const P = Math.pow(1 - u * u, 0.75);
+    // O, U da og‘iz teshigi dumaloqroq: chetlar ham ko‘proq ochiladi
+    const P = Math.pow(1 - u * u, 0.75 - 0.3 * round);
     let nu = L[ui].y - (extra * 0.12 + upperUp * 0.045 + smileOpen * 0.35) * P;
-    let nl = L[li].y + (extra * 0.88 + lowerDown * 0.06 + smileOpen * 0.65 - mouth.tuck * 0.05) * P;
+    let nl = L[li].y + (extra * 0.88 + lowerDown * 0.06 + smileOpen * 0.65) * P;
+    // F, V: pastki lab ko‘tarilib yuqori tishlarga tegadi
+    nl = lerp(nl, L[li].y - 0.003 * P, clamp(mouth.tuck));
     if (nl < nu) nu = nl = nu * 0.45 + nl * 0.55;
     // To‘liq yopilish: ikkala lab bitta chiziqda uchrashadi
     const seam = L[ui].y * 0.45 + L[li].y * 0.55;
@@ -151,6 +155,12 @@ export function deform(mesh: Mesh, points: Pt[], pose: Pose, mouth: MouthShape, 
   for (const i of lipIds) {
     const u = clamp((L[i].x - cx) / half, -1.1, 1.1);
     move(i, u * widthDelta, -smile * 0.085 * u * u + extra * 0.2 * u * u);
+  }
+
+  // yonoqlar lab burchaklariga biroz ergashadi — chetda teri burishib qolmaydi
+  for (const [s, dir] of [['L', -1], ['R', 1]] as const) {
+    move(id(`cheek${s}.1`), dir * widthDelta * 0.22, 0);
+    move(id(`cheek${s}.0`), dir * widthDelta * 0.08, 0);
   }
 
   // ---------- Jag‘ va iyak ----------

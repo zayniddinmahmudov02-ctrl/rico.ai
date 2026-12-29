@@ -235,6 +235,8 @@ try {
   console.log(`      eksport ${took.toFixed(1)} s davom etdi, fayl ${(mp4.length / 1e6).toFixed(2)} MB`);
 
   // Videodagi kadr ko‘rish funksiyasi chizgan kadrga mos keladimi
+  await page.click('#modes [data-mode="preview"]');
+  await settle();
   const b64 = mp4.toString('base64');
   const frames = await rico(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
@@ -242,21 +244,10 @@ try {
     el.muted = true;
     el.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
     await new Promise((r) => (el.onloadeddata = r));
-    const { computeFrame, framing, makeBackdrop } = await import('/src/anim/frame.ts');
-    const { Renderer } = await import('/src/gl/renderer.ts');
-    const { buildMesh } = await import('/src/mesh/triangulate.ts');
-    const { prepareEyes } = await import('/src/gl/layers.ts');
+    const { createScene } = await import('/src/export/scene.ts');
     const app = window.rico;
     const st = app.store.state;
-    const gl = document.createElement('canvas');
-    gl.width = 1080;
-    gl.height = 1920;
-    const renderer = new Renderer(gl, true);
-    const mesh = buildMesh(st.points, { width: app.source.width, height: app.source.height, ring: st.ring });
-    renderer.setImage(app.source);
-    renderer.setMesh(mesh, prepareEyes(app.source, st.points));
-    const fit = framing(app.source.width, app.source.height, st.points, st.framing, 1080, 1920);
-    if (fit.contain) renderer.setBackdrop(makeBackdrop(app.source));
+    const scene = createScene(app.source, st, app.motion, app.analysis, app.duration);
     const small = (source) => {
       const c = document.createElement('canvas');
       c.width = 270;
@@ -275,15 +266,26 @@ try {
       el.currentTime = (n + 0.5) / 30;
       await new Promise((r) => (el.onseeked = r));
       const fromVideo = small(el);
-      const f = computeFrame(mesh, st, app.motion, app.analysis, n / 30);
-      renderer.render(f.deformed, f.mouth, fit.view);
-      const expected = small(gl);
-      results.push({ n, db: psnr(fromVideo.data, expected.data), url: fromVideo.url });
+      scene.draw(n / 30);
+      const expected = small(scene.canvas);
+      // ko‘rish oynasi (WebGL + ustki qatlam) ham shu kadrni ko‘rsatishi kerak
+      app.seek(n / 30);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const screen = document.createElement('canvas');
+      screen.width = 1080;
+      screen.height = 1920;
+      const sx = screen.getContext('2d');
+      sx.drawImage(document.getElementById('gl'), 0, 0, 1080, 1920);
+      sx.drawImage(document.getElementById('overlay'), 0, 0, 1080, 1920);
+      results.push({ n, db: psnr(fromVideo.data, expected.data), preview: psnr(small(screen).data, expected.data), url: fromVideo.url });
     }
     return results;
   }, b64);
   for (const f of frames) writeFileSync(join(out, `10-video-kadr-${f.n}.png`), Buffer.from(f.url.split(',')[1], 'base64'));
-  check(frames.every((f) => f.db > 30), 'video kadrlari ko‘rish bilan mos', frames.map((f) => `#${f.n}: ${f.db.toFixed(1)} dB`).join(', '));
+  check(frames.every((f) => f.db > 30), 'video kadrlari eksport sahnasi bilan mos', frames.map((f) => `#${f.n}: ${f.db.toFixed(1)} dB`).join(', '));
+  // oyna kichik (≈320×565), shuning uchun chetlar biroz yumshoqroq
+  check(frames.every((f) => f.preview > 24), 'ko‘rish oynasi video bilan mos', frames.map((f) => `#${f.n}: ${f.preview.toFixed(1)} dB`).join(', '));
+  check(mp4.indexOf('moov') > 0 && mp4.indexOf('moov') < mp4.indexOf('mdat'), 'moov fayl boshida (telefonda darhol ochiladi)');
 
   console.log('\n— Ovoz va video sinxronligi (chertki sinovi)');
   const rate = 48000;
@@ -322,6 +324,96 @@ try {
   });
   const offsets = onsets.map((t, k) => (t - clicks[k]) * 1000);
   check(onsets.length === 3 && offsets.every((o) => Math.abs(o) < 34), 'ovoz siljishi bir kadrdan kichik', offsets.map((o) => `${o.toFixed(1)} ms`).join(', '));
+
+  console.log('\n— Reklama qatlami va fon musiqasi');
+  await page.click('header [data-cmd="sample"]');
+  await page.waitForFunction(() => window.rico.store.state.keyframes.length === 4 && window.rico.analysis);
+  await page.click('#panels [data-panel="ad"]');
+  await page.fill('[data-ad="title.text"]', 'Yangi kolleksiya keldi!');
+  await page.fill('[data-ad="badge.text"]', '-30%');
+  await page.fill('[data-ad="cta.text"]', 'Hoziroq buyurtma bering');
+  await page.fill('[data-ad="title.to"]', '4');
+  await page.locator('[data-ad="captions.highlight"]').fill('#00ffcc');
+  await page.check('#safeZones');
+  s = await state();
+  check(s.ad.title.text === 'Yangi kolleksiya keldi!' && s.ad.title.to === 4 && s.ad.captions.highlight === '#00ffcc', 'reklama maydonlari holatga yoziladi');
+  // musiqa: 2 soniyalik ohang (qisqa — takrorlanishi kerak)
+  const tone = Buffer.alloc(44 + 48000 * 2 * 2);
+  tone.write('RIFF', 0); tone.writeUInt32LE(tone.length - 8, 4); tone.write('WAVEfmt ', 8);
+  tone.writeUInt32LE(16, 16); tone.writeUInt16LE(1, 20); tone.writeUInt16LE(1, 22);
+  tone.writeUInt32LE(48000, 24); tone.writeUInt32LE(96000, 28); tone.writeUInt16LE(2, 32); tone.writeUInt16LE(16, 34);
+  tone.write('data', 36); tone.writeUInt32LE(tone.length - 44, 40);
+  for (let k = 0; k < 96000; k++) tone.writeInt16LE(Math.round(Math.sin((k * 2 * Math.PI * 1000) / 48000) * 16000), 44 + k * 2);
+  writeFileSync(join(out, 'musiqa.wav'), tone);
+  await page.setInputFiles('#fileMusic', join(out, 'musiqa.wav'));
+  await page.waitForFunction(() => window.rico.musicBuffer);
+  await page.click('#play');
+  await page.waitForTimeout(600);
+  check(await rico(() => window.rico.playing && !!window.rico['musicPlayer']), 'musiqa bilan ijro');
+  await page.click('#play');
+  for (const [t, name] of [[1.2, '13-reklama-boshi'], [5.2, '14-subtitr'], [10.4, '15-chaqiriq']]) {
+    await rico((x) => window.rico.seek(x), t);
+    await shot(name);
+  }
+  // o‘rtasida uzun pauzali ovoz: musiqa pauzada ko‘tarilishi kerak
+  await rico(async () => {
+    const { synthesize, encodeWav } = await import('/src/speech/testVoice.ts');
+    const a = synthesize('Salom aziz mijozlar, bizning do‘konga keling.');
+    const b = synthesize('Bugun hamma mahsulotga chegirma bor.', 3);
+    const gap = 2 * a.sampleRate;
+    const samples = new Float32Array(a.samples.length + gap + b.samples.length);
+    samples.set(a.samples, 0);
+    samples.set(b.samples, a.samples.length + gap);
+    window.rico.store.state.text = 'Salom aziz mijozlar, bizning do‘konga keling. Bugun hamma mahsulotga chegirma bor.';
+    await window.rico.loadAudio(new File([encodeWav(samples, a.sampleRate)], 'pauza.wav', { type: 'audio/wav' }));
+  });
+  await page.click('#panels [data-panel="export"]');
+  await page.check('#consent');
+  const labels = rico(() => new Promise((resolve) => {
+    const seen = [];
+    const span = document.querySelector('#progress span');
+    new MutationObserver(() => seen.push(span.textContent)).observe(span, { childList: true });
+    const box = document.getElementById('result');
+    new MutationObserver(() => !box.hidden && resolve(seen)).observe(box, { attributes: true });
+  }));
+  await page.click('#exportBtn');
+  const seen = await labels;
+  check(seen.some((l) => /^\d+% · \d+ \/ \d+ kadr$/.test(l)), 'eksport jarayoni foizda ko‘rinadi', seen.at(-1));
+  const adPath = await download(() => page.click('#result a'), 'reklama.mp4');
+  const levels = await rico(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const buffer = await new AudioContext().decodeAudioData(bytes.buffer);
+    const x = buffer.getChannelData(0);
+    // 1 kHz musiqa ulushi (Goertzel)
+    const music = (from, to) => {
+      const a = Math.round(from * buffer.sampleRate);
+      const n = Math.round((to - from) * buffer.sampleRate);
+      let re = 0;
+      let im = 0;
+      for (let k = 0; k < n; k++) {
+        const w = (2 * Math.PI * 1000 * (a + k)) / buffer.sampleRate;
+        re += x[a + k] * Math.cos(w);
+        im += x[a + k] * Math.sin(w);
+      }
+      return (2 * Math.hypot(re, im)) / n;
+    };
+    const { segments } = window.rico.analysis;
+    let gap = [0, 0];
+    for (let i = 1; i < segments.length; i++) {
+      if (segments[i][0] - segments[i - 1][1] > gap[1] - gap[0]) gap = [segments[i - 1][1], segments[i][0]];
+    }
+    const mid = (gap[0] + gap[1]) / 2;
+    return { speech: music(segments[0][0] + 0.3, segments[0][0] + 1.3), pause: music(mid - 0.3, mid + 0.3) };
+  }, readFileSync(adPath).toString('base64'));
+  check(levels.pause > levels.speech * 1.8, 'musiqa nutq paytida pasayadi', `pauzada ${levels.pause.toFixed(3)}, nutqda ${levels.speech.toFixed(3)}`);
+  const adJson = await download(() => page.click('header [data-cmd="save"]'), 'reklama-loyiha.json');
+  await page.reload();
+  await page.waitForFunction(() => window.rico);
+  await page.setInputFiles('#fileProject', adJson);
+  await page.waitForFunction(() => window.rico.musicBuffer && window.rico.store.state.ad.badge.text === '-30%');
+  check((await state()).ad.title.to === 4, 'reklama va musiqa loyiha faylida saqlanadi');
+  await page.click('#panels [data-panel="export"]');
+  await page.check('#consent');
 
   console.log('\n— Eksportni to‘xtatish');
   await page.click('#exportBtn');

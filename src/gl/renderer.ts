@@ -70,15 +70,22 @@ uniform float uTeethTop;
 uniform float uTeethBottom;
 uniform float uTongue;
 uniform float uGap;
+uniform vec3 uLight;     // rasm yorug‘ligiga mos tish rangi
 uniform sampler2D uTex;
 uniform vec2 uImageSize;
 in vec3 vRest;      // xy: tinch holat pikseli, z: tinch holatga nisbatan ochilish
 out vec4 color;
 
-float tooth(float x, float count) {
-  // tish oralig‘idagi ingichka soya
-  float f = abs(fract(x * count) - 0.5) * 2.0;
-  return smoothstep(0.8, 1.0, f);
+// x — og‘iz o‘qi bo‘yicha (−1…1). Qaytadi: x — tish ichidagi o‘rin (−1…1), y — nechanchi tish
+vec2 toothAt(float x) {
+  float a = abs(x);
+  float lo = 0.0, hi = 0.2, n = 0.0;
+  if (a >= 0.2) { lo = 0.2; hi = 0.36; n = 1.0; }
+  if (a >= 0.36) { lo = 0.36; hi = 0.5; n = 2.0; }
+  if (a >= 0.5) { lo = 0.5; hi = 0.62; n = 3.0; }
+  if (a >= 0.62) { lo = 0.62; hi = 0.73; n = 4.0; }
+  if (a >= 0.73) { lo = 0.73; hi = 0.86; n = 5.0; }
+  return vec2((a - lo) / (hi - lo) * 2.0 - 1.0, n);
 }
 
 void main() {
@@ -90,43 +97,71 @@ void main() {
   float x = dot(a, uAxis) / (w * 0.5);
   float yu = dot(a, down) / w;
   float yl = dot(b, down) / w;
+  float side = 1.0 - 0.42 * x * x;
 
-  vec3 c = mix(vec3(0.24, 0.055, 0.065), vec3(0.07, 0.012, 0.02), 1.0 - min(1.0, abs(x) * 0.9 + abs(vExtra.x - 0.5)));
+  // og‘iz bo‘shlig‘i: chetlari qizg‘ish, ichkarisi (tomoq) qorong‘i
+  float deep = 1.0 - min(1.0, length(vec2(x * 0.95, (vExtra.x - 0.45) * 1.5)));
+  vec3 c = mix(vec3(0.27, 0.075, 0.08), vec3(0.055, 0.008, 0.015), smoothstep(0.0, 0.8, deep));
 
-  // til
-  vec2 t = vec2(x * 0.5 / 0.34, (yl - 0.055 + 0.085 * uTongue) / 0.12);
-  float tongue = 1.0 - smoothstep(0.92, 1.05, length(t));
-  vec3 tc = mix(vec3(0.72, 0.30, 0.32), vec3(0.46, 0.14, 0.17), clamp(length(t), 0.0, 1.0));
-  tc *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.09, abs(t.x)));
+  // til: yumshoq gumbaz, o‘rtasida ariqcha
+  vec2 t = vec2(x * 0.5 / 0.35, (yl - 0.038 + 0.075 * uTongue) / 0.125);
+  float tongue = 1.0 - smoothstep(0.85, 1.08, length(t));
+  vec3 tc = mix(vec3(0.70, 0.31, 0.33), vec3(0.36, 0.09, 0.12), smoothstep(0.1, 1.05, length(t - vec2(0.0, -0.35))));
+  tc *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.12, abs(t.x))) * smoothstep(-0.9, -0.2, t.y);
   c = mix(c, tc, tongue);
 
   // pastki tishlar (jag‘ bilan harakatlanadi)
-  float lowTop = -0.046 * uTeethBottom * (1.0 - 0.45 * x * x) + 0.006 * tooth(x + 0.1, 4.5);
-  float low = smoothstep(lowTop - aa, lowTop + aa, yl) * (1.0 - smoothstep(0.66, 0.74, abs(x))) * step(0.02, uTeethBottom);
-  vec3 lc = vec3(0.78, 0.73, 0.66) * (1.0 - 0.45 * x * x) * (1.0 - 0.13 * tooth(x + 0.1, 4.5));
+  vec2 lt = toothAt(x + 0.035);
+  float lowTop = -0.048 * uTeethBottom * side + 0.008 * pow(abs(lt.x), 4.0);
+  float low = smoothstep(lowTop - aa, lowTop + aa, yl) * (1.0 - smoothstep(0.64, 0.76, abs(x))) * step(0.02, uTeethBottom);
+  vec3 lc = uLight * 0.86 * (1.0 - 0.5 * x * x) * (1.0 - 0.2 * smoothstep(0.7, 1.0, abs(lt.x)));
+  lc *= 1.0 - 0.3 * smoothstep(0.015, 0.07, yl - lowTop);
   c = mix(c, lc, low);
 
   // til uchi (L, T, D, N)
   float tip = smoothstep(0.35, 0.9, uTongue) * step(0.02, uGap);
   vec2 q = vec2(x * 0.5 / 0.17, (yu - 0.135) / 0.06);
-  c = mix(c, vec3(0.74, 0.32, 0.34) * (1.0 - 0.3 * length(q)), (1.0 - smoothstep(0.85, 1.05, length(q))) * tip);
+  c = mix(c, vec3(0.72, 0.31, 0.33) * (1.0 - 0.3 * length(q)), (1.0 - smoothstep(0.82, 1.08, length(q))) * tip);
 
-  // yuqori tishlar
-  float bottom = 0.074 * uTeethTop * (1.0 - 0.42 * x * x) - 0.008 * tooth(x, 4.0);
-  float up = (1.0 - smoothstep(bottom - aa, bottom + aa, yu)) * (1.0 - smoothstep(0.76, 0.86, abs(x)));
-  vec3 uc = vec3(0.90, 0.87, 0.80) * (1.0 - 0.38 * x * x) * (1.0 - 0.12 * tooth(x, 4.0));
+  // yuqori tishlar: markaziy kurak tishlar yirikroq, pastki burchaklari yumaloq
+  vec2 ut = toothAt(x);
+  float len = ut.y < 0.5 ? 1.0 : ut.y < 1.5 ? 0.9 : ut.y < 2.5 ? 0.96 : 0.8;
+  float bottom = 0.078 * uTeethTop * side * len - 0.011 * pow(abs(ut.x), 4.0);
+  float up = (1.0 - smoothstep(bottom - aa, bottom + aa, yu)) * (1.0 - smoothstep(0.76, 0.88, abs(x)));
+  vec3 uc = uLight * (1.0 - 0.4 * x * x);
+  uc *= 1.0 - 0.17 * smoothstep(0.72, 1.0, abs(ut.x));          // tishlar orasidagi soya
+  uc *= 1.0 - 0.14 * smoothstep(0.022, -0.02, yu);              // milkka yaqin qism
+  uc *= mix(vec3(1.0), vec3(0.93, 0.95, 0.99), smoothstep(0.018, 0.0, bottom - yu));  // shaffofroq uchi
+  uc += 0.07 * exp(-pow((ut.x + 0.25) / 0.3, 2.0) - pow((yu - bottom * 0.55) / 0.017, 2.0));
+  // ustki tishlar soyasi — ikki qator bir-biriga qo‘shilib ketmasin
+  c *= 1.0 - 0.42 * step(bottom, yu) * smoothstep(0.017, 0.002, yu - bottom) * (1.0 - smoothstep(0.7, 0.85, abs(x)));
   c = mix(c, uc, up);
 
+  // milk: yuqori lab ko‘tarilgandagina ko‘rinadi
+  float gumLine = -0.026 * uTeethTop - 0.011 * pow(abs(ut.x), 2.0);
+  float gum = (1.0 - smoothstep(gumLine - aa, gumLine + aa, yu)) * (1.0 - smoothstep(0.66, 0.82, abs(x)));
+  c = mix(c, vec3(0.66, 0.29, 0.32), gum);
+
   // lablar soyasi va burchaklar
-  float top = smoothstep(0.0, 0.42, vExtra.x);
-  float bot = smoothstep(0.0, 0.2, 1.0 - vExtra.x);
-  c *= mix(0.52, 1.0, top) * mix(0.8, 1.0, bot);
-  c *= 1.0 - 0.6 * smoothstep(0.5, 1.0, abs(vExtra.y));
+  float top = smoothstep(0.0, 0.4, vExtra.x);
+  float bot = smoothstep(0.0, 0.16, 1.0 - vExtra.x);
+  c *= mix(0.5, 1.0, top) * mix(0.74, 1.0, bot);
+  c *= 1.0 - 0.62 * smoothstep(0.45, 1.0, abs(vExtra.y));
   // ochilmagan joyda rasmning o‘zi ko‘rinadi (yopiq lab chizig‘i yoki asl tishlar)
   vec3 photo = texture(uTex, vRest.xy / uImageSize).rgb;
-  c = mix(photo, c, smoothstep(0.004, 0.045, vRest.z));
+  c = mix(photo, c, smoothstep(0.003, 0.03, vRest.z));
   color = vec4(c, 1.0);
 }`;
+
+/** Ko‘z oqi rangidan tish rangi: iliqroq, haddan tashqari oq yoki qora emas. */
+function toothColor(eyes: EyeAsset[]): [number, number, number] {
+  const mean = [0, 1, 2].map((c) => eyes.reduce((s, e) => s + e.white[c], 0) / Math.max(1, eyes.length) / 255);
+  const luma = 0.299 * mean[0] + 0.587 * mean[1] + 0.114 * mean[2];
+  const target = Math.min(0.86, Math.max(0.42, luma * 0.93));
+  const warm = [1.03, 1, 0.91];
+  // rang tusining bir qismi saqlanadi (masalan, sarg‘ish yoritilgan surat)
+  return mean.map((v, c) => Math.min(0.93, target * (1 + 0.4 * (v / Math.max(0.05, luma) - 1)) * warm[c])) as [number, number, number];
+}
 
 interface Program {
   program: WebGLProgram;
@@ -150,6 +185,7 @@ export class Renderer {
   private imageH = 1;
   private eyes: (EyeAsset & { tex: WebGLTexture; irisTex: WebGLTexture; origTex: WebGLTexture })[] = [];
   private mesh: Mesh | null = null;
+  private light: [number, number, number] = [0.88, 0.85, 0.77];
   private vao: WebGLVertexArrayObject;
   private posBuf: WebGLBuffer;
   private extraBuf: WebGLBuffer;
@@ -233,6 +269,7 @@ export class Renderer {
 
   setMesh(mesh: Mesh, eyes: EyeAsset[]) {
     this.mesh = mesh;
+    this.light = toothColor(eyes);
     for (const e of this.eyes) {
       this.gl.deleteTexture(e.tex);
       this.gl.deleteTexture(e.irisTex);
@@ -345,6 +382,7 @@ export class Renderer {
     gl.uniform2f(this.mouth.uniform('uLower'), m.lowerAnchor.x, m.lowerAnchor.y);
     gl.uniform2f(this.mouth.uniform('uAxis'), m.axisX.x, m.axisX.y);
     gl.uniform1f(this.mouth.uniform('uWidth'), m.width);
+    gl.uniform3f(this.mouth.uniform('uLight'), ...this.light);
     gl.uniform1f(this.mouth.uniform('uTeethTop'), look.teethTop);
     gl.uniform1f(this.mouth.uniform('uTeethBottom'), look.teethBottom);
     gl.uniform1f(this.mouth.uniform('uTongue'), look.tongue);

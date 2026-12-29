@@ -1,4 +1,5 @@
 /** Loyiha holati va bekor qilish / qaytarish tarixi. */
+import { defaultAd, type AdSettings } from '../ad/settings';
 import { neutralPose, type Keyframe, type Pose } from '../anim/pose';
 import { defaultMotion, type MotionSettings } from '../anim/motion';
 import type { FramingMode } from '../anim/frame';
@@ -21,15 +22,18 @@ export interface EditState {
   motion: MotionSettings;
   framing: FramingMode;
   ring: number;
+  ad: AdSettings;
 }
 
 export interface ProjectState extends EditState {
   image: Asset | null;
   audio: Asset | null;
+  /** fon musiqasi */
+  music: Asset | null;
 }
 
 export const emptyState = (): ProjectState => ({
-  image: null, audio: null, points: [], text: '', phones: [], words: [], base: neutralPose(), keyframes: [],
+  image: null, audio: null, music: null, ad: defaultAd(), points: [], text: '', phones: [], words: [], base: neutralPose(), keyframes: [],
   motion: defaultMotion(), framing: 'auto', ring: 1.22,
 });
 
@@ -37,17 +41,21 @@ export const emptyState = (): ProjectState => ({
 interface Snapshot {
   image: Asset | null;
   audio: Asset | null;
+  music: Asset | null;
   json: string;
 }
 
 const snapshot = (s: ProjectState): Snapshot => {
-  const { image, audio, ...rest } = s;
-  return { image, audio, json: JSON.stringify(rest) };
+  const { image, audio, music, ...rest } = s;
+  return { image, audio, music, json: JSON.stringify(rest) };
 };
 
-const restore = (s: Snapshot): ProjectState => ({ ...(JSON.parse(s.json) as EditState), image: s.image, audio: s.audio });
+const restore = (s: Snapshot): ProjectState => ({
+  ...(JSON.parse(s.json) as EditState), image: s.image, audio: s.audio, music: s.music,
+});
 
-const same = (a: Snapshot, b: Snapshot) => a.image === b.image && a.audio === b.audio && a.json === b.json;
+const same = (a: Snapshot, b: Snapshot) =>
+  a.image === b.image && a.audio === b.audio && a.music === b.music && a.json === b.json;
 
 export class Store {
   state: ProjectState = emptyState();

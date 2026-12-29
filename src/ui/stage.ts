@@ -2,12 +2,14 @@
  * Markaziy oyna: nuqtalar muharriri ("edit") va 9:16 jonli ko‘rinish
  * ("preview"). Pastda WebGL, ustida 2D qatlam (nuqtalar, to‘r).
  */
+import { AD_W, AD_H, drawAd, drawSafeZones } from '../ad/overlay';
 import { computeFrame, framing, makeBackdrop } from '../anim/frame';
 import { neutralPose } from '../anim/pose';
 import {
   BROWS, EYES, fitTemplate, frameOf, GROUPS, HEAD_LOOP, MOUTH, QUICK_STEPS, TEMPLATE,
   type GroupId, type Pt, type QuickAnchors,
 } from '../face/template';
+import { chinAt } from '../export/scene';
 import { prepareEyes } from '../gl/layers';
 import { Renderer, type View } from '../gl/renderer';
 import { deform, type Deformed } from '../mesh/deform';
@@ -25,6 +27,8 @@ export class Stage {
   moveAll = false;
   hidden = new Set<GroupId>();
   selected = -1;
+  /** iyakning 9:16 kadrdagi balandligi (ulush) */
+  chin = 0.7;
   private view: View = { scale: 1, x: 0, y: 0 };
   private needsFit = true;
   private hover = -1;
@@ -219,8 +223,11 @@ export class Stage {
       frame = deform(this.mesh, this.meshPoints, neutralPose(), mouth, 0);
       this.renderer.render(frame, mouth, { scale: view.scale * dpr, x: view.x * dpr, y: view.y * dpr });
     } else {
-      const fr = framing(width, height, state.points, state.framing, w, h);
-      view = fr.view;
+      // eksport bilan aynan bir xil kadrlash: 1080×1920 da hisoblab, oynaga kichraytiriladi
+      const fr = framing(width, height, state.points, state.framing, AD_W, AD_H);
+      const k = w / AD_W;
+      view = { scale: fr.view.scale * k, x: fr.view.x * k, y: fr.view.y * k };
+      this.chin = chinAt(state.points, fr.view, AD_H);
       if (fr.contain !== this.backdropShown) {
         this.renderer.setBackdrop(fr.contain ? this.backdrop : null);
         this.backdropShown = fr.contain;
@@ -230,6 +237,15 @@ export class Stage {
       this.renderer.render(frame, result.mouth, { scale: view.scale * dpr, x: view.x * dpr, y: view.y * dpr });
     }
     if (this.showMesh) this.drawWire(ctx, frame.positions, view);
+    if (this.mode === 'preview') {
+      ctx.save();
+      ctx.scale(w / AD_W, w / AD_W);
+      drawAd(ctx, {
+        ad: state.ad, words: state.words, phones: state.phones, duration: this.session.duration, chin: this.chin,
+      }, t);
+      if (this.session.safeZones) drawSafeZones(ctx);
+      ctx.restore();
+    }
     if (this.mode === 'edit') {
       this.drawPoints(ctx, view, state.points);
       this.drawLoupe(ctx, w, state.points);

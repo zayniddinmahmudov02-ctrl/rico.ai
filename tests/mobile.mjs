@@ -102,7 +102,7 @@ const overflow = () => page.evaluate(() => {
 });
 
 const layoutCheck = async (label, shots) => {
-  for (const name of ['points', 'time', 'speech', 'face', 'motion', 'export']) {
+  for (const name of ['points', 'time', 'speech', 'face', 'motion', 'ad', 'export']) {
     await tab(name);
     if (await page.locator('body.collapsed').count()) await tab(name);
     const bad = await overflow();

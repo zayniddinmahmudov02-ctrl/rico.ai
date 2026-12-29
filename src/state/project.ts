@@ -1,7 +1,9 @@
 /** Loyihani JSON ko‘rinishida saqlash va tekshirib ochish. */
+import { parseAd } from '../ad/settings';
 import { makePose, PARAMS, type Keyframe, type Pose } from '../anim/pose';
 import { defaultMotion, MOTION_ITEMS } from '../anim/motion';
 import { TEMPLATE } from '../face/template';
+import type { WordInfo } from '../speech/align';
 import { VISEMES, type TimedPhone, type Viseme } from '../speech/visemes';
 import { emptyState, type Asset, type ProjectState } from './store';
 
@@ -42,6 +44,8 @@ export function parseProject(json: string): ProjectState {
   const state = emptyState();
   state.image = asset(raw.image, 'image');
   state.audio = asset(raw.audio, 'audio');
+  state.music = asset(raw.music, 'audio');
+  state.ad = parseAd(raw.ad);
   if (state.image) {
     state.points = TEMPLATE.map((t) => {
       const p = raw.points?.[t.id];
@@ -52,8 +56,10 @@ export function parseProject(json: string): ProjectState {
     });
   }
   state.text = typeof raw.text === 'string' ? raw.text.slice(0, 20000) : '';
-  state.words = (Array.isArray(raw.words) ? raw.words : []).map((w: Raw) => ({
+  state.words = (Array.isArray(raw.words) ? raw.words : []).map((w: Raw): WordInfo => ({
     text: String(w?.text ?? ''), emphasis: num(w?.emphasis, 0, 0, 1),
+    ...(w?.punct === ',' || w?.punct === '.' ? { punct: w.punct } : {}),
+    ...(typeof w?.show === 'string' ? { show: w.show.slice(0, 40) } : {}),
   }));
   state.phones = (Array.isArray(raw.phones) ? raw.phones : [])
     .filter((p: Raw) => p && Object.hasOwn(VISEMES, p.viseme))
@@ -69,6 +75,7 @@ export function parseProject(json: string): ProjectState {
   state.keyframes = (Array.isArray(raw.keyframes) ? raw.keyframes : []).map((k: Raw, i: number): Keyframe => ({
     id: i + 1, t: num(k?.t, 0, 0), preset: String(k?.preset ?? 'oddiy').slice(0, 30),
     values: pose(k?.values), transition: num(k?.transition, 0.3, 0, 5),
+    ...(k?.auto === true ? { auto: true } : {}),
   }));
   const motion = defaultMotion();
   for (const m of MOTION_ITEMS) motion[m.id] = num(raw.motion?.[m.id], motion[m.id], 0, 2);

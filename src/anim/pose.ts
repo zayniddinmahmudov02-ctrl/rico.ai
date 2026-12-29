@@ -59,6 +59,8 @@ export interface Keyframe {
   values: Pose;
   /** oldingi holatdan o‘tish davomiyligi, soniya */
   transition: number;
+  /** "Avto mimika" qo‘shgan va hali qo‘lda o‘zgartirilmagan */
+  auto?: boolean;
 }
 
 export const smooth = (x: number) => {

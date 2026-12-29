@@ -1,0 +1,115 @@
+/** Ssenariyni sahnalarga bo‘lish va sahnalardan vaqt chizig‘ini qurish. Toza funksiyalar. */
+import { speechRanges } from '../audio/analyze';
+import { defaultColor, uid, type Asset, type Project, type Word } from '../core/types';
+import { distribute, groupWords } from './captions';
+import { normalizeForSpeech } from './uznum';
+
+/** ovoz modeli chiqaradigan chastota */
+export const VOICE_RATE = 24000;
+/** sahna boshida ovozdan oldingi va oxiridan keyingi pauza */
+const LEAD = 0.3;
+const TAIL = 0.45;
+/** gaplar orasidagi pauza */
+const GAP = 0.25;
+const TRANSITION = 0.4;
+const MIN_SCENE = 2;
+const SCENE_CHARS = 120;
+
+const spoken = (s: string) => /[\p{L}\p{N}]/u.test(s);
+
+export function splitSentences(text: string): string[] {
+  return text.replace(/\s+/g, ' ').split(/(?<=[.!?…]["»”]?) /).map((s) => s.trim()).filter(spoken);
+}
+
+/**
+ * Bo‘sh qator — yangi sahna. Bo‘sh qator bo‘lmasa har qator bitta sahna;
+ * yaxlit matn esa 1–2 gapdan iborat sahnalarga bo‘linadi.
+ */
+export function splitScenes(text: string): string[] {
+  const clean = text.replace(/\r/g, '').trim();
+  let blocks = clean.split(/\n\s*\n/);
+  if (blocks.length === 1) blocks = clean.split('\n');
+  if (blocks.length > 1) return blocks.map((b) => b.replace(/\s+/g, ' ').trim()).filter(spoken);
+  const scenes: string[] = [];
+  for (const sentence of splitSentences(clean)) {
+    const last = scenes.at(-1);
+    if (last && last.length + 1 + sentence.length <= SCENE_CHARS) scenes[scenes.length - 1] = `${last} ${sentence}`;
+    else scenes.push(sentence);
+  }
+  return scenes;
+}
+
+/** bosh va oxiridagi jimlikni olib tashlaydi */
+export function trimSilence(audio: Float32Array, rate = VOICE_RATE): Float32Array {
+  const ranges = speechRanges(audio, rate, 0, audio.length / rate, { thresholdDb: -45, minSilence: 60, padding: 0.04 });
+  if (!ranges.length) return audio;
+  return audio.subarray(Math.round(ranges[0][0] * rate), Math.round(ranges.at(-1)![1] * rate));
+}
+
+/** so‘z aytilishining taxminiy uzunligi: raqamlar so‘zga aylangan holda, tinish belgisida pauza */
+const weight = (word: string) => normalizeForSpeech(word).length + 1 + (/[,;:—]$/.test(word) ? 4 : 0);
+
+export interface Narration {
+  samples: Float32Array;
+  /** vaqtlar `samples` boshidan */
+  words: Word[];
+}
+
+/** Sahna gaplarining ovozini birlashtiradi va so‘z vaqtlarini hisoblaydi. */
+export function assemble(sentences: { text: string; audio: Float32Array }[], rate = VOICE_RATE): Narration {
+  const parts = sentences.map((s) => ({ text: s.text, audio: trimSilence(s.audio, rate) }));
+  const gap = Math.round(GAP * rate);
+  const samples = new Float32Array(parts.reduce((n, p) => n + p.audio.length, 0) + gap * Math.max(0, parts.length - 1));
+  const words: Word[] = [];
+  let at = 0;
+  for (const part of parts) {
+    samples.set(part.audio, at);
+    words.push(...distribute(part.text, at / rate, (at + part.audio.length) / rate, weight));
+    at += part.audio.length + gap;
+  }
+  return { samples, words };
+}
+
+export interface BuiltScene {
+  /** kadrda turadigan rasm yoki video */
+  media: Asset;
+  voice: Asset;
+  words: Word[];
+}
+
+/** AI yaratgan fayllar: almashtirilganda kutubxonada to‘planib qolmasin */
+export const GENERATED = /^ai-(ovoz|fon)-/;
+
+export function applyScenes(project: Project, scenes: BuiltScene[], replace: boolean): void {
+  for (const asset of scenes.flatMap((s) => [s.media, s.voice])) {
+    if (!project.assets.some((a) => a.id === asset.id)) project.assets.push(asset);
+  }
+  if (replace) {
+    project.clips = [];
+    project.cues = [];
+    project.audio = project.audio.filter((a) => a.role !== 'voice');
+    const used = new Set([
+      ...scenes.flatMap((s) => [s.media.id, s.voice.id]), ...project.audio.map((a) => a.assetId), project.logo?.assetId,
+    ]);
+    project.assets = project.assets.filter((a) => used.has(a.id) || !GENERATED.test(a.name));
+  }
+
+  scenes.forEach(({ media, voice, words }, i) => {
+    const id = uid();
+    project.clips.push({
+      id, assetId: media.id, in: 0,
+      duration: Math.max(MIN_SCENE, LEAD + voice.duration + TAIL),
+      // sahna videosining o‘z ovozi AI ovozga xalaqit bermasin
+      volume: 0, fit: 'auto',
+      motion: media.kind === 'image' ? (i % 2 ? 'zoomOut' : 'zoomIn') : 'none',
+      transition: { type: project.clips.length ? 'fade' : 'none', duration: TRANSITION },
+      color: defaultColor(),
+    });
+    project.audio.push({
+      id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: LEAD, in: 0, duration: voice.duration,
+      volume: 1, fadeIn: 0, fadeOut: 0, loop: false,
+    });
+    const timed = words.map((w) => ({ text: w.text, start: w.start + LEAD, end: w.end + LEAD }));
+    for (const group of groupWords(timed)) project.cues.push({ id: uid(), anchor: id, words: group });
+  });
+}

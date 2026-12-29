@@ -41,7 +41,8 @@ export interface Clip {
   in: number;
   duration: number;
   volume: number;
-  fit: 'cover' | 'contain';
+  /** auto — nisbat juda farq qilsa to‘liq, aks holda to‘ldirib ko‘rsatiladi */
+  fit: 'auto' | 'cover' | 'contain';
   motion: MotionType;
   /** oldingi klipdan shu klipga o‘tish */
   transition: { type: TransitionType; duration: number };
@@ -133,5 +134,5 @@ export const emptyProject = (): Project => ({
   subtitle: { preset: 'soz', size: 1, position: 'bottom', highlight: '#ffd400' },
   logo: null,
   mix: { duck: true, duckDb: 14, normalize: true },
-  script: { text: '', voice: 'f1', manner: 'book' },
+  script: { text: '', voice: 'f1', manner: 'narrator/book' },
 });
