@@ -1,5 +1,6 @@
 /**
- * «O‘z rasmim»: yuklangan rasm tanlangan personaj ovozida gapiradi, mimika rasmga qo‘llanadi.
+ * «O‘z rasmim»: yuklangan rasm tanlangan personaj ovozida ishlatiladi (ruxsat tasdiqlangach). Taqdimotchi modeli
+ * ulanmagan: rasm qimirlamaydi va bu haqda ogohlantiriladi.
  *   node tests/photo.mjs [rasm.jpg]
  * AI ovoz va moslashtirish modellari yuklanmaydi: o‘rniga sun’iy tovush qaytadi, so‘ralgan ovoz esa tekshiriladi.
  */
@@ -66,52 +67,29 @@ try {
   await page.click('.character[data-character="nigora"]');
   p = await project();
   check(p.script.voice === 'nigora' && p.script.photo === photo, 'personaj tanlansa, rasm o‘zgarmaydi');
-  check(asset().face.gender === 'ayol', 'tishlar ovoz jinsiga moslashdi');
   check(await page.locator('#addCharacter').isHidden(), 'personaj rasmi taklif qilinmaydi');
+  await page.click('#createVideo');
+  check(await page.locator('#toast:has-text("ruxsatingiz borligini tasdiqlang")').count() === 1, 'ruxsat tasdiqlanmasa, video yaratilmaydi');
+  await page.check('#consent input');
   await make();
   p = await project();
   const asked = await page.evaluate(() => window.requests);
   check(p.clips.length === 2 && p.clips.every((c) => c.assetId === photo), 'hamma sahnada yuklangan rasm');
   check(asked.length === 1 && asked[0].base === 'f1' && asked[0].pitch === 0.9, 'ovoz — tanlangan personajniki', JSON.stringify(asked[0]));
   check(!p.assets.some((a) => a.character), 'personaj rasmi loyihaga qo‘shilmadi');
-  check(p.clips.every((c) => c.talk) && p.clips[1].mood?.[0].emotion === 'hayrat', 'rasm gapiradi, matndagi mimika klipga yozildi');
+  check(p.clips[1].mood?.[0].emotion === 'hayrat', 'matndagi mimika klipga yozildi');
+  check(await page.locator('#toast:has-text("ulanmagan")').count() === 1, 'model ulanmagani aytiladi');
   await settle(page);
   await shot(page, 'rasmim-panel');
-
-  section('Mimika rasmda ko‘rinadi');
-  const changed = await page.evaluate(async () => {
-    const { store, player } = window.rico;
-    const { place } = await import('/src/core/timeline.ts');
-    const at = place(store.project.clips)[1].start + 1.2;
-    const take = async () => {
-      player.seek(at);
-      await new Promise((r) => setTimeout(r, 400));
-      return new Uint8ClampedArray(player.snapshot());
-    };
-    const mood = store.project.clips[1].mood;
-    const lively = await take();
-    // bo‘sh ro‘yxat — xotirjam yuz (mood yo‘q bo‘lsa, emotsiya matndan tanlanadi)
-    store.project.clips[1].mood = [];
-    store.commit();
-    const calm = await take();
-    store.project.clips[1].mood = mood;
-    store.commit();
-    await take();
-    let n = 0;
-    for (let k = 0; k < calm.length; k += 4) if (Math.abs(calm[k] - lively[k]) + Math.abs(calm[k + 1] - lively[k + 1]) > 40) n++;
-    return n;
-  });
-  check(changed > 300, 'hayrat xotirjam yuzdan farq qiladi', `${changed} px`);
-  await shot(page, 'rasmim-hayrat');
 
   section('Boshqa rasm va oddiy ovoz');
   await choose('#photoUpload', [fixture('rasm1.png')]);
   await page.waitForFunction((id) => window.rico.store.project.script.photo !== id, photo, { timeout: 90_000 });
-  check(await page.locator('#photoMark').isVisible(), 'yuz topilmasa, qo‘lda belgilash taklif qilinadi');
+  check(await page.locator('.panel-body .warn:has-text("yuz topilmadi")').count() === 1, 'yuz topilmasa, ogohlantiriladi');
   await page.click(`[data-photo="${photo}"]`);
   await page.selectOption('#voice', 'm1');
   p = await project();
-  check(p.script.photo === photo && asset().face.gender === 'erkak', 'oddiy ovoz bilan ham ishlaydi');
+  check(p.script.photo === photo && p.script.voice === 'm1', 'oddiy ovoz bilan ham ishlaydi');
   await page.locator('.scene select').nth(2).selectOption({ label: 'rasm1.png' });
   await make();
   p = await project();

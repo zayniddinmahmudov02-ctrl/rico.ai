@@ -3,6 +3,8 @@
  * foydalanadi, shuning uchun eshitilgani bilan faylga yozilgani bir xil.
  */
 
+import { CEILING, masterFor, masterGain, meter, type Master } from './loudness';
+
 export interface MixItem {
   left: Float32Array;
   right: Float32Array;
@@ -25,6 +27,8 @@ export interface Mix {
   /** musiqa uchun pasaytirish egri chizig‘i, har HOP namunada bitta qiymat */
   duck: Float32Array | null;
   length: number;
+  /** yakuniy balandlik (−14 LUFS, −1 dB); yo‘q bo‘lsa faqat yumshoq cheklagich */
+  master?: Master;
 }
 
 export const HOP = 480; // 10 ms @ 48 kHz
@@ -102,7 +106,8 @@ export function limit(v: number): number {
   return Math.sign(v) * (0.89 + 0.1 * Math.tanh((a - 0.89) / 0.1));
 }
 
-export function renderMix(mix: Mix, from: number, length: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+/** ovozlar yig‘indisi, hali cheklanmagan */
+function sum(mix: Mix, from: number, length: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
   const left = new Float32Array(length);
   const right = new Float32Array(length);
   for (const item of mix.items) {
@@ -125,9 +130,29 @@ export function renderMix(mix: Mix, from: number, length: number): [Float32Array
       right[out] += item.right[s] * gain;
     }
   }
+  return [left, right];
+}
+
+export function renderMix(mix: Mix, from: number, length: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+  const [left, right] = sum(mix, from, length);
+  const { master } = mix;
   for (let i = 0; i < length; i++) {
-    left[i] = limit(left[i]);
-    right[i] = limit(right[i]);
+    if (master) {
+      const gain = masterGain(master, from + i);
+      left[i] = Math.max(-CEILING, Math.min(CEILING, left[i] * gain));
+      right[i] = Math.max(-CEILING, Math.min(CEILING, right[i] * gain));
+    } else {
+      left[i] = limit(left[i]);
+      right[i] = limit(right[i]);
+    }
   }
   return [left, right];
+}
+
+/** Butun miksni bir marta o‘lchab, yakuniy balandlikni hisoblaydi (bo‘lak-bo‘lak). */
+export function measureMaster(mix: Mix): Master {
+  const counter = meter();
+  const chunk = 48_000;
+  for (let from = 0; from < mix.length; from += chunk) counter.add(...sum(mix, from, Math.min(chunk, mix.length - from)));
+  return masterFor(counter.done());
 }

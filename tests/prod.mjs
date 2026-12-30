@@ -107,7 +107,7 @@ try {
   await page.locator('.tl-item.clip').last().click();
   await page.click('#right [data-tab="clip"]');
   check(await page.locator('#faceFound').count() === 1, 'internetsiz yuz avtomatik topildi (MediaPipe, CSP ostida)');
-  await page.getByLabel('Gapirtirish').check();
+  check(await page.locator('#animateClip').isVisible(), 'rasm klipida «AI bilan gapirtirish» tugmasi bor');
   await shot(page, 'prod-yuz');
 
   await page.click('#export');

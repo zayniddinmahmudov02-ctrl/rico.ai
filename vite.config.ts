@@ -49,7 +49,7 @@ export default defineConfig({
   },
   // portret/ — alohida ilova: uning sahifalari skanerlanmasin va kuzatilmasin
   optimizeDeps: { exclude: ['onnxruntime-web'], entries: ['index.html'] },
-  server: { port: 5273, headers: isolation, watch: { ignored: ['**/tests/out/**', '**/portret/**'] } },
+  server: { port: 5273, headers: isolation, watch: { ignored: ['**/tests/out/**', '**/portret/**', '**/local/**'] } },
   preview: { port: 5274, headers: { ...isolation, 'Content-Security-Policy': csp } },
   worker: { format: 'es' },
   build: { target: 'es2023', chunkSizeWarningLimit: 1500 },

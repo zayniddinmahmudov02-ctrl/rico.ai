@@ -253,20 +253,10 @@ try {
     'shaffof joyli rasm ajratilmasdan ishlatildi', JSON.stringify(see));
   save('fon-shaffof', await frame());
 
-  section('Gapirish animatsiyasi');
   await page.evaluate(() => window.rico.store.update((p) => {
     p.cues = [];
     p.backdrop.id = 'studio';
   }));
-  const talking = [];
-  for (const t of [0.35, 0.5, 0.65, 0.8]) {
-    await page.evaluate((t) => window.rico.player.seek(t), t);
-    talking.push(await frame());
-  }
-  let most = 0;
-  for (const next of talking.slice(1)) most = Math.max(most, await diff(talking[0], next, [0.3, 0.25, 0.4, 0.35]));
-  const still = await diff(talking[0], talking[1], [0, 0, 1, 0.15]);
-  check(most > 0.4 && still < 0.3, 'fon qimirlamaydi, yuz qimirlaydi', `yuz ${most.toFixed(2)}, fon ${still.toFixed(2)}`);
 
   section('Eksport');
   for (const [aspect, width, height] of [['9:16', 1080, 1920], ['16:9', 1920, 1080]]) {

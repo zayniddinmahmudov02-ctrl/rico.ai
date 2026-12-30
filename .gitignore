@@ -3,3 +3,10 @@ dist/
 tests/out/
 .wrangler/
 *.log
+__pycache__/
+# lokal taqdimotchi serveri: o‘rnatma, og‘irliklar va kalit
+local/.venv/
+local/cache/
+local/weights/
+local/tools/
+local/kalit.txt

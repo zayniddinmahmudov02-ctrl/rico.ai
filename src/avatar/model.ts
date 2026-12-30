@@ -54,6 +54,8 @@ export function parseLink(code: string): Link | null {
   const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return null;
   if (url.username || url.password || url.search) return null;
+  // server 127.0.0.1 da tinglaydi va CSP ham faqat shunga ruxsat beradi
+  if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
   return { url: url.href.replace(/\/+$/, ''), key };
 }
 

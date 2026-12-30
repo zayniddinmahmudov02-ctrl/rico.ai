@@ -9,7 +9,8 @@ import { motionFrame, soundHits } from '../motion/plan';
 import { SFX_GAIN, SFX_LEAD, sfxWave } from '../motion/sfx';
 import { denoise } from './denoise';
 import { stretch, voiceEffect } from './dsp';
-import { activeLevel, buildDuck, normalizeGain, type Mix, type MixItem } from './mix';
+import type { Master } from './loudness';
+import { activeLevel, buildDuck, measureMaster, normalizeGain, type Mix, type MixItem } from './mix';
 
 const SPEECH_DB = -18;
 const MUSIC_DB = -20;
@@ -141,7 +142,26 @@ export function buildMix(project: Project, media: Media): Mix {
 
   items.push(...effects(project, placed));
 
-  return { items, length, duck: project.mix.duck && items.some((i) => i.music) ? buildDuck(items, length, project.mix.duckDb) : null };
+  const mix: Mix = { items, length, duck: project.mix.duck && items.some((i) => i.music) ? buildDuck(items, length, project.mix.duckDb) : null };
+  // faqat effektlardan iborat miks kuchaytirilmaydi: chertishlar baqirib ketadi
+  if (project.mix.normalize && items.some((i) => !i.sfx && i.gain)) mix.master = mastered(mix, project.mix.duckDb);
+  return mix;
+}
+
+const bufferIds = new WeakMap<Float32Array, number>();
+const bufferId = (data: Float32Array) => {
+  let id = bufferIds.get(data);
+  if (id === undefined) bufferIds.set(data, (id = ++buffers));
+  return id;
+};
+let buffers = 0;
+let last: { key: string; master: Master } | null = null;
+
+/** o‘lchov butun miksni o‘qiydi: miks o‘zgarmagan bo‘lsa oldingi natija ishlatiladi */
+function mastered(mix: Mix, duckDb: number): Master {
+  const key = JSON.stringify([mix.length, mix.duck ? duckDb : 0, ...mix.items.map(({ left, ...rest }) => [bufferId(left), { ...rest, right: 0 }])]);
+  if (last?.key !== key) last = { key, master: measureMaster(mix) };
+  return last.master;
 }
 
 /** «Motion» ovoz effektlari; o‘chiq bo‘lsa bo‘sh. */

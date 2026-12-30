@@ -1,0 +1,14 @@
+# Sinovda ishlagan versiyalar (Windows, Python 3.11)
+ampixa-talkinghead @ https://github.com/Ampixa/talkinghead/archive/7200e67e3522fb4875bd64d3024d58872ad36445.zip
+numpy==1.26.4
+scipy==1.17.1
+opencv-python==4.11.0.86
+opencv-contrib-python==4.11.0.86
+mediapipe==0.10.21
+librosa==0.11.0
+einops==0.8.2
+imageio==2.39.0
+imageio-ffmpeg==0.8.2
+huggingface-hub==2.8.0
+coloredlogs==15.0.2
+sympy==1.14.0

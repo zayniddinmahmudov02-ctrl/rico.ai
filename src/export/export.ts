@@ -21,10 +21,10 @@ export type Quality = 'past' | 'orta' | 'yuqori';
 export type Short = 720 | 1080 | 2160;
 export type Fps = 30 | 60;
 
-/** video oqimi tezligi, bit/s */
+/** video oqimi tezligi, bit/s; 1080p da eng past daraja ham 8 Mbit/s dan kam emas */
 export function bitrateFor(short: Short, fps: Fps, quality: Quality): number {
-  const base = { 720: 5_000_000, 1080: 8_000_000, 2160: 32_000_000 }[short];
-  return Math.round(base * { past: 0.6, orta: 1, yuqori: 1.6 }[quality] * (fps === 60 ? 1.5 : 1));
+  const base = { 720: 5_000_000, 1080: 10_000_000, 2160: 35_000_000 }[short];
+  return Math.round(base * { past: 0.8, orta: 1, yuqori: 1.5 }[quality] * (fps === 60 ? 1.5 : 1));
 }
 
 export interface ExportOptions {
@@ -234,6 +234,8 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   if (!(await canEncodeVideo('avc', { width, height, bitrate, frameRate: fps }))) {
     throw new Error(`Bu kompyuter ${width}×${height}, ${fps} kadr/s H.264 kodlay olmaydi. Pastroq sifat yoki 720p ni sinab ko‘ring.`);
   }
+  // doimiy tezlik: harakatsiz kadrlarda ham oqim va’da qilinganidan pasayib ketmaydi
+  const constant = await canEncodeVideo('avc', { width, height, bitrate, frameRate: fps, bitrateMode: 'constant' });
   await ensureAac();
 
   o.onProgress(0, total, 'Ovoz tayyorlanmoqda…');
@@ -257,7 +259,7 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   compositor.resize(width, height);
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
-  const video = new CanvasSource(canvas, { codec: 'avc', bitrate, keyFrameInterval: 2 });
+  const video = new CanvasSource(canvas, { codec: 'avc', bitrate, keyFrameInterval: 2, bitrateMode: constant ? 'constant' : 'variable' });
   const audio = new AudioSampleSource({ codec: 'aac', bitrate: AUDIO.bitrate });
   output.addVideoTrack(video, { frameRate: fps });
   output.addAudioTrack(audio);
