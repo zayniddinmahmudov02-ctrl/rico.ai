@@ -32,7 +32,10 @@ function serviceWorker(): Plugin {
         .filter((f) => statSync(new URL(`./public/${f.replaceAll('\\', '/')}`, import.meta.url)).isFile() && f !== '_headers')
         .map((f) => f.replaceAll('\\', '/'));
       const files = ['/', ...publicFiles.map((f) => `/${f}`), ...Object.keys(bundle).filter((f) => f !== sw.fileName && f !== 'index.html').map((f) => `/${f}`)];
-      const version = createHash('sha256').update(files.join()).update(readFileSync(new URL('./index.html', import.meta.url))).digest('hex').slice(0, 12);
+      const hash = createHash('sha256').update(files.join()).update(readFileSync(new URL('./index.html', import.meta.url)));
+      // public/ fayli shu nom bilan almashtirilsa ham (masalan personaj rasmi) kesh yangilansin
+      for (const f of publicFiles) hash.update(readFileSync(new URL('./public/' + f, import.meta.url)));
+      const version = hash.digest('hex').slice(0, 12);
       sw.code = sw.code.replaceAll('__PRECACHE__', JSON.stringify(files)).replaceAll('__VERSION__', JSON.stringify(version));
     },
   };

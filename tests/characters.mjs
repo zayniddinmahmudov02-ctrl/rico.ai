@@ -2,11 +2,12 @@
  * Personajlar va mimika — haqiqiy Chrome/Edge’da: node tests/characters.mjs
  * AI modeli yuklanmaydi (ovoz e2e.mjs ai da sinaladi). Natija: tests/out/personajlar.jpg, emotsiyalar.jpg
  */
-import { rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, failures, out, shot, start, NOISE } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
+const present = readdirSync(new URL('../public/characters', import.meta.url));
 rmSync(join(out, `chars-${channel}`), { recursive: true, force: true });
 const { page, base, errors, close } = await start({ profile: 'chars', port: 5321 });
 const rico = (fn, arg) => page.evaluate(fn, arg);
@@ -28,7 +29,7 @@ try {
   const loaded = await rico(() => [...document.querySelectorAll('.characters img')].filter((i) => i.naturalWidth > 0).length);
   check(await cards.count() === 10 && loaded === 10, 'o‘nta personaj rasmi bilan', `${await cards.count()} karta, ${loaded} rasm`);
 
-  const all = await rico(async () => {
+  const all = await rico(async (present) => {
     const { CHARACTERS } = await import('/src/characters/catalog.ts');
     const { characterAsset } = await import('/src/features/characters.ts');
     const { faceBox, faceWarnings } = await import('/src/face/face.ts');
@@ -40,6 +41,7 @@ try {
     const g = sheet.getContext('2d');
     for (const [i, c] of CHARACTERS.entries()) {
       for (const [k, dress] of ['norasmiy', 'rasmiy'].entries()) {
+        if (!present.includes(`${c.id}-${dress}.jpg`)) continue;
         const asset = await characterAsset(store.project, media, c, dress);
         const found = asset.face?.found ?? [];
         const box = found[0] && faceBox(found[0]);
@@ -49,10 +51,11 @@ try {
       }
     }
     return { rows, sheet: sheet.toDataURL('image/jpeg', 0.9).split(',')[1] };
-  });
+  }, present);
   save('personajlar.jpg', all.sheet);
   const bad = all.rows.filter((r) => r.faces !== 1 || r.warn.length || !r.gender || r.width < 0.25 || !r.portrait);
-  check(!bad.length, '20 ta rasmda bittadan yuz, to‘g‘ri qaragan, og‘zi yopiq', bad.map((r) => `${r.name}: ${JSON.stringify(r)}`).join(' | '));
+  check(all.rows.length === 20, '10 personaj × 2 kiyim = 20 ta rasm', `${all.rows.length} ta`);
+  check(!bad.length, 'har rasmda bittadan yuz, to‘g‘ri qaragan, og‘zi yopiq', bad.map((r) => `${r.name}: ${JSON.stringify(r)}`).join(' | '));
 
   section('Tanlash va kiyim rejimi');
   await page.click('.character[data-character="amara"]');
