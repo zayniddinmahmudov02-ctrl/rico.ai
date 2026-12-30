@@ -117,3 +117,44 @@ describe('motion', () => {
     expect(Math.min(...buildDuck(items, length, 14))).toBe(1);
   });
 });
+
+describe('umumiy balandliklar («Ovoz» bo‘limi)', () => {
+  const pcm = () => ({ left: new Float32Array(SR * 18).fill(0.2), right: new Float32Array(SR * 18).fill(0.2) });
+  const decoded = pcm();
+  const media = { get: () => ({ decoded }) } as unknown as Media;
+
+  /** matn ovozi, musiqa va «Motion» effektlari bor loyiha */
+  function sounding() {
+    const p = project();
+    p.mix.normalize = false;
+    const track = { anchor: null, start: 0, in: 0, duration: 18, volume: 1, fadeIn: 0, fadeOut: 0, loop: false };
+    p.audio = [{ ...track, id: 'v', assetId: 'v', role: 'voice' }, { ...track, id: 'm', assetId: 'm', role: 'music' }];
+    applyMotion(p, 'dinamik');
+    return p;
+  }
+  const gains = (p: Project) => {
+    const { items } = buildMix(p, media);
+    const clips = new Set(p.clips.map((c) => c.id));
+    const rest = items.slice(clips.size);
+    return {
+      voice: rest.find((i) => !i.music && !i.sfx)!.gain,
+      music: rest.find((i) => i.music)!.gain,
+      sfx: Math.max(...rest.filter((i) => i.sfx).map((i) => i.gain)),
+    };
+  };
+
+  it('effektlar odatda yarim balandlikda', () => {
+    expect(gains(sounding()).sfx).toBeCloseTo(Math.max(SFX_GAIN.impact, SFX_GAIN.whoosh, SFX_GAIN.swish) * 0.5);
+  });
+
+  it('har surgich faqat o‘z ovozini o‘zgartiradi', () => {
+    const p = sounding();
+    const before = gains(p);
+    p.mix.voiceVolume = 0.5;
+    expect(gains(p)).toEqual({ ...before, voice: before.voice * 0.5 });
+    p.mix.musicVolume = 0;
+    expect(gains(p)).toEqual({ ...before, voice: before.voice * 0.5, music: 0 });
+    p.mix.sfxVolume = 1;
+    expect(gains(p).sfx).toBeCloseTo(before.sfx * 2);
+  });
+});

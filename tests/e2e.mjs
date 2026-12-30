@@ -346,6 +346,7 @@ try {
   }, times);
   const [talking, silent] = await duckAt([1, 3.1]);
   check(talking < 0.3 && silent > 0.85, 'nutqda musiqa pasayadi, pauzada qaytadi', `${talking.toFixed(2)} / ${silent.toFixed(2)}`);
+  await page.click('#right [data-tab="audio"]');
   await page.getByText('Nutq paytida musiqani pasaytirish').click();
   check((await duckAt([1]))[0] === 1, 'pasaytirishni o‘chirsa bo‘ladi');
   await page.getByText('Nutq paytida musiqani pasaytirish').click();

@@ -358,6 +358,8 @@ export class App implements Ctx {
   /** Saqlangan loyihani ochadi. Fayllari o‘qib bo‘lingunicha joriy loyiha joyida turadi. */
   private async apply(record: SavedProject, stored = true): Promise<boolean> {
     const project: Project = { ...emptyProject(), ...record.project };
+    // eski loyihalarda balandlik sozlamalari yo‘q
+    project.mix = { ...emptyProject().mix, ...project.mix };
     const before = JSON.stringify(project);
     const missing = await this.media.restore(project);
     project.assets = project.assets.filter((a) => this.media.get(a.id));

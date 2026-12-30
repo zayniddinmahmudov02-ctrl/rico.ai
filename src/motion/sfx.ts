@@ -9,7 +9,7 @@ import type { SfxName } from './styles';
 /** effekt voqeadan shuncha soniya oldin boshlanadi (cho‘qqisi voqeaga tushsin) */
 export const SFX_LEAD: Partial<Record<SfxName, number>> = { whoosh: 0.25, swish: 0.11, riser: 0.98 };
 
-/** musiqa va nutqni bosib ketmaydigan balandliklar */
+/** effektlarning o‘zaro nisbati; umumiy balandlik — `mix.sfxVolume` (odatda yarmi) */
 export const SFX_GAIN: Record<SfxName, number> = {
   whoosh: 0.34, swish: 0.24, impact: 0.42, boom: 0.4, riser: 0.2, pop: 0.22, boing: 0.22, click: 0.2, beep: 0.14,
   blip: 0.13, power: 0.2, glitch: 0.18, zap: 0.16, chime: 0.2, sparkle: 0.18, tape: 0.24, punch: 0.4, type: 0.14,

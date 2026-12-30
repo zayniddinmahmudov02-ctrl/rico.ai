@@ -218,6 +218,10 @@ export interface MixSettings {
   /** nutq paytida musiqa necha dB pasayadi */
   duckDb: number;
   normalize: boolean;
+  /** «Ovoz» bo‘limidagi umumiy balandliklar (1 — o‘zgarishsiz): matn ovozi, musiqa, «Motion» effektlari */
+  voiceVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
 }
 
 export interface Project {
@@ -267,6 +271,6 @@ export const emptyProject = (): Project => ({
   subtitle: { preset: 'soz', size: 1, position: 'bottom', highlight: '#ffd400' },
   logo: null,
   titles: [],
-  mix: { duck: true, duckDb: 14, normalize: true },
+  mix: { duck: true, duckDb: 14, normalize: true, voiceVolume: 1, musicVolume: 1, sfxVolume: 0.5 },
   script: { text: '', voice: 'f1', manner: 'narrator/book' },
 });

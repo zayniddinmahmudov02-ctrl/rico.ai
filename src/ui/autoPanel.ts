@@ -1,5 +1,4 @@
-/** «Avto» bo‘limi: jimliklarni kesish, musiqani pasaytirish, ovozni tekislash. */
-import type { MixSettings } from '../core/types';
+/** «Avto» bo‘limi: jimliklarni kesish. Ovoz sozlamalari — «Ovoz» bo‘limida. */
 import { applyCuts, cuttable, planCuts } from '../features/automontage';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, h, slider } from './dom';
@@ -14,9 +13,7 @@ export class AutoPanel implements Panel {
 
   update() {
     const { store } = this.ctx;
-    const { mix } = store.project;
     const o = this.options;
-    const setMix = <K extends keyof MixSettings>(key: K, value: MixSettings[K]) => store.update((p) => (p.mix[key] = value));
 
     this.element.replaceChildren(
       h('h3', {}, 'Jimliklarni kesish'),
@@ -38,18 +35,6 @@ export class AutoPanel implements Panel {
       button('✂ Jimliklarni kesish', () => void this.cut(), {
         class: 'primary wide', id: 'cutSilence', disabled: !cuttable(store.project).length,
       }),
-      h('h3', {}, 'Ovoz'),
-      checkbox('Nutq paytida musiqani pasaytirish', mix.duck, (v) => setMix('duck', v)),
-      slider('Qancha pasaytirilsin', mix.duckDb, {
-        min: 6, max: 24, step: 1, reset: 14, disabled: !mix.duck, format: (v) => `${v} dB`,
-        input: (v) => {
-          store.project.mix.duckDb = v;
-          store.preview();
-        },
-        change: () => store.commit(),
-      }),
-      checkbox('Ovoz balandligini tekislash', mix.normalize, (v) => setMix('normalize', v)),
-      h('p', { class: 'hint' }, 'Nutq −18 dBFS, musiqa −20 dBFS darajaga keltiriladi; har klip balandligi ustiga qo‘shimcha qo‘llanadi.'),
     );
   }
 

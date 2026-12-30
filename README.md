@@ -15,9 +15,10 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Yozuv | Katta yozuv yoki narx: matn, ranglar, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
 | Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
-| Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
+| Avto | Jimliklarni kesish |
+| Ovoz | Fon musiqasini qo‘shish va almashtirish; matn ovozi, musiqa va ovoz effektlari balandligi; nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
 | Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutqqa qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh va nafas. Emotsiya matn mazmunidan o‘zi tanlanadi |
-| Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
+| Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Kliplar soni matn kattaligiga qarab ko‘pi bilan 3, 4 yoki 6 ta. Raqamlar so‘zga aylantiriladi |
 | O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
 | Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil mimika |
 | Fon | 10 ta tayyor xona yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
@@ -142,6 +143,7 @@ Minimal, Retro VHS, Komiks, Bayram**.
 - Subtitr shu turning animatsiyali ko‘rinishiga o‘tadi. Harf o‘lchami, balandligi va ajratish
   rangi «Subtitr» bo‘limidagicha sozlanadi.
 - Ovoz effektlari brauzerda sintez qilinadi (`src/motion/sfx.ts`): tashqi fayl va litsenziya yo‘q.
+  Odatda 50% balandlikda; «Motion» yoki «Ovoz» bo‘limida 0–200% sozlanadi.
 - Kliplar, subtitr matni va ovozlar o‘zgarmaydi. **O‘chirish** bosilsa, video oldingi holiga qaytadi.
 
 ## Fon

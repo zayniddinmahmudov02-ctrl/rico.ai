@@ -10,7 +10,9 @@ import { chooseMoods } from '../talk/mood';
 import type { Report } from '../ui/context';
 import { speak } from '../voice/apply';
 import { characterAsset } from './characters';
-import { assemble, GENERATED, splitScenes, splitSentences, VOICE_RATE, type BuiltScene } from './script';
+import {
+  assemble, balance, estimateSeconds, GENERATED, maxClips, splitScenes, splitSentences, VOICE_RATE, type BuiltScene,
+} from './script';
 import { alignSpeech } from './transcribe';
 import { normalizeForSpeech } from './uznum';
 
@@ -64,11 +66,29 @@ function share(screen: string[], said: string[]): Pair[] {
   return out;
 }
 
+/** matndagi hamma [belgi]lar olib tashlanadi: subtitrda chiqmaydi */
+const untagged = (text: string) => text.replace(/\[[^\]\n]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+
+type Scene = { text: string; pairs: Pair[] };
+
+const readAloud = (pairs: Pair[]) => pairs.map((p) => normalizeForSpeech(untagged(p.said)));
+
+/** Sahnalar chegaradan ko‘p bo‘lsa, qo‘shnilari birlashtiriladi: kliplar mayda bo‘lib ketmaydi. */
+function limitScenes(scenes: Scene[], seconds: number): Scene[] {
+  const max = maxClips(seconds);
+  if (scenes.length <= max) return scenes;
+  return balance(scenes.map((s) => estimateSeconds(readAloud(s.pairs))), max).map(([from, to]) => {
+    const part = scenes.slice(from, to);
+    return { text: part.map((s) => s.text).join(' '), pairs: part.flatMap((s) => s.pairs) };
+  });
+}
+
 /**
- * Ekran matni va ovoz matni → sahnalar. Ovoz matni bo‘sh bo‘lsa, ekran matni
- * o‘qiladi. `matched` — gaplar birma-bir juftlandi.
+ * Ekran matni va ovoz matni → sahnalar (har biri bitta klip; soni `maxClips` dan oshmaydi).
+ * Ovoz matni bo‘sh bo‘lsa, ekran matni o‘qiladi. `matched` — gaplar birma-bir
+ * juftlandi, `seconds` — videoning taxminiy uzunligi.
  */
-export function pairScript(screen: string, voice = ''): { scenes: { text: string; pairs: Pair[] }[]; matched: boolean } {
+export function pairScript(screen: string, voice = ''): { scenes: Scene[]; matched: boolean; seconds: number } {
   const split = (text: string) => splitScenes(text).map(splitSentences);
   const shown = split(screen);
   const read = voice.trim() ? split(voice) : shown;
@@ -83,11 +103,9 @@ export function pairScript(screen: string, voice = ''): { scenes: { text: string
     return { text: sentences.join(' '), pairs: share(sentences, own) };
   });
   const matched = (sameScenes && shown.every((s, i) => s.length === read[i].length)) || (!sameScenes && all.length === count);
-  return { scenes, matched };
+  const seconds = estimateSeconds(scenes.flatMap((s) => readAloud(s.pairs)));
+  return { scenes: limitScenes(scenes, seconds), matched, seconds };
 }
-
-/** matndagi hamma [belgi]lar olib tashlanadi: subtitrda chiqmaydi */
-const untagged = (text: string) => text.replace(/\[[^\]\n]*\]/g, ' ').replace(/\s+/g, ' ').trim();
 
 /**
  * Sahnalar → gaplar: har biriga ifoda va kuch, ovoz ohangi va tovush («[kulgi]»).

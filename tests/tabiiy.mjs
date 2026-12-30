@@ -75,7 +75,7 @@ try {
   const shown = p.cues.flatMap((c) => c.words.map((w) => w.text)).join(' ');
   check(shown === SCREEN.join(' '), 'subtitrda faqat ekran matni', shown);
   const voices = p.assets.filter((a) => /^ai-ovoz-/.test(a.name));
-  check(voices.length === 8 && voices.every((a) => a.align?.length > 10), 'har ovozda harf vaqtlari bor', voices.map((a) => a.align?.length).join(', '));
+  check(p.clips.length === 6 && voices.length === 6 && voices.every((a) => a.align?.length > 10), '8 qator 6 klipga yig‘ildi, har ovozda harf vaqtlari bor', voices.map((a) => a.align?.length).join(', '));
 
   section('Tahlil: emotsiya, zoom, og‘iz');
   const report = await rico(async () => {

@@ -56,13 +56,13 @@
   body[data-sheet] #timeline { visibility: hidden; overflow: hidden; border: 0; }
 
   .tabs { padding: 4px 2px; border-bottom: 0; border-top: 1px solid var(--line); }
-  .tabs button { min-height: 40px; }
+  .tabs button { min-height: 40px; padding-inline: 2px; }
   body:not([data-sheet="left"]) #left > .tabs button.on,
   body:not([data-sheet="right"]) #right > .tabs button.on { color: var(--muted); background: none; }
   .panel-body { border-top: 1px solid var(--line); }
   body:not([data-sheet="left"]) #left > .panel-body,
   body:not([data-sheet="right"]) #right > .panel-body { display: none; }
-  #sheetClose { grid-area: close; min-width: 48px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); }
+  #sheetClose { grid-area: close; min-width: 36px; padding-inline: 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); }
   body:not([data-sheet]) #sheetClose { display: none; }
 
   .tl-ruler-space, .tl-ruler { height: 26px; }
@@ -80,16 +80,17 @@
 /* ---------- tor telefon ---------- */
 @media (max-width: 500px) {
   #zoomIn, #zoomOut, .transport .label { display: none; }
-  .tabs button { padding-inline: 4px; font-size: 12px; }
+  .tabs button { font-size: 12px; }
 }
-/* oltita chap bo‘lim telefonda ham to‘liq ko‘rinsin */
+/* o‘n bitta bo‘lim telefonda ham to‘liq ko‘rinsin */
 @media (max-width: 440px) {
-  .tabs button { padding-inline: 1px; font-size: 11px; }
+  .tabs button { padding-inline: 0; font-size: 11px; }
 }
 @media (max-width: 399px) {
   .logo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 339px) {
+  .tabs button { font-size: 9.5px; }
   header { gap: 3px; padding: 0 5px; }
   header .word, #toStart { display: none; }
 }

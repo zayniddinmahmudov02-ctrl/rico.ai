@@ -40,6 +40,46 @@ export function splitScenes(text: string): string[] {
   return scenes;
 }
 
+/** ovoz modelining taxminiy tezligi: soniyasiga belgi (30 soniyalik reklamada o‘lchangan) */
+const CHARS_PER_SECOND = 16;
+/** har gapga qo‘shiladigan pauza: gaplar va kliplar orasidagi jimlik */
+const PAUSE = 0.3;
+
+/** Ovozga o‘qiladigan gaplar (raqamlar so‘zga aylangan) taxminan necha soniya chiqadi. */
+export function estimateSeconds(sentences: string[]): number {
+  return sentences.reduce((sum, s) => sum + (s ? s.length / CHARS_PER_SECOND + PAUSE : 0), 0);
+}
+
+/** Matn kattaligiga qarab kliplar soni chegarasi: 20 soniyagacha 3 ta, 30 gacha 4 ta, uzunrog‘ida 6 ta. */
+export const maxClips = (seconds: number) => (seconds <= 20 ? 3 : seconds <= 30 ? 4 : 6);
+
+/**
+ * Ketma-ket bo‘laklarni `count` ta, uzunligi iloji boricha teng guruhga ajratadi.
+ * Qaytadi: har guruhning [boshi, oxiri) indekslari.
+ */
+export function balance(lengths: number[], count: number): [number, number][] {
+  const n = lengths.length;
+  const k = Math.min(count, n);
+  if (!k) return [];
+  const sums = [0];
+  for (const length of lengths) sums.push(sums[sums.length - 1] + length);
+  // cost[g][i] — birinchi i bo‘lakni g guruhga bo‘lishda uzunliklar kvadratlari yig‘indisining eng kichigi
+  const cost = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(Infinity));
+  const from = Array.from({ length: k + 1 }, () => new Array<number>(n + 1).fill(0));
+  cost[0][0] = 0;
+  for (let g = 1; g <= k; g++) {
+    for (let i = g; i <= n; i++) {
+      for (let j = g - 1; j < i; j++) {
+        const value = cost[g - 1][j] + (sums[i] - sums[j]) ** 2;
+        if (value < cost[g][i]) [cost[g][i], from[g][i]] = [value, j];
+      }
+    }
+  }
+  const out: [number, number][] = [];
+  for (let g = k, i = n; g > 0; i = from[g][i], g--) out.unshift([from[g][i], i]);
+  return out;
+}
+
 /** bosh va oxiridagi jimlikni olib tashlaydi */
 export function trimSilence(audio: Float32Array, rate = VOICE_RATE): Float32Array {
   const ranges = speechRanges(audio, rate, 0, audio.length / rate, { thresholdDb: -45, minSilence: 60, padding: 0.04 });

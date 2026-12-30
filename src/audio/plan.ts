@@ -58,7 +58,7 @@ export function buildMix(project: Project, media: Media): Mix {
     items.push({
       left: pcm.left, right: pcm.right,
       start: at(a.start), length: at(a.end - a.start), offset: at(a.item.in),
-      gain: a.item.volume * gainFor(pcm, music ? MUSIC_DB : SPEECH_DB),
+      gain: a.item.volume * gainFor(pcm, music ? MUSIC_DB : SPEECH_DB) * (music ? project.mix.musicVolume : project.mix.voiceVolume),
       fadeIn: Math.max(at(a.item.fadeIn), at(0.008)),
       fadeOut: Math.max(at(a.item.fadeOut), at(0.008)),
       loop: a.item.loop, music,
@@ -82,7 +82,7 @@ function effects(project: Project, placed: ReturnType<typeof place>): MixItem[] 
     const offset = Math.max(0, -start);
     return {
       left: wave, right: wave, start: Math.max(0, start), length: wave.length - offset, offset,
-      gain: SFX_GAIN[name], fadeIn: 0, fadeOut: 0, loop: false, music: false, sfx: true,
+      gain: SFX_GAIN[name] * project.mix.sfxVolume, fadeIn: 0, fadeOut: 0, loop: false, music: false, sfx: true,
     };
   });
 }

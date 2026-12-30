@@ -10,8 +10,9 @@ export function setupMobile(app: Pick<Ctx, 'importFiles'>) {
 
   for (const side of ['left', 'right']) {
     const tabs = document.querySelector(`#${side} > .tabs`)!;
-    // pastki qator eni bo‘limlar soniga qarab taqsimlanadi
-    body.style.setProperty(`--${side}-tabs`, `${tabs.childElementCount}fr`);
+    // tik ekranda pastki qator eni tugmalardagi yozuv uzunligiga qarab taqsimlanadi
+    const letters = [...tabs.children].reduce((sum, tab) => sum + tab.textContent!.length + 1, 0);
+    body.style.setProperty(`--${side}-tabs`, `${letters}fr`);
     body.style.setProperty(`--${side}-n`, String(tabs.childElementCount));
     // capture: tugma o‘z holatini o‘zgartirishidan oldin o‘qiladi
     tabs.addEventListener('click', (e) => {

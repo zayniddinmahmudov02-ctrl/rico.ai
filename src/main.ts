@@ -4,6 +4,7 @@ import { setupPwa } from './pwa';
 import { runSplash } from './splash/splash';
 import { setupMobile } from './ui/mobile';
 import { App } from './ui/app';
+import { AudioPanel } from './ui/audioPanel';
 import { AutoPanel } from './ui/autoPanel';
 import { BackdropPanel } from './ui/backdropPanel';
 import { ColorPanel } from './ui/colorPanel';
@@ -19,6 +20,7 @@ try {
     { id: 'motion', label: 'Motion', side: 'left', create: (ctx) => new MotionPanel(ctx) },
     { id: 'auto', label: 'Avto', side: 'left', create: (ctx) => new AutoPanel(ctx) },
     { id: 'script', label: 'Matn', side: 'left', create: (ctx) => new ScriptPanel(ctx) },
+    { id: 'audio', label: 'Ovoz', side: 'right', create: (ctx) => new AudioPanel(ctx) },
     { id: 'backdrop', label: 'Fon', side: 'right', create: (ctx) => new BackdropPanel(ctx) },
     { id: 'color', label: 'Rang', side: 'right', create: (ctx) => new ColorPanel(ctx) },
   ]);

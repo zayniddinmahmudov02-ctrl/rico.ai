@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { duration, placeAudio, placeCues } from '../src/core/timeline';
 import { emptyProject, type Asset } from '../src/core/types';
-import { applyScenes, assemble, splitScenes, VOICE_RATE } from '../src/features/script';
+import { applyScenes, assemble, balance, maxClips, splitScenes, VOICE_RATE } from '../src/features/script';
+import { pairScript } from '../src/features/script2video';
 import { normalizeForSpeech, numberToWords, ordinal } from '../src/features/uznum';
 
 describe('raqamlarni so‘zga aylantirish', () => {
@@ -73,5 +74,37 @@ describe('matndan video', () => {
     expect(voices[1].start).toBeGreaterThan(voices[0].end);
     expect(duration(p)).toBeCloseTo(3.75 + 2 - 0.4);
     expect(placeCues(p).flatMap((c) => c.words)).toHaveLength(10);
+  });
+});
+
+describe('kliplar soni chegarasi', () => {
+  const sentence = (chars: number) => `${'a'.repeat(chars - 1)}.`;
+  /** `count` qator, har biri `chars` belgili gap */
+  const script = (count: number, chars: number) => Array.from({ length: count }, () => sentence(chars)).join('\n');
+
+  it.each([
+    ['qisqa', 8, 30, 3],
+    ['o‘rta', 8, 52, 4],
+    ['uzun', 10, 90, 6],
+    ['juda uzun', 40, 90, 6],
+  ])('%s matn', (_, count, chars, clips) => {
+    const { scenes, seconds } = pairScript(script(count, chars));
+    expect(maxClips(seconds)).toBe(clips);
+    expect(scenes).toHaveLength(clips);
+    // gaplar yo‘qolmaydi va tartibi o‘zgarmaydi
+    expect(scenes.map((s) => s.text).join(' ')).toBe(script(count, chars).replace(/\n/g, ' '));
+    expect(scenes.flatMap((s) => s.pairs)).toHaveLength(count);
+  });
+
+  it('chegaradan kam sahna o‘zgarmaydi', () => {
+    expect(pairScript('Birinchi.\n\nIkkinchi.').scenes.map((s) => s.text)).toEqual(['Birinchi.', 'Ikkinchi.']);
+    expect(pairScript('').scenes).toEqual([]);
+  });
+
+  it('guruhlar uzunligi teng taqsimlanadi', () => {
+    expect(balance([1, 1, 1, 1, 1, 1], 3)).toEqual([[0, 2], [2, 4], [4, 6]]);
+    expect(balance([5, 1, 1, 1, 1, 1], 2)).toEqual([[0, 1], [1, 6]]);
+    expect(balance([2, 2], 6)).toEqual([[0, 1], [1, 2]]);
+    expect(balance([], 3)).toEqual([]);
   });
 });

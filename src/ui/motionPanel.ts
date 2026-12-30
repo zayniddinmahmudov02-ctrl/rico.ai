@@ -7,6 +7,7 @@ import { drawMotionCue } from '../motion/captions';
 import { drawGraphics } from '../motion/graphics';
 import { motionFrame, soundHits, type Beat } from '../motion/plan';
 import { MOTION_STYLES, motionStyle, type MotionStyle } from '../motion/styles';
+import { volumeSlider } from './audioPanel';
 import type { Ctx, Panel } from './context';
 import { button, h } from './dom';
 
@@ -107,10 +108,11 @@ export class MotionPanel implements Panel {
       h('div', { class: 'row' },
         button('▶ Ko‘rish', () => this.preview(), { id: 'motionPlay', disabled: !project.clips.length }),
         button('✕ O‘chirish', () => store.update((p) => applyMotion(p, null)), { id: 'motionOff', class: 'danger' })),
+      volumeSlider(this.ctx, 'sfxVolume', 'Ovoz effektlari balandligi'),
       speech ? button('✨ Subtitr yozish', () => void this.subtitles(), { class: 'primary wide', id: 'motionSubtitles' }) : null,
       speech ? h('p', { class: 'hint' }, 'Nutq matnga aylanadi va shu turning subtitri bilan chiqadi.') : null,
       !speech && !cues.length ? h('p', { class: 'hint' }, 'Animatsiyali subtitr uchun «Subtitr» yoki «Matn» bo‘limida matn qo‘shing.') : null,
-    ].filter((n): n is HTMLDivElement => !!n));
+    ].filter((n): n is HTMLElement => !!n));
   }
 
   private choose(id: MotionStyleId) {

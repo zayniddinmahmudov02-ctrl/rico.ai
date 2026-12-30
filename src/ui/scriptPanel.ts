@@ -95,6 +95,7 @@ export class ScriptPanel implements Panel {
       field('O‘qish uslubi', this.manner),
       button('＋ Rasm yoki video yuklash', () => void this.upload(), { class: 'wide', id: 'sceneUpload' }),
       this.heading,
+      h('p', { class: 'hint' }, 'Har sahna — bitta klip. Matn kattaligiga qarab ko‘pi bilan 3, 4 yoki 6 ta bo‘ladi: ortig‘i qo‘shni sahna bilan birlashadi.'),
       this.scenes,
       checkbox('Vaqt chizig‘i almashtirilsin', this.replace, (v) => (this.replace = v)),
       this.create,
@@ -236,25 +237,29 @@ export class ScriptPanel implements Panel {
   }
 
   /** ekran va ovoz matnidan sahnalar; `matched` — gaplar birma-bir juftlandi */
-  private inputs(): { inputs: SceneInput[]; matched: boolean } {
+  private inputs(): { inputs: SceneInput[]; matched: boolean; seconds: number } {
     const { script } = this.ctx.store.project;
-    const { scenes, matched } = pairScript(script.text, script.voiceText);
-    return { inputs: scenes.map((s, i) => ({ ...s, assetId: this.picks[i] ?? null })), matched };
+    const { scenes, matched, seconds } = pairScript(script.text, script.voiceText);
+    return { inputs: scenes.map((s, i) => ({ ...s, assetId: this.picks[i] ?? null })), matched, seconds };
   }
 
   private renderScenes() {
     const { project } = this.ctx.store;
-    const { inputs, matched } = this.inputs();
+    const { inputs, matched, seconds } = this.inputs();
     const { voice, photo, manner, moods = {} } = project.script;
     const media = sceneMedia(project).filter((a) => !a.character);
     const usual = photo === undefined ? character(voice)?.name ?? 'Avtomatik' : media.find((a) => a.id === photo)?.name ?? 'Rasm tanlanmagan';
     const options: [string, string][] = [['', usual], ...media.map((a) => [a.id, a.name] as [string, string])];
     // ro‘yxatdagi tanlovsiz qiymat: matndagi belgidan yoki avtomatik
     const sentences = scriptSentences(inputs, manner);
-    this.heading.textContent = `Sahnalar (${inputs.length})`;
+    const length = Math.round(seconds);
+    this.heading.textContent = `Sahnalar (${inputs.length})${inputs.length ? ` · ≈${length} s` : ''}`;
     this.create.disabled = !inputs.length;
     this.scenes.replaceChildren(
       ...(matched ? [] : [h('p', { class: 'warn', role: 'alert' }, '⚠ Ekran va ovoz matnidagi gaplar soni har xil — juftliklarni tekshiring.')]),
+      ...(inputs.length && length > 60
+        ? [h('p', { class: 'warn', role: 'alert' }, `⚠ Matn uzun: video ≈${length} s chiqadi. 60 soniyaga sig‘ishi uchun matnni qisqartiring.`)] : []),
+      ...(inputs.length && length < 20 ? [h('p', { class: 'hint' }, `Video 20 soniyadan qisqa chiqadi (≈${length} s).`)] : []),
       ...inputs.map((scene, i) => {
         const picked = options.some(([id]) => id === this.picks[i]) ? this.picks[i]! : '';
         return h('div', { class: 'scene' },
