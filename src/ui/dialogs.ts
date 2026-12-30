@@ -184,7 +184,7 @@ export function aboutDialog() {
       h('li', {}, link('/licenses.txt', 'RNNoise va shriftlar litsenziyalarining to‘liq matni')),
       h('li', {}, 'Yuzni topish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker', 'MediaPipe Face Landmarker'), ' (Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fondan ajratish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'MediaPipe Image Segmenter'), ' (selfie multiclass, Google) — Apache-2.0; model ilova ichida'),
-      h('li', {}, 'Fon rasmlari: FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan, real joylarning surati emas'),
+      h('li', {}, 'Fon rasmlari: render qilingan va sun’iy intellekt yordamida yaratilgan, real joylarning surati emas'),
       h('li', {}, 'Og‘iz rasmlari (public/assets/mouth): ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT'),
       h('li', {}, 'Ikonkalar: ', link('https://lucide.dev', 'Lucide'), ' — ISC (bir qismi Feather asosida, MIT)')),
     h('div', { class: 'row end' }, button('Yopish', () => dialog.close(), { class: 'primary' })));

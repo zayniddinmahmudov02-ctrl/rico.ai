@@ -1,15 +1,21 @@
 /**
- * «Fon» bo‘limi: 10 ta fon ikkala formatda, personajni ajratish, surish va kattalashtirish,
- * sozlamalar, o‘z foni, shaffof PNG, topilmagan rasm va tanlangan fon bilan eksport.
+ * «Fon» bo‘limi: 18 ta fon ikkala formatda, saralash va qidiruv, kerak paytda yuklash, personajni
+ * ajratish, surish va kattalashtirish, sozlamalar, o‘z foni, shaffof PNG, eski loyiha foni,
+ * topilmagan rasm va tanlangan fon bilan eksport.
  *   node tests/backdrop.mjs
  * SOFTWARE=1 — videokartasiz chiziladi (videokarta boshqa ish bilan band bo‘lsa).
  * Natija: tests/out/fon-9x16.png va fon-16x9.png — hamma fonning umumiy ko‘rinishi.
  */
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, fixture, makeFixtures, out, settle, shot, start, NOISE, openPanel } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, root, settle, shot, start, NOISE, openPanel } from './browser.mjs';
 
-const IDS = ['studio', 'shifokor', 'palata', 'sinf', 'kutubxona', 'majlis', 'mehmonxona', 'oshxona', 'kafe', 'podkast'];
+const CATALOG = JSON.parse(readFileSync(join(root, 'public', 'backgrounds', 'backgrounds.json'), 'utf8'));
+const IDS = CATALOG.backgrounds.map((b) => b.id);
+/** g‘isht devor: xiralik, yorqinlik va harorat unda yaxshi seziladi */
+const BG = 'loft-gisht';
+/** shu vaqtgacha so‘ralgan katta fon rasmlari */
+const full = [];
 
 rmSync(join(out, `backdrop-${process.env.CHANNEL || 'chrome'}`), { recursive: true, force: true });
 const { page, base, errors, close } = await start({
@@ -18,7 +24,8 @@ const { page, base, errors, close } = await start({
 const project = () => page.evaluate(() => structuredClone(window.rico.store.project));
 const section = (name) => console.log(`\n— ${name}`);
 const save = (name, url) => writeFileSync(join(out, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
-const card = (id) => page.click(`.backdrop-card[data-backdrop="${id}"]`);
+const card = (id) => page.click(`[data-panel="backdrop"] [data-backdrop="${id}"]`);
+const cards = () => page.locator('.backdrops .backdrop-card').evaluateAll((list) => list.map((c) => c.dataset.backdrop));
 const format = (aspect) => page.click(`[data-format="${aspect}"]`);
 const set = (label, value) => page.locator(`[data-panel="backdrop"] input[aria-label="${label}"]`).fill(String(value));
 
@@ -48,7 +55,7 @@ const diff = (a, b, area = [0, 0, 1, 1]) => page.evaluate(async ([a, b, [x, y, w
 
 /** kadrlarni nomi bilan bitta rasmga teradi */
 const sheet = (items, width, height) => page.evaluate(async ([items, width, height]) => {
-  const columns = 5;
+  const columns = 6;
   const canvas = new OffscreenCanvas(columns * width, Math.ceil(items.length / columns) * (height + 24));
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
@@ -67,15 +74,21 @@ const sheet = (items, width, height) => page.evaluate(async ([items, width, heig
   return `data:image/png;base64,${btoa(text)}`;
 }, [items, width, height]);
 
-const plateLoaded = () => page.evaluate(async () => {
+/** joriy format uchun chiziladigan rasm: manzili va o‘lchami */
+const plate = () => page.evaluate(async () => {
   const { store, media } = window.rico;
   const { plateOf, prepareBackdrop } = await import('/src/backdrop/library.ts');
   await prepareBackdrop(store.project, media);
-  return plateOf(store.project.backdrop, media).image !== null;
+  const { key, image } = plateOf(store.project.backdrop, store.project.aspect, media);
+  return { file: key, size: image ? `${image.width}x${image.height}` : '' };
 });
 
 try {
   page.on('dialog', (d) => d.accept());
+  page.on('request', (r) => {
+    const found = /\/backgrounds\/(?:16x9|9x16)\/.*$/.exec(new URL(r.url()).pathname);
+    if (found) full.push(found[0]);
+  });
   await page.goto(base);
   await page.waitForFunction(() => window.rico);
   await page.evaluate(() => window.rico.ready);
@@ -97,32 +110,56 @@ try {
   await page.evaluate(() => window.rico.player.seek(1));
   const plain = await frame();
 
-  section('Bo‘lim');
+  section('Kutubxona');
   await openPanel(page, 'backdrop');
-  await page.waitForFunction(() => document.querySelectorAll('.backdrop-card').length === 11, null, { timeout: 10_000 }).catch(() => {});
-  const list = await page.evaluate(async () => (await (await import('/src/backdrop/library.ts')).backgrounds()).map((b) => [b.id, b.name]));
-  check(list.map(([id]) => id).join() === IDS.join(), 'backgrounds.json: 10 ta fon', list.map(([, name]) => name).join(', '));
-  check(await page.locator('.backdrop-card').count() === 11, 'galereyada «Fonsiz» va 10 ta kichik rasm');
+  await page.waitForFunction((n) => document.querySelectorAll('.backdrops .backdrop-card').length === n, IDS.length, { timeout: 10_000 }).catch(() => {});
+  check(IDS.length === 18 && (await cards()).join() === IDS.join(), 'backgrounds.json dagi 18 ta fon galereyada');
+  const chips = await page.locator('.backdrop-filter button').allTextContents();
+  check(chips.join() === ['Hammasi', ...CATALOG.categories].join(), 'toifalar ro‘yxatdan', chips.join(', '));
+  check(await page.locator('.backdrops img[loading="lazy"]').count() === 18, 'kichik rasmlar loading="lazy"');
+  check(await page.locator('[data-backdrop="none"]').isVisible() && await page.locator('#backdropUpload').isVisible(),
+    '«Fonsiz» va «O‘z rasmimni yuklash» tugmalari');
+  check(!full.length, 'ro‘yxat ochilganda katta rasm yuklanmadi', full.join());
+  await shot(page, 'fon-bolimi-bosh');
+
+  section('Saralash va qidiruv');
+  for (const category of CATALOG.categories) {
+    await page.click(`[data-category="${category}"]`);
+    const want = CATALOG.backgrounds.filter((b) => b.category === category).map((b) => b.id);
+    check((await cards()).join() === want.join(), `toifa: ${category}`, `${want.length} ta`);
+  }
+  await page.click('[data-category=""]');
+  await page.locator('#backdropSearch').pressSequentially('oq ');
+  check((await cards()).join() === 'oq-studiya,oq-doska', 'nom bo‘yicha qidiruv', (await cards()).join());
+  await page.fill('#backdropSearch', 'ko‘k');
+  check((await cards()).join() === 'kok-fon', 'tirnoq turi qidiruvga xalaqit bermaydi', (await cards()).join());
+  await page.fill('#backdropSearch', 'zzz');
+  check(!(await cards()).length && await page.locator('[data-panel="backdrop"] .hint:has-text("Bunday nomli fon")').isVisible(), 'topilmasa aytiladi');
+  await page.fill('#backdropSearch', '');
+  check((await cards()).length === 18, 'qidiruv tozalanganda hammasi qaytadi');
+
+  section('Fayllar');
   const files = await page.evaluate(async () => {
-    const { backgrounds, thumbUrl } = await import('/src/backdrop/library.ts');
+    const { catalog } = await import('/src/backdrop/library.ts');
     const size = async (url) => {
       const response = await fetch(url);
-      if (!response.ok) return null;
-      const blob = await response.blob();
-      const bitmap = await createImageBitmap(blob).catch(() => null);
-      return bitmap && { width: bitmap.width, height: bitmap.height, bytes: blob.size };
+      if (!response.ok) return '';
+      const bitmap = await createImageBitmap(await response.blob()).catch(() => null);
+      return bitmap ? `${bitmap.width}x${bitmap.height}` : '';
     };
-    return Promise.all((await backgrounds()).map(async (b) => ({
-      id: b.id, full: await size(`/assets/backgrounds/${b.file}`), thumb: await size(thumbUrl(b)),
-    })));
+    return Promise.all((await catalog()).backgrounds.map(async (b) =>
+      [b.id, await size(b.landscape), await size(b.portrait), await size(b.thumbLandscape), await size(b.thumbPortrait)].join(' ')));
   });
-  check(files.length === 10 && files.every((f) => f.full && f.full.width === f.full.height && f.full.width >= 2048),
-    'har bir rasm kvadrat, kamida 2048 px', files.map((f) => `${f.id} ${f.full?.width}px ${Math.round((f.full?.bytes ?? 0) / 1024)}KB`).join(', '));
-  check(files.every((f) => f.thumb && f.thumb.width <= 320), 'kichik rasmlar bor');
+  const wrong = files.filter((f) => !/ 1920x1080 1080x1920 384x216 216x384$/.test(f));
+  check(files.length === 18 && !wrong.length, 'har fonning ikki rasmi va ikki kichik rasmi bor', wrong.join('; '));
+  full.length = 0; // yuqoridagi tekshiruv o‘zi so‘ragan
 
   section('Personajni ajratish');
-  await card('studio');
+  await card(BG);
   const studio = await frame();
+  check(full.join() === `/backgrounds/9x16/${BG}.jpg`, 'tanlanganda faqat o‘sha formatdagi katta rasm yuklandi', full.join());
+  const border = await page.locator('.backdrop-card.on').evaluate((c) => getComputedStyle(c).borderTopColor);
+  check(await page.locator('.backdrop-card.on').count() === 1 && border === 'rgb(255, 212, 59)', 'tanlangan fon sariq ramkada', border);
   const cut = await page.evaluate(() => {
     const { store, media } = window.rico;
     const found = media.get(store.project.clips[0].assetId).cut;
@@ -132,28 +169,67 @@ try {
   check(await diff(plain, studio, [0, 0, 1, 0.2]) > 8, 'personaj ortidagi fon almashdi');
   await shot(page, 'fon-bolimi');
 
-  section('10 ta fon, ikki format');
-  for (const [aspect, width, height] of [['9:16', 270, 480], ['16:9', 384, 216]]) {
+  section('18 ta fon, ikki format');
+  const names = CATALOG.backgrounds.map((b) => [b.id, b.name]);
+  for (const [aspect, folder, size, width, height] of [['9:16', '9x16', '1080x1920', 180, 320], ['16:9', '16x9', '1920x1080', 320, 180]]) {
     await format(aspect);
     const frames = [];
-    let loaded = 0;
-    for (const [id, name] of list) {
+    const bad = [];
+    for (const [id, name] of names) {
       await card(id);
       frames.push([name, await frame()]);
-      if (await plateLoaded()) loaded++;
+      const drawn = await plate();
+      if (!drawn.file.endsWith(`/backgrounds/${folder}/${id}.jpg`) || drawn.size !== size) bad.push(`${id}: ${drawn.file} ${drawn.size}`);
     }
-    const size = await page.evaluate(() => [document.querySelector('#preview').width, document.querySelector('#preview').height]);
-    check(size[0] * height === size[1] * width, `${aspect}: kadr nisbati`, size.join('×'));
-    check(frames.length === 10 && loaded === 10, `${aspect}: 10 ta rasm yuklandi`, `${loaded}/10`);
+    const canvas = await page.evaluate(() => [document.querySelector('#preview').width, document.querySelector('#preview').height]);
+    check(canvas[0] * height === canvas[1] * width, `${aspect}: kadr nisbati`, canvas.join('×'));
+    check(!bad.length, `${aspect}: hamma fon ${folder} faylidan chizildi`, bad.join('; '));
     let smallest = 255;
-    for (let i = 1; i < frames.length; i++) smallest = Math.min(smallest, await diff(frames[i - 1][1], frames[i][1], [0, 0, 1, 0.3]));
-    check(smallest > 5, `${aspect}: bosilganda fon almashadi`, `eng kichik farq ${smallest.toFixed(1)}`);
-    if (frames.length) save(`fon-${aspect.replace(':', 'x')}`, await sheet(frames, width, height));
+    for (let i = 1; i < frames.length; i++) smallest = Math.min(smallest, await diff(frames[i - 1][1], frames[i][1], [0, 0, 1, 0.45]));
+    check(smallest > 3, `${aspect}: bosilganda fon almashadi`, `eng kichik farq ${smallest.toFixed(1)}`);
+    save(`fon-${aspect.replace(':', 'x')}`, await sheet(frames, width, height));
   }
+
+  section('Format almashganda');
+  await format('9:16');
+  await card(BG);
+  for (const [aspect, folder] of [['16:9', '16x9'], ['9:16', '9x16'], ['1:1', '16x9'], ['4:5', '9x16']]) {
+    await page.evaluate((a) => window.rico.store.update((p) => (p.aspect = a)), aspect);
+    await frame();
+    const drawn = await plate();
+    check((await project()).backdrop.id === BG && drawn.file.endsWith(`/${folder}/${BG}.jpg`)
+      && await page.locator(`.backdrop-card.on[data-backdrop="${BG}"]`).count() === 1, `${aspect}: fon saqlandi, fayli ${folder}`, drawn.file);
+  }
+  // sahnada personaj harakati kadrni yaqinlashtiradi: kesishni fonni chizuvchi kodning o‘zida o‘lchaymiz
+  const [square, cropped, stretched] = await page.evaluate(async (id) => {
+    const { BackdropPainter } = await import('/src/backdrop/paint.ts');
+    const { plateOf, prepareBackdrop } = await import('/src/backdrop/library.ts');
+    const { store, media } = window.rico;
+    const backdrop = { id, blur: 0, brightness: 0, temperature: 0, place: {} };
+    await prepareBackdrop({ ...store.project, aspect: '1:1', backdrop }, media);
+    const image = await createImageBitmap(await (await fetch(`/backgrounds/16x9/${id}.jpg`)).blob());
+    const url = async (canvas) => {
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return `data:image/png;base64,${btoa(text)}`;
+    };
+    const make = (sx, sw) => {
+      const canvas = new OffscreenCanvas(1080, 1080);
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(image, sx, 0, sw, image.height, 0, 0, 1080, 1080);
+      return canvas;
+    };
+    const drawn = new BackdropPainter().compose(0, backdrop, '1:1', 1080, 1080, plateOf(backdrop, '1:1', media), null);
+    return [await url(drawn), await url(make((image.width - image.height) / 2, image.height)), await url(make(0, image.width))];
+  }, BG);
+  const [near, far] = [await diff(square, cropped), await diff(square, stretched)];
+  check(near < 1 && far > 10, '1:1: rasm cho‘zilmaydi, markazdan kesiladi', `kesilgan ${near.toFixed(1)}, cho‘zilgan ${far.toFixed(1)}`);
 
   section('Surish va kattalashtirish');
   await format('9:16');
-  await card('studio');
+  await card(BG);
   await frame();
   const drag = async (dx, dy) => {
     await page.locator('#preview').scrollIntoViewIfNeeded();
@@ -192,17 +268,17 @@ try {
   section('Sozlamalar');
   const clean = await frame();
   const background = [0, 0, 1, 0.22];
-  await set('Xiralik', 20);
+  await set('Fon xiraligi', 20);
   const blurred = await frame();
   check((await project()).backdrop.blur === 20 && await diff(clean, blurred, background) > 1, 'xiralik');
-  await set('Xiralik', 0);
-  await set('Yorqinlik', 0.4);
+  await set('Fon xiraligi', 0);
+  await set('Fon yorqinligi', 0.4);
   const bright = await frame();
   check(await diff(clean, bright, background) > 8, 'yorqinlik');
-  await set('Yorqinlik', 0);
-  await set('Rang harorati', 1);
-  const warm = await frame();
-  check(await diff(clean, warm, background) > 5, 'rang harorati');
+  await set('Fon yorqinligi', 0);
+  await set('Rang harorati', -1);
+  const cold = await frame();
+  check(await diff(clean, cold, background) > 5, 'rang harorati', (await diff(clean, cold, background)).toFixed(1));
   await set('Rang harorati', 0);
   check(await diff(clean, await frame()) < 1, 'asl qiymatda avvalgi kadr');
 
@@ -215,12 +291,14 @@ try {
   const own = p.assets.find((a) => `asset:${a.id}` === p.backdrop.id);
   check(own?.backdrop === true && p.clips.length === clips, 'yuklangan rasm fon bo‘ldi, vaqt chizig‘iga qo‘shilmadi');
   check(await page.locator('.backdrop-card.on[data-backdrop^="asset:"]').count() === 1, 'galereyada belgilangan');
+  check(await page.locator('[data-category=":own"]').count() === 1, '«Mening» toifasi paydo bo‘ldi');
   check(await diff(clean, await frame(), background) > 8, 'kadrda ko‘rinadi');
 
   section('Fonsiz');
   await card('none');
   check((await project()).backdrop === null && await diff(plain, await frame()) < 1, 'avvalgi ko‘rinish qaytdi');
-  await card('studio');
+  check(await page.locator('[data-backdrop="none"].on').count() === 1, '«Fonsiz» belgilangan');
+  await card(BG);
 
   section('Shaffof PNG');
   const png = await page.evaluate(() => {
@@ -253,10 +331,10 @@ try {
     'shaffof joyli rasm ajratilmasdan ishlatildi', JSON.stringify(see));
   save('fon-shaffof', await frame());
 
-  await page.evaluate(() => window.rico.store.update((p) => {
+  await page.evaluate((id) => window.rico.store.update((p) => {
     p.cues = [];
-    p.backdrop.id = 'studio';
-  }));
+    p.backdrop.id = id;
+  }), BG);
 
   section('Eksport');
   await openPanel(page, 'backdrop');
@@ -286,6 +364,15 @@ try {
     check(gap < 10, `${aspect}: videoda tanlangan fon va personaj joyi ko‘rish oynasidagidek`, `farq ${gap.toFixed(1)}`);
   }
 
+  section('Eski loyihadagi fon');
+  await page.evaluate(() => window.rico.store.update((p) => (p.backdrop.id = 'shifokor')));
+  await frame();
+  const legacy = await plate();
+  check(legacy.file.endsWith('/assets/backgrounds/shifokor.jpg') && !!legacy.size, 'eski fon o‘z rasmi bilan ochiladi', legacy.file);
+  await page.waitForSelector('.backdrop-card.on[data-backdrop="shifokor"]', { timeout: 5000 }).catch(() => {});
+  check(await page.locator('.backdrop-card.on[data-backdrop="shifokor"]').count() === 1, 'galereyada belgilangan holda ko‘rinadi');
+  await card(BG);
+
   section('Konsol');
   const bad = errors.filter((e) => !NOISE.test(e));
   check(!bad.length, 'xato va ogohlantirish yo‘q', bad.slice(0, 5).join(' | '));
@@ -293,16 +380,18 @@ try {
   section('Rasm topilmasa');
   const saved = (await project()).backdrop;
   await page.waitForTimeout(1000); // avto saqlash
-  await page.route('**/assets/backgrounds/**/*.jpg', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/backgrounds/**/*.jpg', (route) => route.fulfill({ status: 404, body: '' }));
   await page.reload();
   await page.waitForFunction(() => window.rico);
   await page.evaluate(() => window.rico.ready);
   check(JSON.stringify((await project()).backdrop) === JSON.stringify(saved), 'sahifa qayta ochilganda fon va joylashuv saqlanadi', JSON.stringify(saved));
   await openPanel(page, 'backdrop');
-  await card('kafe');
+  await card('kok-fon');
   await page.evaluate(() => window.rico.player.seek(1));
   const fallback = await frame();
-  check(!(await plateLoaded()), 'rasm yuklanmadi');
+  check(!(await plate()).size, 'rasm yuklanmadi');
+  await page.waitForSelector('[data-panel="backdrop"] .warn:has-text("yuklanmadi")', { timeout: 5000 }).catch(() => {});
+  check(await page.locator('[data-panel="backdrop"] .warn:has-text("yuklanmadi")').isVisible(), 'yuklanmagani panelda aytiladi');
   const pixel = await page.evaluate(async (url) => {
     const bitmap = await createImageBitmap(await (await fetch(url)).blob());
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');

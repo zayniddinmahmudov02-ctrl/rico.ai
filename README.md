@@ -38,7 +38,7 @@ Ikonkalar — [Lucide](https://lucide.dev) (ISC).
 | Qahramonlar (video) | Ssenariydan 9:16 montaj: taqdimotchi bo‘laklari (ko‘pi bilan 7–8 s), orasida narx, daraja va sayt yozilgan grafik kadrlar, o‘rta va yaqin reja, sekin zoom, subtitr va sokin musiqa. Raqamlar so‘zga aylantiriladi |
 | O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
 | Qahramonlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil emotsiya |
-| Fonlar | 10 ta tayyor xona yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
+| Fonlar | 18 ta tayyor fon (studiya, ofis, ta’lim) yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
 | Filtrlar, Sozlash → Rang | Yorug‘lik, ekspozitsiya, kontrast, to‘yinganlik, harorat, soya va yorug‘ joylar, keskinlik, vinyetka, 8 rang bo‘yicha HSL, rang egri chiziqlari, 12 filtr, `.cube` LUT, «Avto rang» |
 | Elementlar → Effekt | Xiralik, zoom, silkinish, glitch, chaqnash va boshqalar (9 ta) vaqt chizig‘ida; o‘tishlar |
 | Elementlar → Shablon | Reklama, dars, Reels, Stories shablonlari; kursordagi kadrdan 1080p muqova (PNG) |
@@ -221,10 +221,14 @@ Minimal, Retro VHS, Komiks, Bayram**.
 
 «Fonlar» bo‘limi personajni tanlangan xona ichiga qo‘yadi.
 
-- **Tayyor fonlar:** studiya, shifokor xonasi, palata, sinf, kutubxona, majlis xonasi, mehmonxona,
-  oshxona, kafe, podkast studiyasi. Rasmlar `public/assets/backgrounds/` da, ro‘yxati va kesish
-  markazi `backgrounds.json` da. Rasm topilmasa, o‘rniga gradient chiziladi. **O‘z fonim** tugmasi
-  bilan o‘zingizning rasmingizni yuklaysiz.
+- **Kutubxona:** 18 ta fon, toifalar bo‘yicha (Studiya, Ofis, Ta’lim) saralash va nom bo‘yicha
+  qidiruv. Ro‘yxat, toifa va fayl nomlari `public/backgrounds/backgrounds.json` dan o‘qiladi: yangi
+  fon qo‘shish uchun `16x9/`, `9x16/`, `thumbs/` ga rasm va shu faylga bitta yozuv qo‘shiladi.
+  Ro‘yxatda faqat kichik rasmlar yuklanadi, kattasi fon tanlanganda. **Fonsiz** fonni o‘chiradi,
+  **O‘z rasmimni yuklash** bilan o‘z rasmingizni qo‘yasiz. Rasm topilmasa, o‘rniga gradient chiziladi.
+- **Format:** 9:16 va 4:5 da tik fayl, 16:9 va 1:1 da yotiq fayl ishlatiladi. Format almashsa, fon
+  o‘sha, fayli boshqa bo‘ladi. Rasm cho‘zilmaydi, chetlari markazdan kesiladi. Eski loyihalardagi
+  fonlar `public/assets/backgrounds/` dan ochiladi.
 - **Ajratish:** ko‘rishda va montajda MediaPipe Image Segmenter brauzerning o‘zida ishlaydi (AI taqdimotchi
   uchun serverdagi BiRefNet ishlatiladi, yuqoriga qarang).
   Shaffof PNG yuklansa, ajratilmaydi. Fon yuzli rasm yoki shaffof PNG klip ortida ko‘rinadi;
@@ -233,7 +237,7 @@ Minimal, Retro VHS, Komiks, Bayram**.
   barmoq bilan kattalashtiring. 9:16 va 16:9 uchun joylashuv alohida saqlanadi.
 - **Subtitr:** fon tanlangan 9:16 kadrda subtitr iyakdan pastda, lekin eng pastki 20% dan (Instagram
   tugmalari) yuqorida turadi. «Subtitr» bo‘limida balandlikni o‘zingiz o‘zgartirsangiz, sizniki qoladi.
-- Sinov: `node tests/backdrop.mjs` (10 ta fon ikkala formatda, natijasi `tests/out/fon-*.png`).
+- Sinov: `node tests/backdrop.mjs` (18 ta fon ikkala formatda, natijasi `tests/out/fon-*.png`).
 
 ## Yozuv, xavfsiz zona, loyiha fayli
 
@@ -339,7 +343,7 @@ portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z
   tashqaridan yuklanmaydi. Paket 0.10.21 versiyasida qotirilgan: yangiroq versiyalar Google’ga
   foydalanish statistikasini yuboradi, yangilashdan oldin buni tekshiring.
 - **Fondan ajratish:** MediaPipe Image Segmenter, `selfie_multiclass_256x256` modeli (Apache-2.0),
-  `public/mediapipe/` da (16 MB). Fon rasmlari FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan.
+  `public/mediapipe/` da (16 MB). Fon rasmlari render qilingan va sun’iy intellekt yordamida yaratilgan.
 - **Shovqinni tozalash:** [RNNoise](https://github.com/xiph/rnnoise) (BSD-3-Clause), WASM o‘rami
   `@shiguredo/rnnoise-wasm` (Apache-2.0). Ilova ichida, birinchi ishlatilganda yuklanadi.
 - **Shriftlar:** Sora, Montserrat, Oswald, Playfair Display, Caveat, Russo One (SIL OFL 1.1, `@fontsource`).

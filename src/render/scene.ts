@@ -114,7 +114,7 @@ export class Scene {
   private backdropFrame(asset: Asset, slot: number, width: number, height: number): OffscreenCanvas | null {
     const { backdrop, aspect } = this.project;
     if (!backdrop || asset.kind !== 'image' || asset.backdrop) return null;
-    const plate = plateOf(backdrop, this.media);
+    const plate = plateOf(backdrop, aspect, this.media);
     // matndan video: rasmsiz sahnadagi vaqtinchalik gradient o‘rniga tanlangan fon
     if (GENERATED.test(asset.name)) return this.painter.compose(slot, backdrop, aspect, width, height, plate, null);
     const cut = this.media.get(asset.id)?.cut;

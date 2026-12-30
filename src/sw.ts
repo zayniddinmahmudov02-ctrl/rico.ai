@@ -39,5 +39,17 @@ scope.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(async () => (await caches.match('/', { cacheName: CACHE, ignoreVary: true })) ?? Response.error()));
     return;
   }
+  // katta fon rasmi oldindan yuklanmaydi: bir marta ishlatilgani internetsiz ham ochiladi
+  if (/\/backgrounds\/(16x9|9x16)\//.test(url.pathname)) {
+    event.respondWith(caches.open(CACHE).then(async (cache) => {
+      const hit = await cache.match(request, { ignoreVary: true });
+      if (hit) return hit;
+      const response = await fetch(request);
+      // joy tugagan bo‘lsa ham rasm ko‘rsatilsin
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
+      return response;
+    }));
+    return;
+  }
   event.respondWith(caches.match(request, { cacheName: CACHE, ignoreVary: true }).then((hit) => hit ?? fetch(request)));
 });

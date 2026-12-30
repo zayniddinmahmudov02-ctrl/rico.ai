@@ -401,13 +401,24 @@ dialog.projects { width: min(780px, 94vw); overflow: hidden; }
 .formats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .formats button { flex-direction: column; gap: 0; line-height: 1.25; }
 .formats small { font-size: 10px; color: var(--muted); }
-.backdrops { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
-.backdrops .backdrop-card { display: grid; justify-content: stretch; gap: 2px; min-width: 0; padding: 2px; border: 2px solid transparent; border-radius: 9px; }
-.backdrops .backdrop-card.on { border-color: var(--accent); background: var(--accent-soft); }
-.backdrop-card i { display: block; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: linear-gradient(150deg, #3f7d69, #12302a); }
-.backdrop-card i.none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--muted) 50%, transparent calc(50% + 1px)) var(--raise); border: 1px dashed var(--line); }
+.backdrop-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.backdrop-actions button { flex: 1 0 auto; gap: 6px; padding-inline: 10px; white-space: nowrap; border: 2px solid var(--line); }
+.backdrop-actions button[data-backdrop] { flex-grow: 0; }
+.backdrop-actions button.on { border-color: var(--select); }
+.backdrop-notice, .backdrop-settings { display: flex; flex-direction: column; gap: 9px; }
+.backdrop-notice:empty { display: none; }
+.backdrop-filter { display: flex; flex-wrap: wrap; gap: 5px; }
+.backdrop-filter button { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; }
+.backdrops { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.backdrops.tall { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+.backdrops .backdrop-card { display: grid; justify-content: stretch; align-content: start; gap: 2px; min-width: 0; padding: 2px; border: 3px solid transparent; border-radius: 10px; }
+.backdrops .backdrop-card.on { border-color: var(--select); }
+.backdrop-card i { display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: linear-gradient(150deg, #3f7d69, #12302a); }
+.backdrops.tall .backdrop-card i { aspect-ratio: 9 / 16; }
 .backdrop-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.backdrop-card span { font-size: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.backdrop-card span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 10px; line-height: 1.25; white-space: normal; }
+/* telefonda format yuqori panelda, sarlavha oynaning o‘zida: joy fonlarga qoladi */
+#sheet .formats, #sheet .formats-title, #sheet .backdrops-title { display: none; }
 /* personajni surayotganda sahifa surilib ketmasin */
 #screen.movable #preview { touch-action: none; }
 

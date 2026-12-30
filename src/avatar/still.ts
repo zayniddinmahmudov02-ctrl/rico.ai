@@ -114,12 +114,13 @@ async function onBackdrop(
 ): Promise<{ canvas: OffscreenCanvas; focus: { x: number; y: number } } | null> {
   const cut = await cutPerson(asset, media, model, signal);
   if (!cut) return null;
-  await prepareBackdrop({ ...project, backdrop, clips: [] }, media);
+  // muqova-rasm doim tik: fonning tik fayli kerak
+  await prepareBackdrop({ ...project, aspect: '9:16', backdrop, clips: [] }, media);
   const { width, height } = STILL;
   const face = autoFace(asset.face);
   const head = face ? faceBox(face) : null;
   const center = head ? head.x + head.w / 2 : cut.box.x + cut.box.w / 2;
-  const background = new BackdropPainter().compose(0, backdrop, '9:16', width, height, plateOf(backdrop, media), null);
+  const background = new BackdropPainter().compose(0, backdrop, '9:16', width, height, plateOf(backdrop, '9:16', media), null);
   const placement = backdrop.place['9:16'] ? placementOf(backdrop, '9:16') : defaultPlacement();
   const at = placeCharacter('9:16', STILL, cut.bitmap, cut.box, center, placement);
   const person = new OffscreenCanvas(width, height);

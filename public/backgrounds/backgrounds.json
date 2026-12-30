@@ -1,0 +1,171 @@
+{
+ "categories": [
+  "Studiya",
+  "Ofis",
+  "Ta'lim"
+ ],
+ "backgrounds": [
+  {
+   "id": "oq-studiya",
+   "name": "Oq studiya",
+   "category": "Studiya",
+   "landscape": "16x9/oq-studiya.jpg",
+   "portrait": "9x16/oq-studiya.jpg",
+   "thumbLandscape": "thumbs/16x9/oq-studiya.jpg",
+   "thumbPortrait": "thumbs/9x16/oq-studiya.jpg"
+  },
+  {
+   "id": "qora-studiya",
+   "name": "Qora studiya (nur ostida)",
+   "category": "Studiya",
+   "landscape": "16x9/qora-studiya.jpg",
+   "portrait": "9x16/qora-studiya.jpg",
+   "thumbLandscape": "thumbs/16x9/qora-studiya.jpg",
+   "thumbPortrait": "thumbs/9x16/qora-studiya.jpg"
+  },
+  {
+   "id": "kulrang-fon",
+   "name": "Kulrang foto fon",
+   "category": "Studiya",
+   "landscape": "16x9/kulrang-fon.jpg",
+   "portrait": "9x16/kulrang-fon.jpg",
+   "thumbLandscape": "thumbs/16x9/kulrang-fon.jpg",
+   "thumbPortrait": "thumbs/9x16/kulrang-fon.jpg"
+  },
+  {
+   "id": "kok-fon",
+   "name": "Ko'k foto fon",
+   "category": "Studiya",
+   "landscape": "16x9/kok-fon.jpg",
+   "portrait": "9x16/kok-fon.jpg",
+   "thumbLandscape": "thumbs/16x9/kok-fon.jpg",
+   "thumbPortrait": "thumbs/9x16/kok-fon.jpg"
+  },
+  {
+   "id": "rangli-studiya",
+   "name": "Pushti-moviy studiya",
+   "category": "Studiya",
+   "landscape": "16x9/rangli-studiya.jpg",
+   "portrait": "9x16/rangli-studiya.jpg",
+   "thumbLandscape": "thumbs/16x9/rangli-studiya.jpg",
+   "thumbPortrait": "thumbs/9x16/rangli-studiya.jpg"
+  },
+  {
+   "id": "bej-ark",
+   "name": "Bej arka va podium",
+   "category": "Studiya",
+   "landscape": "16x9/bej-ark.jpg",
+   "portrait": "9x16/bej-ark.jpg",
+   "thumbLandscape": "thumbs/16x9/bej-ark.jpg",
+   "thumbPortrait": "thumbs/9x16/bej-ark.jpg"
+  },
+  {
+   "id": "podkast-studiya",
+   "name": "Podkast studiyasi",
+   "category": "Studiya",
+   "landscape": "16x9/podkast-studiya.jpg",
+   "portrait": "9x16/podkast-studiya.jpg",
+   "thumbLandscape": "thumbs/16x9/podkast-studiya.jpg",
+   "thumbPortrait": "thumbs/9x16/podkast-studiya.jpg"
+  },
+  {
+   "id": "yangiliklar-studiyasi",
+   "name": "Yangiliklar studiyasi",
+   "category": "Studiya",
+   "landscape": "16x9/yangiliklar-studiyasi.jpg",
+   "portrait": "9x16/yangiliklar-studiyasi.jpg",
+   "thumbLandscape": "thumbs/16x9/yangiliklar-studiyasi.jpg",
+   "thumbPortrait": "thumbs/9x16/yangiliklar-studiyasi.jpg"
+  },
+  {
+   "id": "neon-podium",
+   "name": "Neon halqali podium",
+   "category": "Studiya",
+   "landscape": "16x9/neon-podium.jpg",
+   "portrait": "9x16/neon-podium.jpg",
+   "thumbLandscape": "thumbs/16x9/neon-podium.jpg",
+   "thumbPortrait": "thumbs/9x16/neon-podium.jpg"
+  },
+  {
+   "id": "shou-sahnasi",
+   "name": "Shou sahnasi",
+   "category": "Studiya",
+   "landscape": "16x9/shou-sahnasi.jpg",
+   "portrait": "9x16/shou-sahnasi.jpg",
+   "thumbLandscape": "thumbs/16x9/shou-sahnasi.jpg",
+   "thumbPortrait": "thumbs/9x16/shou-sahnasi.jpg"
+  },
+  {
+   "id": "yogoch-reyka",
+   "name": "Yog'och reykali devor",
+   "category": "Studiya",
+   "landscape": "16x9/yogoch-reyka.jpg",
+   "portrait": "9x16/yogoch-reyka.jpg",
+   "thumbLandscape": "thumbs/16x9/yogoch-reyka.jpg",
+   "thumbPortrait": "thumbs/9x16/yogoch-reyka.jpg"
+  },
+  {
+   "id": "loft-gisht",
+   "name": "G'isht devorli loft",
+   "category": "Studiya",
+   "landscape": "16x9/loft-gisht.jpg",
+   "portrait": "9x16/loft-gisht.jpg",
+   "thumbLandscape": "thumbs/16x9/loft-gisht.jpg",
+   "thumbPortrait": "thumbs/9x16/loft-gisht.jpg"
+  },
+  {
+   "id": "zamonaviy-ofis",
+   "name": "Zamonaviy ofis",
+   "category": "Ofis",
+   "landscape": "16x9/zamonaviy-ofis.jpg",
+   "portrait": "9x16/zamonaviy-ofis.jpg",
+   "thumbLandscape": "thumbs/16x9/zamonaviy-ofis.jpg",
+   "thumbPortrait": "thumbs/9x16/zamonaviy-ofis.jpg"
+  },
+  {
+   "id": "rahbar-kabineti",
+   "name": "Rahbar kabineti",
+   "category": "Ofis",
+   "landscape": "16x9/rahbar-kabineti.jpg",
+   "portrait": "9x16/rahbar-kabineti.jpg",
+   "thumbLandscape": "thumbs/16x9/rahbar-kabineti.jpg",
+   "thumbPortrait": "thumbs/9x16/rahbar-kabineti.jpg"
+  },
+  {
+   "id": "majlislar-xonasi",
+   "name": "Majlislar xonasi",
+   "category": "Ofis",
+   "landscape": "16x9/majlislar-xonasi.jpg",
+   "portrait": "9x16/majlislar-xonasi.jpg",
+   "thumbLandscape": "thumbs/16x9/majlislar-xonasi.jpg",
+   "thumbPortrait": "thumbs/9x16/majlislar-xonasi.jpg"
+  },
+  {
+   "id": "tungi-ofis",
+   "name": "Panorama oyna (tungi shahar)",
+   "category": "Ofis",
+   "landscape": "16x9/tungi-ofis.jpg",
+   "portrait": "9x16/tungi-ofis.jpg",
+   "thumbLandscape": "thumbs/16x9/tungi-ofis.jpg",
+   "thumbPortrait": "thumbs/9x16/tungi-ofis.jpg"
+  },
+  {
+   "id": "sinf-doskasi",
+   "name": "Sinf xonasi (yashil doska)",
+   "category": "Ta'lim",
+   "landscape": "16x9/sinf-doskasi.jpg",
+   "portrait": "9x16/sinf-doskasi.jpg",
+   "thumbLandscape": "thumbs/16x9/sinf-doskasi.jpg",
+   "thumbPortrait": "thumbs/9x16/sinf-doskasi.jpg"
+  },
+  {
+   "id": "oq-doska",
+   "name": "Sinf xonasi (oq doska)",
+   "category": "Ta'lim",
+   "landscape": "16x9/oq-doska.jpg",
+   "portrait": "9x16/oq-doska.jpg",
+   "thumbLandscape": "thumbs/16x9/oq-doska.jpg",
+   "thumbPortrait": "thumbs/9x16/oq-doska.jpg"
+  }
+ ]
+}

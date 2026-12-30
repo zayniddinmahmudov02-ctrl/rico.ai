@@ -14,6 +14,8 @@ export interface Person {
 }
 
 export interface Plate {
+  /** qaysi rasm ekani: almashsa, fon qayta chiziladi */
+  key: string;
   image: ImageBitmap | null;
   focus: Point;
 }
@@ -53,9 +55,10 @@ export class BackdropPainter {
   }
 
   /** Xiralik, yorqinlik va harorat qo‘llangan fon; sozlama o‘zgarmaguncha qayta chizilmaydi. */
-  private background(backdrop: Backdrop, width: number, height: number, { image, focus }: Plate): OffscreenCanvas {
+  private background(backdrop: Backdrop, width: number, height: number, plate: Plate): OffscreenCanvas {
     const { id, blur, brightness, temperature } = backdrop;
-    const key = [id, !!image, width, height, blur, brightness, temperature].join('|');
+    const { image, focus } = plate;
+    const key = [id, image ? plate.key : '', width, height, blur, brightness, temperature].join('|');
     if (key === this.key) return this.plate;
     this.key = key;
     const canvas = this.plate;

@@ -400,7 +400,7 @@ export interface Placement {
 
 /** «Fon» bo‘limi: yuzli rasm yoki shaffof PNG kliplar ortidagi fon. */
 export interface Backdrop {
-  /** public/assets/backgrounds/backgrounds.json dagi id yoki `asset:<fayl id si>` — yuklangani */
+  /** public/backgrounds/backgrounds.json dagi id yoki `asset:<fayl id si>` — yuklangani */
   id: string;
   /** xiralik: qisqa tomoni 1080 bo‘lgan kadr pikselida, 0…20 */
   blur: number;

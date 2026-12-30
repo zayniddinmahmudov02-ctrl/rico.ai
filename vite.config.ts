@@ -31,7 +31,9 @@ function serviceWorker(): Plugin {
       const publicFiles = readdirSync(new URL('./public', import.meta.url), { recursive: true, encoding: 'utf8' })
         .filter((f) => statSync(new URL(`./public/${f.replaceAll('\\', '/')}`, import.meta.url)).isFile() && f !== '_headers')
         .map((f) => f.replaceAll('\\', '/'));
-      const files = ['/', ...publicFiles.map((f) => `/${f}`), ...Object.keys(bundle).filter((f) => f !== sw.fileName && f !== 'index.html').map((f) => `/${f}`)];
+      // katta fon rasmlari tanlanganda yuklanadi (src/sw.ts o‘sha paytda saqlaydi)
+      const precached = publicFiles.filter((f) => !/^backgrounds\/(16x9|9x16)\//.test(f));
+      const files = ['/', ...precached.map((f) => `/${f}`), ...Object.keys(bundle).filter((f) => f !== sw.fileName && f !== 'index.html').map((f) => `/${f}`)];
       const hash = createHash('sha256').update(files.join()).update(readFileSync(new URL('./index.html', import.meta.url)));
       // public/ fayli shu nom bilan almashtirilsa ham (masalan personaj rasmi) kesh yangilansin
       for (const f of publicFiles) hash.update(readFileSync(new URL('./public/' + f, import.meta.url)));
