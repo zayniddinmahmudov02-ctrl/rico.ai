@@ -6,7 +6,6 @@ import {
 import { renderMix } from '../audio/mix';
 import { buildMix, prepareAudio } from '../audio/plan';
 import { prepareBackdrop } from '../backdrop/library';
-import { loadTeeth } from '../../portret/src/mouth/teeth';
 import { overlaysAt } from '../core/layers';
 import { clipsAt, duration } from '../core/timeline';
 import type { Asset, Keyframe, Project, Transform } from '../core/types';
@@ -17,8 +16,6 @@ import { PersonCutter } from '../render/cutbg';
 import { loadFonts } from '../render/fonts';
 import { outputSize, overlayTime, Scene, sourceTime, type Picture } from '../render/scene';
 import { cropOf } from '../render/transform';
-import { talks, voicedClips } from '../face/face';
-import { Talker } from '../talk/talker';
 
 export type Quality = 'past' | 'orta' | 'yuqori';
 export type Short = 720 | 1080 | 2160;
@@ -167,21 +164,14 @@ async function prepareScene(project: Project, media: Media, stage: (text: string
     await prepareBackdrop(project, media);
   }
 
-  // birinchi kadrdan tish va til chizilsin
-  const voiced = voicedClips(project);
-  for (const clip of project.clips) {
-    const face = project.assets.find((a) => a.id === clip.assetId)?.face;
-    if (face && talks(clip, face, voiced.has(clip.id))) await loadTeeth(face.gender);
-  }
   await loadFonts(project);
-  const talker = new Talker();
   let cutter: PersonCutter | null = null;
   if (project.clips.some((c) => c.cutbg)) {
     stage('Fonni ajratish tayyorlanmoqda…');
     cutter = new PersonCutter();
     await cutter.load();
   }
-  const scene = new Scene(project, media, talker, undefined, cutter);
+  const scene = new Scene(project, media, undefined, cutter);
   /** t kadridagi video manbalar va ularning manba vaqti */
   const active = (t: number) => {
     const out: { id: string; asset: Asset; time: number; transform?: Transform; keys?: Keyframe[]; reverse: boolean; item: boolean }[] = [];
@@ -202,7 +192,7 @@ async function prepareScene(project: Project, media: Media, stage: (text: string
     }
     return out;
   };
-  return { scene, talker, active };
+  return { scene, active };
 }
 
 /** Muqova: t dagi kadr to‘liq o‘lchamda, PNG. */
@@ -211,7 +201,7 @@ export async function exportFrame(source: Project, media: Media, t: number, shor
   if (!duration(project)) throw new Error('Vaqt chizig‘i bo‘sh — avval video yoki rasm qo‘shing.');
   const at = Math.max(0, Math.min(t, duration(project) - 1 / 30));
   const { width, height } = outputSize(project.aspect, short);
-  const { scene, talker, active } = await prepareScene(project, media, () => {});
+  const { scene, active } = await prepareScene(project, media, () => {});
   const canvas = document.createElement('canvas');
   const compositor = new Compositor(canvas);
   const readers: Reader[] = [];
@@ -229,7 +219,6 @@ export async function exportFrame(source: Project, media: Media, t: number, shor
   } finally {
     for (const reader of readers) await reader.close().catch(() => {});
     compositor.dispose();
-    talker.dispose();
   }
 }
 
@@ -252,7 +241,7 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   if (failed.length) throw new Error(`Ovozni o‘qib bo‘lmadi: ${failed.join(', ')}`);
   const mix = buildMix(project, o.media);
 
-  const { scene, talker, active } = await prepareScene(project, o.media, (stage) => o.onProgress(0, total, stage));
+  const { scene, active } = await prepareScene(project, o.media, (stage) => o.onProgress(0, total, stage));
   /** har video manba (klip yoki ustki element) uchun kerakli kadr vaqtlari */
   const sources = new Map<string, { asset: Asset; scale: number; times: number[]; reverse: boolean }>();
   for (let i = 0; i < total; i++) {
@@ -337,6 +326,5 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   } finally {
     for (const reader of readers.values()) await reader.close().catch(() => {});
     compositor.dispose();
-    talker.dispose();
   }
 }

@@ -1,9 +1,8 @@
-/** Rasmdagi yuz bilan ishlaydigan umumiy bo‘laklar («Klip» va «Matn» bo‘limlari). */
+/** Rasmdagi yuz ko‘rinishi («Klip» va «Matn» bo‘limlari). */
 import type { Asset, DetectedFace } from '../core/types';
 import { autoFace, faceBox } from '../face/face';
 import type { Ctx } from './context';
 import { h } from './dom';
-import { faceDialog } from './faceDialog';
 
 /** Kichik kvadrat ko‘rinish: yuz bo‘lsa — yuz kesimi, bo‘lmasa — rasmning o‘rtasi. */
 export function faceThumb(bitmap: ImageBitmap | undefined, face: DetectedFace | null): HTMLCanvasElement {
@@ -17,17 +16,3 @@ export function faceThumb(bitmap: ImageBitmap | undefined, face: DetectedFace | 
 }
 
 export const photoThumb = (ctx: Ctx, asset: Asset) => faceThumb(ctx.media.get(asset.id)?.bitmap, autoFace(asset.face));
-
-/** «Yuzni belgilash» oynasi: natija rasmga yoziladi, shu rasmli hamma klip gapiradi. */
-export function markFace(ctx: Ctx, asset: Asset) {
-  const { store, media, player } = ctx;
-  const bitmap = media.get(asset.id)?.bitmap;
-  if (!bitmap) return ctx.toast('Rasm topilmadi.', true);
-  player.pause();
-  faceDialog(bitmap, asset.face, (points) => store.update((p) => {
-    const target = p.assets.find((a) => a.id === asset.id);
-    if (!target) return;
-    target.face = { ...target.face, points, gender: target.face?.gender ?? 'erkak' };
-    for (const c of p.clips) if (c.assetId === asset.id) c.talk = true;
-  }));
-}

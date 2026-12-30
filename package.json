@@ -13,7 +13,6 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node tests/e2e.mjs",
-    "e2e:talk": "node tests/talk.mjs",
     "e2e:features": "node tests/features.mjs",
     "e2e:motion": "node tests/motion.mjs",
     "e2e:montaj": "node tests/montaj.mjs",

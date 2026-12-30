@@ -11,17 +11,14 @@ import {
   type Transform,
 } from '../core/types';
 import type { Media } from '../media/library';
-import { expressionAt } from '../face/emotions';
-import { autoFace, calmVideo, faceBox, manualFace, talkingClips, videoZoom } from '../face/face';
-import { GENERATED } from '../features/script';
+import { autoFace, calmVideo, faceBox, manualFace, videoZoom } from '../face/face';
+import { GENERATED, isSynthetic } from '../features/script';
 import { cameraAt } from '../motion/camera';
 import { motionFrame, type MotionFrame } from '../motion/plan';
-import { buildSpeech, type Speech } from '../talk/speech';
-import type { Talker } from '../talk/talker';
 import { rgb, type Compositor, type Cut, type FramePlan, type Item, type Layer } from './compositor';
 import type { PersonCutter } from './cutbg';
 import { applyEffects, effectsAt, neutralFx } from './effects';
-import { drawOverlay, overlayKey } from './overlay';
+import { AI_BADGE, drawOverlay, overlayKey } from './overlay';
 import { stickerImage } from './stickers';
 import { covers, fitView, itemView, type Size, type View } from './transform';
 
@@ -80,8 +77,8 @@ export class Scene {
   private assets: Map<string, Asset>;
   private overlay = new OffscreenCanvas(2, 2);
   private overlayState = { key: '', drawn: false };
-  private speech: Speech | null = null;
-  private talking: Set<string>;
+  /** AI yaratgan ovoz yoki taqdimotchi bor: kadrda belgi ko‘rsatiladi */
+  private synthetic: boolean;
   /** gapiruvchi video: bitta sekin zoom, klip harakati va urg‘u zoomlarisiz */
   private calm: boolean;
   private length: number;
@@ -92,15 +89,15 @@ export class Scene {
   private views = new Map<string, View>();
 
   constructor(
-    readonly project: Project, private media: Media, private talker: Talker, private painter = new BackdropPainter(),
+    readonly project: Project, private media: Media, private painter = new BackdropPainter(),
     private cutter: PersonCutter | null = null,
   ) {
     this.placed = place(project.clips);
     this.cues = placeCues(project, this.placed);
     this.motion = motionFrame(project, this.placed, this.cues);
     this.assets = new Map(project.assets.map((a) => [a.id, a]));
-    this.talking = talkingClips(project, this.placed);
-    this.calm = calmVideo(project, this.talking);
+    this.calm = calmVideo(project);
+    this.synthetic = isSynthetic(project);
     this.length = duration(project);
     this.shownCues = project.tracks.cue?.hidden ? [] : this.cues;
     this.shownTitles = project.tracks.title?.hidden ? [] : project.titles;
@@ -111,31 +108,10 @@ export class Scene {
   }
 
   /**
-   * «Gapirtirish» yoqilgan rasmning t vaqtdagi harakatlangan nusxasi (rasm
-   * o‘lchamida). Yuz belgilanmagan bo‘lsa null — asl rasm chiziladi.
-   * Ko‘rish ham, eksport ham shu funksiyadan foydalanadi. `cut` — foni
-   * ajratilgan nusxa: berilsa, natija ham shaffof bo‘ladi.
-   */
-  animatedImage(clip: Clip, t: number, cut?: ImageBitmap): HTMLCanvasElement | null {
-    const asset = this.assets.get(clip.assetId);
-    if (asset?.kind !== 'image' || !asset.face) return null;
-    if (!this.talking.has(clip.id)) return null;
-    const bitmap = cut ?? this.media.get(asset.id)?.bitmap;
-    if (!bitmap) return null;
-    // ovoz hali dekodlanmagan bo‘lsa, keyingi kadrda qayta hisoblanadi
-    if (!this.speech || this.speech.pending) {
-      this.speech = buildSpeech(this.project, (id) => this.media.get(id)?.decoded, this.placed, this.cues);
-    }
-    // emotsiyalar butun vaqt chizig‘ida: kliplar o‘tishida ham sakramaydi
-    const face = expressionAt(this.speech.moods, t);
-    return this.talker.draw({ ...asset, face: asset.face }, bitmap, this.speech, t, face, !!cut);
-  }
-
-  /**
    * «Fon» yoqilgan bo‘lsa — fon ustidagi personaj, kadr o‘lchamida.
    * Fon tegmaydigan klipda (video, yuzsiz rasm, hali ajratilmagan) null.
    */
-  private backdropFrame(clip: Clip, asset: Asset, t: number, slot: number, width: number, height: number): OffscreenCanvas | null {
+  private backdropFrame(asset: Asset, slot: number, width: number, height: number): OffscreenCanvas | null {
     const { backdrop, aspect } = this.project;
     if (!backdrop || asset.kind !== 'image' || asset.backdrop) return null;
     const plate = plateOf(backdrop, this.media);
@@ -149,8 +125,7 @@ export class Scene {
       const face = faceBox(auto);
       center = face.x + face.w / 2;
     } else if (manualFace(asset.face)) center = asset.face.points.reduce((n, p) => n + p.x, 0) / asset.face.points.length;
-    const source = this.animatedImage(clip, t, cut.bitmap) ?? cut.bitmap;
-    const person = { source, width: cut.bitmap.width, height: cut.bitmap.height, box: cut.box, center };
+    const person = { source: cut.bitmap, width: cut.bitmap.width, height: cut.bitmap.height, box: cut.box, center };
     return this.painter.compose(slot, backdrop, aspect, width, height, plate, person);
   }
 
@@ -222,16 +197,15 @@ export class Scene {
       const asset = this.assets.get(clip.assetId);
       if (!asset || project.tracks.main?.hidden) return null;
       const bitmap = asset.kind === 'image' ? this.media.get(asset.id)?.bitmap : undefined;
-      const composed = this.backdropFrame(clip, asset, t, slot, width, height);
-      // zoom, rang va o‘tishlar asl rasm o‘rniga harakatlangan nusxani oladi
+      const composed = this.backdropFrame(asset, slot, width, height);
       const found: Picture | null = composed ? { source: composed, width, height }
-        : bitmap ? { source: this.animatedImage(clip, t) ?? bitmap, width: bitmap.width, height: bitmap.height } : picture(clip.id, asset);
+        : bitmap ? { source: bitmap, width: bitmap.width, height: bitmap.height } : picture(clip.id, asset);
       if (!found) return null;
       const progress = Math.max(0, Math.min(1, (t - p.start) / clip.duration));
-      // gapirayotgan rasm faqat butun video zoomi bilan yaqinlashadi
-      const motion = this.talking.has(clip.id) ? 'none' : clip.motion;
+      const { motion } = clip;
       const own = motion === 'zoomIn' ? 1 + 0.14 * progress : motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
-      const zoom = this.calm ? own * videoZoom(t, this.length) : own;
+      // montaj kadrining o‘z zoomi bor: ustiga butun video zoomi qo‘shilmaydi
+      const zoom = this.calm && !clip.keys?.length ? own * videoZoom(t, this.length) : own;
       const lut = clip.color.lut ? (this.media.get(clip.color.lut)?.lut ?? null) : null;
       const anim = animated(clip, Math.max(0, Math.min(clip.duration, t - p.start)));
       let { transform } = anim;
@@ -287,11 +261,12 @@ export class Scene {
     }
     const logoImage = project.logo ? (this.media.get(project.logo.assetId)?.bitmap ?? null) : null;
     const subtitle = subtitleStyle(project);
-    const key = overlayKey(this.shownCues, t, subtitle, logoImage ? project.logo : null, width, height, this.shownTitles, this.motion);
+    const badge = this.synthetic ? AI_BADGE : '';
+    const key = overlayKey(this.shownCues, t, subtitle, logoImage ? project.logo : null, width, height, this.shownTitles, this.motion) + badge;
     if (key !== this.overlayState.key) {
       this.overlayState = {
         key,
-        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.shownCues, subtitle, project.logo, logoImage, this.shownTitles, this.motion),
+        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.shownCues, subtitle, project.logo, logoImage, this.shownTitles, this.motion, badge),
       };
     }
     if (this.overlayState.drawn) {

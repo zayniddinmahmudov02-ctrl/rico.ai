@@ -2,7 +2,6 @@
 import { duration } from '../core/timeline';
 import { bitrateFor, exportVideo, type Fps, type Quality, type Short } from '../export/export';
 import { outputSize } from '../render/scene';
-import { hasFace } from '../face/face';
 import type { Ctx, Report } from './context';
 import { button, clock, field, h, select } from './dom';
 
@@ -71,7 +70,6 @@ export function exportDialog(ctx: Ctx) {
     return `${s.width}×${s.height} · ${fps} kadr/s · H.264 + AAC · ${clock(total)} · taxminan ${Math.ceil((total * bits) / 8e6)} MB`;
   };
   const info = h('p', { class: 'hint' }, size());
-  const unmarked = project.clips.some((c) => c.talk && !hasFace(project.assets.find((a) => a.id === c.assetId)?.face));
   const view = progressView();
   view.element.hidden = true;
   const result = h('div', { class: 'result' });
@@ -95,9 +93,8 @@ export function exportDialog(ctx: Ctx) {
   const stop = button('Bekor qilish', () => abort?.abort(), { id: 'cancelExport', hidden: true });
   const close = button('Yopish', () => dialog.close(), { id: 'closeExport' });
 
-  const warning = unmarked ? h('p', { class: 'warn', role: 'alert' }, '⚠ «Gapirtirish» yoqilgan klipda yuz topilmadi — u qimirlamaydi.') : '';
   const dialog = modal('Eksport', field('O‘lcham', quality), field('Kadr tezligi', rate), field('Sifat', bitrate), info,
-    h('p', { class: 'hint' }, 'Suv belgisi qo‘yilmaydi.'), warning, view.element, result, h('div', { class: 'row end' }, close, stop, start));
+    h('p', { class: 'hint' }, 'Suv belgisi qo‘yilmaydi; AI ovoz yoki taqdimotchi bo‘lsa, kadrda «AI taqdimotchi» yozuvi turadi.'), view.element, result, h('div', { class: 'row end' }, close, stop, start));
   dialog.addEventListener('cancel', (e) => {
     if (abort) e.preventDefault();
   });

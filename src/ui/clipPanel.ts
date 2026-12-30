@@ -1,25 +1,25 @@
 /** «Klip» bo‘limi: tanlangan klip, ustki element, ovoz, effekt yoki subtitr sozlamalari. */
+import { animateClip, applyAnimated } from '../avatar/animate';
+import { loadSettings, modelsFor } from '../avatar/settings';
 import { animated, change as changeKeys } from '../core/keys';
 import { removeOverlay, shiftLayer } from '../core/layers';
 import { removeItem } from '../core/ops';
 import { sourceLength } from '../core/speed';
 import { moveClip, place, placeCues, removeClip, setAudioRole } from '../core/timeline';
 import {
-  defaultTransform, type Asset, type AudioClip, type Clip, type Effect, type EffectId, type EmotionId, type Mood, type MotionType,
-  type Overlay, type TransitionType, type Transform,
+  defaultTransform, type Asset, type AudioClip, type Clip, type Effect, type EffectId, type MotionType, type Overlay,
+  type TransitionType, type Transform,
 } from '../core/types';
-import { EMOTIONS } from '../face/emotions';
-import { timelineMoods, type TimedMood } from '../talk/mood';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
 import { duplicateSelected, mergeSelected, splitSelected } from './actions';
 import { retimeCue } from '../features/captions';
-import { autoFace, faceWarnings, hasFace, manualFace, talkingClips, talks, voicedClips } from '../face/face';
+import { autoFace, faceWarnings, hasFace } from '../face/face';
 import { outputSize } from '../render/scene';
 import { sticker, STICKER_WIDTH } from '../render/stickers';
 import { CROP_MAX, type Size } from '../render/transform';
 import { EFFECTS, effectLabel } from '../render/effects';
-import { faceThumb, markFace } from './faces';
+import { faceThumb } from './faces';
 import { blendField, chromaSection, keySection, localOf, maskSection, section } from './lookSections';
 import { audioSection, smartSection, voiceControls } from './smartSections';
 import { speedSection } from './speedSection';
@@ -93,10 +93,9 @@ export class ClipPanel implements Panel {
       change();
       store.commit();
     };
-    const talking = talkingClips(project).has(clip.id);
     return [
       h('h3', {}, clip.freeze ? `❄ ${asset.name}` : asset.name),
-      ...(asset.kind === 'image' ? this.talk(clip, asset) : []),
+      ...(asset.kind === 'image' ? this.presenter(clip, asset) : []),
       asset.kind === 'image' || clip.freeze
         ? slider('Davomiylik', clip.duration, {
           min: 0.5, max: Math.max(15, Math.ceil(clip.duration)), step: 0.1, format: seconds,
@@ -117,8 +116,7 @@ export class ClipPanel implements Panel {
       asset.kind === 'video' && !clip.freeze ? smartSection(this.ctx, clip, asset) : null,
       asset.kind === 'video' && asset.hasAudio && !clip.freeze ? audioSection(this.ctx, clip) : null,
       field('Harakat', select<MotionType>([['none', 'Yo‘q'], ['zoomIn', 'Sekin yaqinlashish'], ['zoomOut', 'Sekin uzoqlashish']], clip.motion,
-        (v) => set(() => (clip.motion = v)), { id: 'motion', disabled: talking })),
-      talking ? h('p', { class: 'hint' }, 'Gapiruvchi rasmda butun video bo‘ylab bitta sekin zoom (1,00 → 1,05) ishlaydi.') : null,
+        (v) => set(() => (clip.motion = v)), { id: 'motion', disabled: !!clip.keys?.length })),
       field('O‘tish (oldingi klipdan)', select(TRANSITION_OPTIONS, clip.transition.type,
         (v) => set(() => (clip.transition.type = v)), { id: 'transition', disabled: index === 0 })),
       clip.transition.type !== 'none' && index > 0 ? slider('O‘tish vaqti', clip.transition.duration, {
@@ -270,83 +268,29 @@ export class ClipPanel implements Panel {
     ];
   }
 
-  private talk(clip: Clip, asset: Asset): (Node | null)[] {
-    const { store, player } = this.ctx;
-    const { project } = store;
+  /** Yuzli rasm klipi: shu paytdagi nutq bilan AI video yaratish. */
+  private presenter(clip: Clip, asset: Asset): (Node | null)[] {
+    if (!hasFace(asset.face)) return [];
     const auto = autoFace(asset.face);
-    const marked = manualFace(asset.face);
-    const ready = hasFace(asset.face);
-    const missing = 'Yuz topilmadi — rasm qimirlamaydi. «Yuzni belgilash»da 5 nuqtani bosing.';
-
-    // klip vaqtida ovoz va subtitr bormi
-    const placed = place(project.clips);
-    const host = placed.find((p) => p.clip.id === clip.id)!;
-    const overlaps = (x: { start: number; end: number }) => x.start < host.end - 0.05 && x.end > host.start + 0.05;
-    const voiced = voicedClips(project, placed).has(clip.id);
-    const titled = placeCues(project, placed).some(overlaps);
-    const on = ready ? talks(clip, asset.face, voiced) : !!clip.talk;
-    const warning = !on ? null
-      : !ready ? missing
-        : !voiced ? 'Bu klipda nutq yo‘q — og‘iz ochilmaydi, faqat ko‘z va bosh qimirlaydi.'
-          : !titled ? 'Bu klipda subtitr yo‘q — og‘iz ovozga qarab taxminiy qimirlaydi.' : null;
-    const warn = (text: string) => h('p', { class: 'warn', role: 'alert' }, `⚠ ${text}`);
-
     return [
-      checkbox('Gapirtirish', on, (v) => {
-        clip.talk = v;
-        store.commit();
-        if (v && !ready) this.ctx.toast(missing, true);
-      }),
-      auto ? h('p', { class: 'hint', id: 'faceFound' }, '✓ Yuz avtomatik topildi.') : null,
+      button('🎬 AI bilan gapirtirish', () => void this.animate(clip.id, asset), { class: 'wide primary', id: 'animateClip' }),
+      h('p', { class: 'hint' }, 'Shu klip vaqtidagi nutqdan taqdimotchi videosi yaratiladi (klip 8 soniyagacha).'),
       auto && asset.face!.found!.length > 1 ? this.faces(asset) : null,
-      warning ? warn(warning) : null,
-      ...(auto ? faceWarnings(auto).map(warn) : []),
-      // qo‘lda belgilash faqat yuz topilmaganda
-      auto ? null : button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', () => markFace(this.ctx, asset), { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
-      ready ? field('Tish va til', select([['erkak', 'Erkak'], ['ayol', 'Ayol']], asset.face!.gender,
-        (v) => { asset.face!.gender = v; store.commit(); }, { id: 'gender' })) : null,
-      ready ? this.mood(clip, host.start) : null,
-      ready && on ? checkbox('Sinov rejimi', player.talker.debug, (v) => player.setDebug(v)) : null,
+      ...(auto ? faceWarnings(auto).map((text) => h('p', { class: 'warn', role: 'alert' }, `⚠ ${text}`)) : []),
     ];
   }
 
-  /**
-   * Yuz ifodasi: butun klip uchun yoki har gapga alohida. «Avto» — subtitr
-   * matnidan tanlanadi.
-   */
-  private mood(clip: Clip, start: number): Node {
-    const { store, player } = this.ctx;
-    const { project } = store;
-    const placed = place(project.clips);
-    const used = new Set((clip.mood ?? []).map((m) => m.emotion));
-    const mixed = used.size > 1;
-    const emotions: [string, string][] = EMOTIONS.map((e) => [e.id, e.label]);
-    const options: [string, string][] = [['', 'Avto (matndan)'], ...emotions];
-    if (mixed) options.unshift(['aralash', 'Aralash (har gapda)']);
-    /** ifoda ko‘rinadigan joyga o‘tish */
-    const show = (at: number) => player.seek(start + Math.max(0, Math.min(clip.duration - 0.05, at)));
-    const whole = field('Mimika', select(options, mixed ? 'aralash' : ([...used][0] ?? ''), (v) => {
-      if (v === 'aralash') return;
-      if (!v) delete clip.mood;
-      else clip.mood = [{ at: clip.in, emotion: v as EmotionId, strength: 0.6 }];
-      if (v && v !== 'neytral') clip.talk = true;
-      store.commit();
-      // ifoda klip boshida asta paydo bo‘ladi
-      const inside = player.time - start;
-      if (inside < 0.6 || inside > clip.duration) show(Math.min(0.9, clip.duration / 2));
-    }, { id: 'mood' }));
-
-    const moods = timelineMoods(placed, placeCues(project, placed)).filter((m) => m.clip === clip.id && m.text);
-    if (!moods.length) return whole;
-    const plain = ({ t: _t, clip: _clip, ...mood }: TimedMood): Mood => mood;
-    return h('div', { class: 'moods' }, whole, ...moods.map((mood, i) => h('div', { class: 'line' },
-      h('p', {}, mood.text!),
-      select(emotions, mood.emotion, (v) => {
-        clip.mood = moods.map((m, k) => (k === i ? { ...plain(m), emotion: v as EmotionId, strength: 0.6 } : plain(m)));
-        clip.talk = true;
-        store.commit();
-        show(mood.t - start + 0.6);
-      }, { 'aria-label': `${i + 1}-gap emotsiyasi` }))));
+  private async animate(clipId: string, asset: Asset) {
+    const { store, media, player } = this.ctx;
+    const { script } = store.project;
+    if (!asset.character && !script.consent?.includes(asset.id)) {
+      if (!confirm('Bu rasm o‘zingiznikimi yoki undagi odamdan ruxsat olganmisiz? Rasm va ovoz video yaratish uchun siz ulagan serverga yuboriladi.')) return;
+      store.update((p) => (p.script.consent = [...(p.script.consent ?? []), asset.id]));
+    }
+    player.pause();
+    const made = await this.ctx.job('AI taqdimotchi', (report, signal) =>
+      animateClip(store.project, media, clipId, modelsFor(loadSettings()), report, signal));
+    if (made) store.update((p) => applyAnimated(p, clipId, made));
   }
 
   /** Rasmda bir nechta yuz bo‘lsa, gapiradiganini tanlash. */

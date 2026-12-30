@@ -1,7 +1,6 @@
 /** Ssenariyni sahnalarga bo‘lish va sahnalardan vaqt chizig‘ini qurish. Toza funksiyalar. */
-import { hasFace } from '../face/face';
 import { speechRanges } from '../audio/analyze';
-import { defaultColor, uid, type Asset, type Mood, type Project, type Word } from '../core/types';
+import { defaultColor, uid, type Asset, type Keyframe, type Mood, type Project, type Word } from '../core/types';
 import { distribute, groupWords } from './captions';
 import { normalizeForSpeech } from './uznum';
 
@@ -100,20 +99,25 @@ export interface Narration {
   parts: Float32Array[];
 }
 
-/** Sahna gaplarining ovozini birlashtiradi va so‘z vaqtlarini hisoblaydi. */
-export function assemble(sentences: { text: string; audio: Float32Array }[], rate = VOICE_RATE): Narration {
-  const parts = sentences.map((s) => ({ text: s.text, audio: trimSilence(s.audio, rate) }));
-  const gap = Math.round(GAP * rate);
-  const samples = new Float32Array(parts.reduce((n, p) => n + p.audio.length, 0) + gap * Math.max(0, parts.length - 1));
+/**
+ * Sahna gaplarining ovozini birlashtiradi va so‘z vaqtlarini hisoblaydi. `pause` —
+ * gapdan keyingi jimlik; `trimmed` — chetdagi jimlik allaqachon kesilgan.
+ */
+export function assemble(
+  sentences: { text: string; audio: Float32Array; pause?: number }[], rate = VOICE_RATE, trimmed = false,
+): Narration {
+  const parts = sentences.map((s) => ({ ...s, audio: trimmed ? s.audio : trimSilence(s.audio, rate) }));
+  const gaps = parts.map((p, i) => (i + 1 < parts.length ? Math.round((p.pause ?? GAP) * rate) : 0));
+  const samples = new Float32Array(parts.reduce((n, p, i) => n + p.audio.length + gaps[i], 0));
   const words: Word[] = [];
   const starts: number[] = [];
   let at = 0;
-  for (const part of parts) {
+  parts.forEach((part, i) => {
     starts.push(at / rate);
     samples.set(part.audio, at);
     words.push(...distribute(part.text, at / rate, (at + part.audio.length) / rate, weight));
-    at += part.audio.length + gap;
-  }
+    at += part.audio.length + gaps[i];
+  });
   return { samples, words, starts, parts: parts.map((p) => p.audio) };
 }
 
@@ -124,13 +128,27 @@ export interface BuiltScene {
   words: Word[];
   /** yuz ifodasi; `at` — ovoz boshidan, soniya */
   mood?: Mood[];
+  /** ovozgacha jimlik va kadr davomiyligi; berilmasa odatdagi sahna */
+  lead?: number;
+  duration?: number;
+  /** kadr o‘lchami (sekin zoom); berilsa kadrlar orasida keskin almashinuv bo‘ladi */
+  keys?: Keyframe[];
 }
 
 /** AI yaratgan fayllar: almashtirilganda kutubxonada to‘planib qolmasin */
-export const GENERATED = /^ai-(ovoz|fon)-/;
+export const GENERATED = /^ai-(ovoz|fon|taqdimotchi|slayd|musiqa)-/;
 
-export function applyScenes(project: Project, scenes: BuiltScene[], replace: boolean): void {
-  for (const asset of scenes.flatMap((s) => [s.media, s.voice])) {
+/** Videoda AI yaratgan taqdimotchi yoki AI ovoz bormi: bo‘lsa, «AI taqdimotchi» belgisi qo‘yiladi. */
+export function isSynthetic(project: Project): boolean {
+  const used = new Set([...project.clips, ...project.audio].map((x) => x.assetId));
+  return project.assets.some((a) => used.has(a.id) && /^ai-(ovoz|taqdimotchi)-/.test(a.name));
+}
+
+/** fon musiqasi balandligi (nutq paytida yana pasayadi) */
+const MUSIC_VOLUME = 0.5;
+
+export function applyScenes(project: Project, scenes: BuiltScene[], replace: boolean, music?: Asset | null): void {
+  for (const asset of [...scenes.flatMap((s) => [s.media, s.voice]), ...(music ? [music] : [])]) {
     if (!project.assets.some((a) => a.id === asset.id)) project.assets.push(asset);
   }
   if (replace) {
@@ -138,32 +156,39 @@ export function applyScenes(project: Project, scenes: BuiltScene[], replace: boo
     project.cues = [];
     project.audio = project.audio.filter((a) => a.role !== 'voice');
     const used = new Set([
-      ...scenes.flatMap((s) => [s.media.id, s.voice.id]), ...project.audio.map((a) => a.assetId), project.logo?.assetId,
+      ...scenes.flatMap((s) => [s.media.id, s.voice.id]), ...project.audio.map((a) => a.assetId), project.logo?.assetId, music?.id,
     ]);
     project.assets = project.assets.filter((a) => used.has(a.id) || !GENERATED.test(a.name));
   }
 
-  scenes.forEach(({ media, voice, words, mood }) => {
+  scenes.forEach(({ media, voice, words, mood, lead = LEAD, duration, keys }) => {
     const id = uid();
+    const montage = !!keys;
     project.clips.push({
       id, assetId: media.id, in: 0,
-      duration: Math.max(MIN_SCENE, LEAD + voice.duration + TAIL),
+      duration: duration ?? Math.max(MIN_SCENE, lead + voice.duration + TAIL),
       // sahna videosining o‘z ovozi AI ovozga xalaqit bermasin
-      volume: 0, fit: 'auto',
+      volume: 0, fit: montage ? 'cover' : 'auto',
       // har sahnada yaqinlashib-uzoqlashish yo‘q: butun video bitta sekin zoom bilan (render/scene.ts)
       motion: 'none',
-      transition: { type: project.clips.length ? 'fade' : 'none', duration: TRANSITION },
+      transition: { type: project.clips.length && !montage ? 'fade' : 'none', duration: TRANSITION },
       color: defaultColor(),
-      // yuzi belgilangan rasm darhol gapiradi
-      ...(hasFace(media.face) ? { talk: true } : {}),
-      // har ifoda o‘z gapi bilan birga (yuz undan 0,2 s oldin o‘zgara boshlaydi)
-      ...(mood?.length ? { mood: mood.map((m) => ({ ...m, at: m.at + LEAD })) } : {}),
+      ...(keys ? { keys } : {}),
+      // har ifoda o‘z gapi bilan birga
+      ...(mood?.length ? { mood: mood.map((m) => ({ ...m, at: m.at + lead })) } : {}),
     });
     project.audio.push({
-      id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: LEAD, in: 0, duration: voice.duration,
+      id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: lead, in: 0, duration: voice.duration,
       volume: 1, fadeIn: 0, fadeOut: 0, loop: false,
     });
-    const timed = words.map((w) => ({ text: w.text, start: w.start + LEAD, end: w.end + LEAD }));
+    const timed = words.map((w) => ({ text: w.text, start: w.start + lead, end: w.end + lead }));
     for (const group of groupWords(timed)) project.cues.push({ id: uid(), anchor: id, words: group });
   });
+
+  if (music && !project.audio.some((a) => a.role === 'music')) {
+    project.audio.push({
+      id: uid(), assetId: music.id, role: 'music', anchor: null, start: 0, in: 0, duration: music.duration,
+      volume: MUSIC_VOLUME, fadeIn: 0.5, fadeOut: 1.5, loop: true,
+    });
+  }
 }

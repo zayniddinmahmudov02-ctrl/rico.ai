@@ -1,4 +1,4 @@
-/** «Matndan video» bo‘limi: personaj yoki o‘z rasmingiz, ovoz, ssenariy, sahnalarga rasm va mimika. */
+/** «Matndan video» bo‘limi: personaj yoki o‘z rasmingiz, ovoz, ssenariy, montaj va taqdimotchi modeli. */
 import { character, CHARACTERS, DRESS, portraitUrl } from '../characters/catalog';
 import type { Asset, Dress, EmotionId, Project } from '../core/types';
 import { EMOTIONS } from '../face/emotions';
@@ -7,10 +7,11 @@ import { applyDress, characterAsset, dressAssets } from '../features/characters'
 import { applyScenes } from '../features/script';
 import { createScenes, pairScript, sceneMedia, scriptSentences, type SceneInput } from '../features/script2video';
 import { myVoices } from '../voice/picker';
+import { AvatarControls } from './avatarControls';
 import { ACCEPT } from './mediaPanel';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, pickFiles, select } from './dom';
-import { markFace, photoThumb } from './faces';
+import { photoThumb } from './faces';
 
 const MANNERS = [
   ['narrator/book', 'Hikoya (kitob)'], ['narrator/article', 'Maqola'], ['narrator/news', 'Yangiliklar'],
@@ -26,14 +27,6 @@ const MOODS = EMOTIONS.map((e) => [e.id, e.label] as const);
 /** «O‘z rasmim» uchun tanlasa bo‘ladigan rasmlar. */
 const photosOf = (project: Project): Asset[] => sceneMedia(project).filter((a) => a.kind === 'image' && !a.character);
 
-/** Tish to‘plami ovoz jinsiga mos bo‘lsin (keyin «Klip»da o‘zgartirsa bo‘ladi). */
-function matchTeeth(p: Project) {
-  const { voice, photo } = p.script;
-  const gender = character(voice)?.gender ?? { f1: 'ayol' as const, m1: 'erkak' as const }[voice];
-  const face = p.assets.find((a) => a.id === photo)?.face;
-  if (face && gender) face.gender = gender;
-}
-
 export class ScriptPanel implements Panel {
   element = h('div', { class: 'panel-body' });
   private picks: (string | null)[] = [];
@@ -47,10 +40,7 @@ export class ScriptPanel implements Panel {
   private voice = select([
     ...CHARACTERS.map((c) => [c.id, `${c.name} — ${c.age} yosh`] as [string, string]),
     ['f1', 'Ayol ovozi (rasmsiz)'], ['m1', 'Erkak ovozi (rasmsiz)'],
-  ], 'f1', (v) => this.ctx.store.update((p) => {
-    p.script.voice = v;
-    matchTeeth(p);
-  }), { id: 'voice' });
+  ], 'f1', (v) => this.ctx.store.update((p) => (p.script.voice = v)), { id: 'voice' });
   private manner = select(MANNERS, 'narrator/book', (v) => this.ctx.store.update((p) => (p.script.manner = v)), { id: 'manner' });
   private source = h('div', { class: 'dress', role: 'group', 'aria-label': 'Kim gapiradi' });
   private photos = h('div', { class: 'photos' });
@@ -61,6 +51,9 @@ export class ScriptPanel implements Panel {
   private heading = h('h3');
   private scenes = h('div', { class: 'list' });
   private create = button('✨ Video yaratish', () => void this.generate(), { class: 'primary wide', id: 'createVideo' });
+  private avatar: AvatarControls;
+  private consent = h('div', { class: 'consent' });
+  private montage = h('div', { class: 'montage' });
   private mine: ReturnType<typeof myVoices>;
   /** kartochkalar va rasmlar qaysi holat uchun chizilgan */
   private drawn = '';
@@ -68,6 +61,7 @@ export class ScriptPanel implements Panel {
 
   constructor(private ctx: Ctx) {
     this.mine = myVoices(ctx, this.voice);
+    this.avatar = new AvatarControls(ctx);
     this.text.addEventListener('input', () => {
       ctx.store.project.script.text = this.text.value;
       this.renderScenes();
@@ -97,9 +91,12 @@ export class ScriptPanel implements Panel {
       this.heading,
       h('p', { class: 'hint' }, 'Har sahna — bitta klip. Matn kattaligiga qarab ko‘pi bilan 3, 4 yoki 6 ta bo‘ladi: ortig‘i qo‘shni sahna bilan birlashadi.'),
       this.scenes,
+      this.avatar.element,
+      this.montage,
       checkbox('Vaqt chizig‘i almashtirilsin', this.replace, (v) => (this.replace = v)),
+      this.consent,
       this.create,
-      h('p', { class: 'hint' }, 'Ovoz shu kompyuterda yaratiladi. Birinchi safar ≈290 MB model yuklanadi (ovoz va og‘izni tovushga moslash). Raqamlar o‘zi so‘zga aylantiriladi.'),
+      h('p', { class: 'hint' }, 'Ovoz shu kompyuterda yaratiladi. Birinchi safar ≈290 MB model yuklanadi (ovoz va harflar vaqti). Raqamlar o‘zi so‘zga aylantiriladi.'),
     );
   }
 
@@ -115,6 +112,20 @@ export class ScriptPanel implements Panel {
     this.renderPhotos();
     this.renderCharacters();
     this.renderScenes();
+    this.renderMontage();
+  }
+
+  private renderMontage() {
+    const { script } = this.ctx.store.project;
+    const toggle = (label: string, key: 'slides' | 'music', id: string) => {
+      const box = checkbox(label, script[key] ?? true, (v) => this.ctx.store.update((p) => (p.script[key] = v)));
+      box.id = id;
+      return box;
+    };
+    this.montage.replaceChildren(
+      toggle('Narx, daraja va sayt uchun grafik kadr', 'slides', 'montageSlides'),
+      toggle('Sokin fon musiqasi (nutqda pasayadi)', 'music', 'montageMusic'),
+    );
   }
 
   /** «Personaj rasmi» yoki «O‘z rasmim»: yuklangan rasmga faqat ovoz va mimika beriladi. */
@@ -140,10 +151,9 @@ export class ScriptPanel implements Panel {
           class: a === chosen ? 'face on' : 'face', title: a.name, 'data-photo': a.id, 'aria-label': a.name, 'aria-pressed': String(a === chosen),
         })))] : []),
       button('＋ Rasm yuklash', () => void this.uploadPhoto(), { class: chosen ? 'wide' : 'wide primary', id: 'photoUpload' }),
-      ...(chosen && !hasFace(chosen.face) ? [
-        h('p', { class: 'warn', role: 'alert' }, '⚠ Bu rasmda yuz topilmadi. Yuzni o‘zingiz belgilang, aks holda rasm qimirlamaydi.'),
-        button('Yuzni belgilash', () => markFace(this.ctx, chosen), { class: 'wide primary', id: 'photoMark' }),
-      ] : [h('p', { class: 'hint' }, 'Rasmingiz tanlangan ovozda gapiradi, mimikalar ham shu rasmga qo‘llanadi. Old tomondan olingan, og‘zi yopiq yuz yaxshi chiqadi.')]),
+      chosen && !hasFace(chosen.face)
+        ? h('p', { class: 'warn', role: 'alert' }, '⚠ Bu rasmda yuz topilmadi. Old tomondan olingan, yuzi aniq ko‘ringan rasm tanlang.')
+        : h('p', { class: 'hint' }, 'Rasmingiz tanlangan ovozda gapiradi. Old tomondan olingan, og‘zi yopiq, yelkasi ko‘ringan rasm yaxshi chiqadi.'),
     );
   }
 
@@ -160,7 +170,6 @@ export class ScriptPanel implements Panel {
     this.ctx.store.update((p) => {
       if (id === undefined) delete p.script.photo;
       else p.script.photo = id;
-      matchTeeth(p);
     });
   }
 
@@ -201,7 +210,6 @@ export class ScriptPanel implements Panel {
       p.script.voice = p.script.voice === id ? character(id)!.voice.base : id;
       // sahnaga avval tanlangan rasm personaj o‘rnini bosib qo‘ymasin
       if (p.script.photo === undefined) this.picks = [];
-      matchTeeth(p);
     });
   }
 
@@ -243,6 +251,31 @@ export class ScriptPanel implements Panel {
     return { inputs: scenes.map((s, i) => ({ ...s, assetId: this.picks[i] ?? null })), matched, seconds };
   }
 
+  /** personaj bo‘lmagan, lekin gapiradigan rasmlar: ular uchun ruxsat so‘raladi */
+  private ownPhotos(inputs: SceneInput[]): Asset[] {
+    const { project } = this.ctx.store;
+    const { photo } = project.script;
+    const used = new Set(inputs.map((s) => s.assetId ?? photo));
+    return photosOf(project).filter((a) => used.has(a.id) && (a.id === photo || hasFace(a.face)));
+  }
+
+  private renderConsent(inputs: SceneInput[]) {
+    const own = this.ownPhotos(inputs);
+    const given = new Set(this.ctx.store.project.script.consent ?? []);
+    if (!own.length) return this.consent.replaceChildren();
+    const box = checkbox('Yuklangan rasm o‘zimniki yoki undagi odamdan ruxsat olganman', own.every((a) => given.has(a.id)), (v) =>
+      this.ctx.store.update((p) => {
+        const ids = new Set(p.script.consent ?? []);
+        for (const a of own) {
+          if (v) ids.add(a.id);
+          else ids.delete(a.id);
+        }
+        p.script.consent = [...ids];
+      }));
+    box.id = 'consent';
+    this.consent.replaceChildren(box);
+  }
+
   private renderScenes() {
     const { project } = this.ctx.store;
     const { inputs, matched, seconds } = this.inputs();
@@ -255,6 +288,7 @@ export class ScriptPanel implements Panel {
     const length = Math.round(seconds);
     this.heading.textContent = `Sahnalar (${inputs.length})${inputs.length ? ` · ≈${length} s` : ''}`;
     this.create.disabled = !inputs.length;
+    this.renderConsent(inputs);
     this.scenes.replaceChildren(
       ...(matched ? [] : [h('p', { class: 'warn', role: 'alert' }, '⚠ Ekran va ovoz matnidagi gaplar soni har xil — juftliklarni tekshiring.')]),
       ...(inputs.length && length > 60
@@ -301,13 +335,20 @@ export class ScriptPanel implements Panel {
     if (photo !== undefined && !photosOf(store.project).some((a) => a.id === photo) && inputs.some((s) => !store.project.assets.some((a) => a.id === s.assetId))) {
       return this.ctx.toast('Avval gapiradigan rasmni yuklang («O‘z rasmim»).', true);
     }
+    const given = new Set(store.project.script.consent ?? []);
+    if (this.ownPhotos(inputs).some((a) => !given.has(a.id))) {
+      return this.ctx.toast('Avval rasmni ishlatishga ruxsatingiz borligini tasdiqlang.', true);
+    }
     if (this.replace && store.project.clips.length && !confirm('Vaqt chizig‘idagi kliplar va subtitrlar almashtiriladi. Davom etilsinmi?')) return;
-    const built = await this.ctx.job('Matndan video', (report, signal) => createScenes(store.project, media, inputs, report, signal));
-    if (!built?.length) return;
+    const { slides = true, music = true } = store.project.script;
+    const made = await this.ctx.job('Matndan video', (report, signal) =>
+      createScenes(store.project, media, inputs, report, signal, { models: this.avatar.models(), slides, music }));
+    if (!made?.scenes.length) return;
     player.pause();
-    store.update((p) => applyScenes(p, built, this.replace));
+    store.update((p) => applyScenes(p, made.scenes, this.replace, made.music));
     player.seek(0);
-    const rough = built.some((b) => !b.voice.align);
-    this.ctx.toast(`Video tayyor: ${built.length} ta sahna.${rough ? ' Moslash modeli ochilmadi — og‘iz harakati taxminiy.' : ''}`);
+    const rough = made.scenes.some((b) => !b.voice.align) ? ['Moslash modeli ochilmadi — subtitr vaqtlari taxminiy.'] : [];
+    const notes = [...made.warnings, ...rough];
+    this.ctx.toast(`Video tayyor: ${made.scenes.length} ta kadr.${notes.length ? ` ${notes.join(' ')}` : ''}`, notes.length > 0);
   }
 }

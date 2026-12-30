@@ -17,7 +17,6 @@ import { loadFonts } from '../render/fonts';
 import { PersonCutter } from '../render/cutbg';
 import { outputSize, overlayTime, Scene, sourceTime, type Picture } from '../render/scene';
 import { hits, type Size, type View } from '../render/transform';
-import { Talker } from '../talk/talker';
 
 const CHUNK = 9600;          // 0,2 s
 const AHEAD = SR * 0.8;
@@ -27,11 +26,8 @@ export class Player {
   playing = false;
   onTime: () => void = () => {};
   onState: () => void = () => {};
-  /** sinov rejimi qiymatlari o‘zgarganda */
-  onDebug: (info: string) => void = () => {};
   /** kadr chizilgach */
   onFrame: () => void = () => {};
-  readonly talker = new Talker();
   readonly cutter = new PersonCutter();
 
   private compositor: Compositor;
@@ -52,8 +48,7 @@ export class Player {
 
   constructor(canvas: HTMLCanvasElement, private getProject: () => Project, private media: Media) {
     this.compositor = new Compositor(canvas);
-    this.scene = new Scene(getProject(), media, this.talker, this.painter, this.cutter);
-    this.talker.onReady = () => this.redraw();
+    this.scene = new Scene(getProject(), media, this.painter, this.cutter);
     this.cutter.onReady = () => this.redraw();
     this.resize();
     const loop = () => {
@@ -82,7 +77,7 @@ export class Player {
 
   /** Loyiha o‘zgardi. `audio` — ovoz rejasi ham qayta tuzilsin. */
   invalidate(audio = true) {
-    this.scene = new Scene(this.getProject(), this.media, this.talker, this.painter, this.cutter);
+    this.scene = new Scene(this.getProject(), this.media, this.painter, this.cutter);
     this.resize();
     this.dirty = true;
     // shrift yuklangach yozuvlar to‘g‘ri harflar bilan qayta chiziladi
@@ -96,12 +91,6 @@ export class Player {
 
   redraw() {
     this.dirty = true;
-  }
-
-  setDebug(on: boolean) {
-    this.talker.debug = on;
-    this.talker.info = '';
-    this.redraw();
   }
 
   async play() {
@@ -327,9 +316,7 @@ export class Player {
       || overlaysAt(this.getProject(), this.time).some((o) => loading(o.id, o.assetId));
     if (waiting && !force) return;
     this.dirty = false;
-    this.talker.info = '';
     this.scene.draw(this.compositor, this.time, this.picture);
     this.onFrame();
-    this.onDebug(this.talker.debug ? this.talker.info || 'Kursor ostida gapiradigan rasm yo‘q' : '');
   }
 }

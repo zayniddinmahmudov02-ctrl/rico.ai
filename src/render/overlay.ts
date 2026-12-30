@@ -1,12 +1,13 @@
 /** Subtitr, yozuv, logo va motion grafika qatlami (Canvas2D). O‘lcham — chiqish kadri o‘lchami. */
 import type { PlacedCue } from '../core/timeline';
+import { glue } from '../features/captions';
 import type { Logo, SubtitlePreset, SubtitleStyle, TextAnimation, Title } from '../core/types';
 import { drawMotionCue } from '../motion/captions';
 import { backOut } from '../motion/draw';
 import { drawGraphics } from '../motion/graphics';
 import type { MotionFrame } from '../motion/plan';
 import { fontCss } from './fonts';
-import { wrapWords } from './wrap';
+import { chunk, wrapWords } from './wrap';
 
 export const SUBTITLE_PRESETS: { id: SubtitlePreset; label: string }[] = [
   { id: 'klassik', label: 'Klassik' },
@@ -49,7 +50,7 @@ export function activeCue(cues: PlacedCue[], t: number): { cue: PlacedCue; word:
 
 /** Subtitr bloki markazining balandligi, kadr ulushida. */
 export const subtitleHeight = (style: SubtitleStyle, portrait: boolean): number =>
-  style.y ?? (style.position === 'top' ? 0.16 : style.position === 'middle' ? 0.5 : portrait ? 0.77 : 0.85);
+  style.y ?? (style.position === 'top' ? 0.16 : style.position === 'middle' ? 0.5 : portrait ? 0.69 : 0.85);
 
 export const activeTitles = (titles: Title[], t: number): Title[] =>
   titles.filter((x) => x.text.trim() && t >= x.start - 1e-6 && t < x.start + x.duration - 1e-6);
@@ -130,7 +131,7 @@ function animate(ctx: Ctx, kind: TextAnimation | undefined, progress: number, wi
 export function drawOverlay(
   ctx: Ctx, width: number, height: number, t: number,
   cues: PlacedCue[], style: SubtitleStyle, logo: Logo | null, logoImage: ImageBitmap | null, titles: Title[] = [],
-  motion: MotionFrame | null = null,
+  motion: MotionFrame | null = null, badge = '',
 ): boolean {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -181,6 +182,10 @@ export function drawOverlay(
     ctx.restore();
     drawn = true;
   }
+  if (badge) {
+    drawBadge(ctx, width, height, badge);
+    drawn = true;
+  }
   const active = activeCue(cues, t);
   if (active) {
     drawCue(ctx, width, height, t, active.cue, active.word, style);
@@ -190,7 +195,36 @@ export function drawOverlay(
   return drawn;
 }
 
-function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: PlacedCue, active: number, style: SubtitleStyle) {
+/** AI yaratgan videoga qo‘yiladigan belgi (kadr tepasida, Reels sarlavhasidan pastda). */
+export const AI_BADGE = 'AI taqdimotchi';
+
+function drawBadge(ctx: Ctx, width: number, height: number, text: string) {
+  const size = Math.round(Math.min(width, height) * 0.028);
+  const x = Math.min(width, height) * 0.045;
+  const y = height * 0.095;
+  ctx.save();
+  ctx.font = fontCss(undefined, size, 700);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(8, 10, 16, 0.55)';
+  ctx.beginPath();
+  ctx.roundRect(x, y - size * 0.9, ctx.measureText(text).width + size * 1.2, size * 1.8, size * 0.9);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.fillText(text, x + size * 0.6, y);
+  ctx.restore();
+}
+
+/** narx va raqamlar bo‘linmaydi: ular bitta so‘z kabi chiziladi */
+function joined(cue: PlacedCue, active: number): { cue: PlacedCue; active: number } {
+  const units = glue(cue.words);
+  let at = 0;
+  const current = units.findIndex((u) => (at += u.parts) > active);
+  return { cue: { ...cue, words: units }, active: Math.max(0, current) };
+}
+
+function drawCue(ctx: Ctx, width: number, height: number, t: number, source: PlacedCue, word: number, style: SubtitleStyle) {
+  const { cue, active } = joined(source, word);
   if (style.preset.startsWith('m-')) {
     drawMotionCue(ctx, width, height, t, cue, active, style, subtitleHeight(style, height > width));
     return;
@@ -205,19 +239,27 @@ function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: Placed
   ctx.lineCap = 'round';
 
   // «Katta» uslubida bir vaqtda ko‘pi bilan 3 so‘z
-  const from = big ? Math.floor(active / 3) * 3 : 0;
-  const words = cue.words.slice(from, big ? from + 3 : undefined).map((w) => (big ? w.text.toUpperCase() : w.text));
+  const [from, to] = big ? chunk(cue.words.length, 3).find(([, end]) => active < end)! : [0, cue.words.length];
+  const words = cue.words.slice(from, to).map((w) => (big ? w.text.toUpperCase() : w.text));
   const current = active - from;
 
-  const maxWidth = width * 0.86;
+  // chetlar bo‘sh: Reels tugmalari yozuvni yopmaydi
+  const maxWidth = width * 0.8;
   // juda uzun bitta so‘z kadrdan chiqmasin: shrift kichraytiriladi
   const widest = Math.max(...words.map((text) => ctx.measureText(text).width));
   if (widest > maxWidth) {
     size = Math.floor((size * maxWidth) / widest);
     ctx.font = fontCss(style.font, size, weight);
   }
-  const space = ctx.measureText(' ').width * (style.preset === 'quti' ? 1.6 : 1.1);
-  const lines = wrapWords(ctx, words, maxWidth, space);
+  let space = ctx.measureText(' ').width * (style.preset === 'quti' ? 1.6 : 1.1);
+  let lines = wrapWords(ctx, words, maxWidth, space);
+  // ko‘pi bilan 2 qator: sig‘masa shrift kichrayadi
+  while (lines.length > 2 && size > 12) {
+    size = Math.floor(size * 0.92);
+    ctx.font = fontCss(style.font, size, weight);
+    space = ctx.measureText(' ').width * (style.preset === 'quti' ? 1.6 : 1.1);
+    lines = wrapWords(ctx, words, maxWidth, space);
+  }
 
   const lineHeight = size * 1.3;
   const block = lines.length * lineHeight;
@@ -276,12 +318,8 @@ function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: Placed
           ctx.fillText(word.text, x, y);
           break;
         default: {
+          // ajratish faqat rang bilan: so‘zlar orasi o‘zgarmaydi
           const emphasis = on && style.preset !== 'klassik';
-          if (emphasis) {
-            ctx.translate(x + word.width / 2, y);
-            ctx.scale(1.08, 1.08);
-            ctx.translate(-(x + word.width / 2), -y);
-          }
           outline(ctx, word.text, x, y, size);
           ctx.fillStyle = emphasis ? style.highlight : '#ffffff';
           ctx.fillText(word.text, x, y);

@@ -1,51 +1,10 @@
-/** Tabiiy yuz: og‘iz shakllari, moslashtirish, avtomatik emotsiya, ko‘z, bosh, qosh va zoom. */
+/** Moslashtirish, avtomatik emotsiya, ekran va ovoz matni, zoom. */
 import { describe, expect, it } from 'vitest';
-import type { DetectedFace, Word } from '../src/core/types';
-import { EMOTIONS } from '../src/face/emotions';
+import type { Word } from '../src/core/types';
 import { videoZoom } from '../src/face/face';
-import { EYES, still, Warp } from '../src/face/warp';
 import { pairScript, scriptSentences } from '../src/features/script2video';
-import { actAt, BROW_GAP, planActing } from '../src/talk/acting';
 import { alignLetters, alignText, letterWords, screenWords } from '../src/talk/align';
-import { letterSegments } from '../src/talk/letters';
-import { chooseMoods, sentencesOf, type TimedMood } from '../src/talk/mood';
-import { lipsAt, type Segment } from '../src/talk/visemes';
-import mesh from './face-mesh.json';
-
-const FRAME = 1 / 30;
-const one = (v: Segment['v'], loud = 0.85): Segment[] => [{ start: 1, end: 1.2, v, loud }];
-const middle = (v: Segment['v'], loud?: number) => lipsAt(one(v, loud), 1.08);
-
-describe('og‘iz shakllari', () => {
-  it('har guruh o‘z shaklida', () => {
-    expect(middle('bmp')).toMatchObject({ close: 1, open: 0 });
-    expect(middle('fv').tuck).toBeGreaterThan(0.9);
-    for (const v of ['o', 'oo', 'u'] as const) expect(middle(v).round, v).toBeGreaterThan(0.7);
-    for (const v of ['i', 'e'] as const) expect(middle(v).wide, v).toBeGreaterThan(0.55);
-    expect(middle('a').open).toBeGreaterThan(0.9);
-    expect(middle('sh').pucker).toBeGreaterThan(0.9);
-    for (const v of ['tdn', 'sz', 'l'] as const) expect(middle(v).tongue, v).toBeGreaterThan(0.3);
-  });
-
-  it('tovushdan 2 kadr oldin ocha boshlaydi va 2–3 kadrda o‘tadi', () => {
-    const track = one('a');
-    expect(lipsAt(track, 1 - 3 * FRAME).open).toBe(0);
-    expect(lipsAt(track, 1 - 1.5 * FRAME).open).toBeGreaterThan(0);
-    expect(lipsAt(track, 1 - 1.5 * FRAME).open).toBeLessThan(lipsAt(track, 1 + FRAME).open);
-  });
-
-  it('baland ovozda og‘iz kattaroq ochiladi', () => {
-    expect(middle('e', 1).open).toBeGreaterThan(middle('e', 0.3).open * 1.5);
-  });
-
-  it('m, b, p qisqa bo‘lsa ham 30 kadr/s da yopiq kadr bor', () => {
-    for (let shift = 0; shift < FRAME; shift += 0.004) {
-      const track: Segment[] = [{ start: 0.5, end: 0.9, v: 'a' }, { start: 0.9 + shift, end: 0.92 + shift, v: 'bmp' }, { start: 0.92 + shift, end: 1.3, v: 'a' }];
-      const frames = Array.from({ length: 45 }, (_, i) => lipsAt(track, i * FRAME));
-      expect(frames.some((f) => f.close === 1 && f.open === 0)).toBe(true);
-    }
-  });
-});
+import { chooseMoods, sentencesOf } from '../src/talk/mood';
 
 describe('forced alignment', () => {
   const vocab = [' ', 'a', 'b', 'o', 'z', 'k', 'e', 'ʻ', 'm'];
@@ -69,11 +28,6 @@ describe('forced alignment', () => {
   it('matn modeldagi yozuvga keltiriladi; kadr yetmasa null', () => {
     expect(alignText('[hayrat] O‘zbek — ma\'lum, A1!')).toBe('oʻzbek ma’lum a');
     expect(alignLetters(probs(2, {}), 2, vocab, 'ababab', 0.04)).toBeNull();
-  });
-
-  it('harf vaqtlaridan og‘iz bo‘laklari: sh, oʻ bitta tovush', () => {
-    const letters = [...'shoʻm'].map((c, i): [string, number, number] => [c, i * 0.1, i * 0.1 + 0.04]);
-    expect(letterSegments(letters).map((s) => s.v)).toEqual(['sh', 'oo', 'bmp']);
   });
 
   it('ekran so‘zlariga ovoz vaqtlari beriladi', () => {
@@ -139,76 +93,7 @@ describe('ekran va ovoz matni', () => {
   });
 });
 
-describe('ko‘z, bosh va qosh', () => {
-  const words: Word[] = Array.from({ length: 100 }, (_, i) => ({ text: i % 4 === 3 ? 'atigi!' : 'so‘z', start: i * 0.6, end: i * 0.6 + 0.5 }));
-  const moods: TimedMood[] = [
-    { at: 0, t: 0, clip: 'c', emotion: 'qiziqish', strength: 0.55 },
-    { at: 12, t: 12, clip: 'c', emotion: 'hayrat', strength: 0.7 },
-    { at: 55, t: 55, clip: 'c', emotion: 'tabassum', strength: 0.6, nod: true },
-  ];
-  const plan = (seed: number) => planActing({ duration: 60, seed, moods, words, loud: () => 0.8 });
-
-  it('daqiqasiga 14–18 marta tasodifiy pirpiraydi, ba’zan ketma-ket ikki marta', () => {
-    for (const seed of [1, 2, 3, 4, 5]) {
-      const { blinks } = plan(seed);
-      expect(blinks.length).toBeGreaterThanOrEqual(14);
-      expect(blinks.length).toBeLessThanOrEqual(18);
-      const gaps = blinks.slice(1).map((b, i) => b.t - blinks[i].t);
-      expect(gaps.some((g) => g < 0.4)).toBe(true);
-      expect(new Set(gaps.map((g) => g.toFixed(1))).size).toBeGreaterThan(5);
-    }
-  });
-
-  it('ko‘z soqqasi yonga harakatlanmaydi: reja va ifodalarda yonga nigoh yo‘q, bosh burilsa qovoq bilan birga yuradi', () => {
-    const act = actAt(plan(1), 3);
-    expect(act).not.toHaveProperty('gazeX');
-    for (const e of EMOTIONS) expect(e.face, e.id).not.toHaveProperty('gazeX');
-
-    const warp = new Warp(mesh as DetectedFace);
-    const [a, b] = [EYES[0].upper[0], EYES[1].upper[8]];
-    const [ux, uy] = [warp.rest[b * 2] - warp.rest[a * 2], warp.rest[b * 2 + 1] - warp.rest[a * 2 + 1]];
-    const along = (dx: number, dy: number) => (dx * ux + dy * uy) / Math.hypot(ux, uy);
-    for (const yaw of [-7, -2, 2, 7]) {
-      const motion = { ...still(), yaw: (yaw * Math.PI) / 180 };
-      const skin = warp.apply(motion);
-      for (const e of [0, 1]) {
-        const lids = [...EYES[e].upper, ...EYES[e].lower];
-        const lid = lids.reduce((n, i) => n + along(skin[i * 2] - warp.rest[i * 2], skin[i * 2 + 1] - warp.rest[i * 2 + 1]), 0) / lids.length;
-        const { rest, now } = warp.eyePatch(e, motion);
-        // yamoqning markaziy tuguni (tugunlar soni toq)
-        const middle = rest.length / 2 - 1;
-        const ball = along(now[middle] - rest[middle], now[middle + 1] - rest[middle + 1]);
-        expect(Math.abs(ball - lid) / warp.eyeDistance, `yaw ${yaw}°, ko‘z ${e}`).toBeLessThan(0.004);
-      }
-    }
-  });
-
-  it('qosh 3,5 soniyada ko‘pi bilan bir marta, har xil va asimmetrik; hayratda albatta', () => {
-    const { brows } = plan(1);
-    for (let i = 1; i < brows.length; i++) expect(brows[i].t - brows[i - 1].t).toBeGreaterThanOrEqual(BROW_GAP);
-    for (const b of brows) expect(b.left).not.toBeCloseTo(b.right, 3);
-    expect(new Set(brows.map((b) => b.left.toFixed(2))).size).toBeGreaterThan(brows.length / 2);
-    expect(brows.some((b) => Math.abs(b.t - 11.9) < 0.01)).toBe(true);
-  });
-
-  it('bosh 1–3° harakatda, urg‘uda va oxirgi chaqiriqda irg‘aydi', () => {
-    const p = plan(1);
-    expect(p.nods.some((n) => Math.abs(n.t - 55.45) < 0.01)).toBe(true);
-    const frames = Array.from({ length: 1800 }, (_, i) => actAt(p, i * FRAME));
-    for (const key of ['yaw', 'pitch', 'roll'] as const) {
-      const values = frames.map((f) => f[key]);
-      expect(Math.max(...values) - Math.min(...values), key).toBeGreaterThan(1);
-      expect(Math.max(...values.map(Math.abs)), key).toBeLessThan(5.5);
-      // silliq: bir kadrda 1° dan ko‘p sakramaydi
-      expect(Math.max(...values.slice(1).map((v, i) => Math.abs(v - values[i]))), key).toBeLessThan(1);
-    }
-  });
-
-  it('bir xil urug‘ — bir xil reja', () => {
-    expect(plan(7)).toEqual(plan(7));
-    expect(plan(7)).not.toEqual(plan(8));
-  });
-});
+const FRAME = 1 / 30;
 
 describe('zoom', () => {
   it('butun video bo‘ylab 1,00 → 1,05, sakrashsiz va faqat oldinga', () => {

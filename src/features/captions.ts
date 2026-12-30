@@ -9,27 +9,84 @@ export interface GroupOptions {
   maxGap: number;
 }
 
-export function groupWords(words: Word[], o: GroupOptions = { maxChars: 30, maxWords: 5, maxGap: 0.6 }): Word[][] {
-  const groups: Word[][] = [];
-  let current: Word[] = [];
-  let chars = 0;
-  for (const word of words) {
-    const last = current.at(-1);
-    if (last && (
-      word.start - last.end > o.maxGap
-      || current.length >= o.maxWords
-      || chars + 1 + word.text.length > o.maxChars
-      || /[.!?…]$/.test(last.text)
-    )) {
-      groups.push(current);
-      current = [];
-      chars = 0;
+const NUMBER_WORD = /^(bir|ikki|uch|to['‘’ʻʼ`´]rt|besh|olti|yetti|sakkiz|to['‘’ʻʼ`´]qqiz|o['‘’ʻʼ`´]n|yigirma|o['‘’ʻʼ`´]ttiz|qirq|ellik|oltmish|yetmish|sakson|to['‘’ʻʼ`´]qson|yuz|ming|million|milliard|yarim)$/i;
+const AMOUNT = /^(ming|mln\.?|million|milliard|mlrd\.?|so['‘’ʻʼ`´]m|sum|сум|dollar|usd|evro|yevro|foiz|%|\$|€)/i;
+
+/** Ikki so‘z bir ekranda va bir qatorda qolishi shartmi: «1 000 000 so‘m», «+998 90 123», «IELTS 7». */
+export function sticks(a: string, b: string): boolean {
+  if (/[.!?…;:]$/.test(a)) return false;
+  const numeric = /\d$/.test(a) || NUMBER_WORD.test(a);
+  if (/\d$/.test(a) && /^\d{2,3}(?!\d)/.test(b)) return true;
+  if (numeric && (AMOUNT.test(b) || /^\d{2,3}[-–]/.test(b))) return true;
+  if (numeric && NUMBER_WORD.test(b) && /^(ming|million|milliard|yuz)/i.test(b)) return true;
+  if (/^(ming|mln\.?|million|milliard|mlrd\.?)$/i.test(a) && (AMOUNT.test(b) || NUMBER_WORD.test(b))) return true;
+  return a === '$' || /^IELTS$/i.test(a) || (/^\+\d+$/.test(a) && /^\d/.test(b));
+}
+
+export interface Unit extends Word {
+  /** nechta so‘zdan */
+  parts: number;
+}
+
+/** Ajralmaydigan so‘zlarni bitta bo‘lakka birlashtiradi. */
+export function glue(words: readonly Word[]): Unit[] {
+  const units: Unit[] = [];
+  words.forEach((word, i) => {
+    const last = units.at(-1);
+    if (last && sticks(words[i - 1].text, word.text)) {
+      last.text = `${last.text} ${word.text}`;
+      last.end = word.end;
+      last.parts++;
+    } else units.push({ ...word, parts: 1 });
+  });
+  return units;
+}
+
+/** bog‘lovchi bilan tugagan ekran o‘qishga noqulay */
+const DANGLING = /^(va|yoki|hamda|lekin|ammo|chunki|agar|bu|shu)$/i;
+
+/** Bitta uzluksiz bo‘lakni ekranlarga bo‘lish: yakka so‘z qolmasin, verguldan bo‘linsin. */
+function split(units: Unit[], o: GroupOptions): Unit[][] {
+  const n = units.length;
+  const cost = new Array<number>(n + 1).fill(Infinity);
+  const from = new Array<number>(n + 1).fill(0);
+  cost[0] = 0;
+  const single = n === 1 && units[0].parts === 1;
+  for (let end = 1; end <= n; end++) {
+    let chars = -1;
+    let count = 0;
+    for (let start = end - 1; start >= 0; start--) {
+      chars += units[start].text.length + 1;
+      count += units[start].parts;
+      const one = end - start === 1;
+      if (!one && (chars > o.maxChars * 1.15 || count > o.maxWords)) break;
+      let value = 1 + 2 * ((o.maxChars * 0.7 - chars) / o.maxChars) ** 2;
+      if (chars > o.maxChars && !one) value += 4;
+      if (one && units[start].parts === 1 && !single) value += 9;
+      const last = units[end - 1].text;
+      if (/[,;:—–]$/.test(last)) value -= 0.7;
+      if (end < n && DANGLING.test(last)) value += 1;
+      if (cost[start] + value < cost[end]) [cost[end], from[end]] = [cost[start] + value, start];
     }
-    chars += (current.length ? 1 : 0) + word.text.length;
-    current.push(word);
   }
-  if (current.length) groups.push(current);
-  return groups;
+  const out: Unit[][] = [];
+  for (let end = n; end > 0; end = from[end]) out.unshift(units.slice(from[end], end));
+  return out;
+}
+
+export function groupWords(words: Word[], o: GroupOptions = { maxChars: 30, maxWords: 5, maxGap: 0.6 }): Word[][] {
+  const runs: Unit[][] = [];
+  const units = glue(words);
+  for (const unit of units) {
+    const last = runs.at(-1)?.at(-1);
+    if (!last || unit.start - last.end > o.maxGap || /[.!?…]["»”]?$/.test(last.text)) runs.push([unit]);
+    else runs.at(-1)!.push(unit);
+  }
+  let at = 0;
+  return runs.flatMap((run) => split(run, o)).map((group) => {
+    const count = group.reduce((n, u) => n + u.parts, 0);
+    return words.slice(at, (at += count));
+  });
 }
 
 /** Matnni [start, end] oralig‘iga so‘z uzunligiga mutanosib taqsimlaydi. */

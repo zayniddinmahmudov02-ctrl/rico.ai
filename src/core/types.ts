@@ -454,6 +454,11 @@ export interface Project {
     voiceText?: string;
     /** qo‘lda tanlangan emotsiya: ekran matnidagi gap → emotsiya */
     moods?: Record<string, EmotionId>;
+    /** egasidan ruxsat borligi tasdiqlangan rasmlar (fayl id lari) */
+    consent?: string[];
+    /** montaj: grafik kadrlar va fon musiqasi; yo‘q bo‘lsa — yoqilgan */
+    slides?: boolean;
+    music?: boolean;
   };
 }
 

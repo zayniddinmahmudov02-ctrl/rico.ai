@@ -10,11 +10,10 @@ export interface Point {
 /** 9:16 da eng pastki shu ulush Instagram tugmalari va tavsifi uchun bo‘sh qoladi */
 export const INSTAGRAM_BOTTOM = 0.2;
 /**
- * Fon tanlanganda 9:16 subtitr markazi: ikki qatorli blok pastki zonaga kirmaydi va
- * iyakdan pastda turadi (tayyor personajlarda iyak 0,60–0,71 balandlikda). Shuning
- * uchun ko‘rish oynasidagi 35% lik chiziqdan (ui/guides.ts) pastroq: u yerda og‘iz yopiladi.
+ * Fon tanlanganda 9:16 subtitr markazi: balandlikning 65–72% i — Reels tugmalari va
+ * tavsifidan yuqorida, og‘izdan pastda.
  */
-export const BACKDROP_SUBTITLE_Y = 0.755;
+export const BACKDROP_SUBTITLE_Y = 0.7;
 
 export const BLUR_MAX = 20;
 export const SCALE_MIN = 0.4;

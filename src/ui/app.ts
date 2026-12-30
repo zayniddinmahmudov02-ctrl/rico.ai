@@ -101,16 +101,9 @@ export class App implements Ctx {
     this.player.onFrame = () => this.gizmo();
     this.media.onDecoded = () => {
       this.queueRefresh();
-      // og‘iz harakati dekodlangan ovozdan hisoblanadi
       this.player.redraw();
     };
     this.media.onStatus = (message) => this.toast(message);
-    this.player.talker.onError = (message) => this.toast(message, true);
-    this.player.onDebug = (info) => {
-      const el = $('#talkDebug');
-      el.textContent = info;
-      el.hidden = !info;
-    };
     this.bind();
     this.switching = this.load();
     this.ready = this.switching.then(() => void (this.switching = null));

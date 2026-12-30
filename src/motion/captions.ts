@@ -4,7 +4,7 @@
  */
 import type { PlacedCue } from '../core/timeline';
 import type { MotionStyleId, SubtitleStyle, Word } from '../core/types';
-import { wrapWords, type WrappedWord } from '../render/wrap';
+import { chunk, wrapWords, type WrappedWord } from '../render/wrap';
 import { backOut, clamp, easeOut, glow, rand, type Ctx } from './draw';
 import { motionStyle } from './styles';
 
@@ -64,8 +64,8 @@ export function drawMotionCue(
   const accent = style.highlight;
   const second = motion.second;
 
-  const from = look.group ? Math.floor(active / look.group) * look.group : 0;
-  const shown = cue.words.slice(from, look.group ? from + look.group : undefined);
+  const [from, to] = look.group ? chunk(cue.words.length, look.group).find(([, end]) => active < end)! : [0, cue.words.length];
+  const shown = cue.words.slice(from, to);
   const texts = shown.map((w) => (look.upper ? w.text.toUpperCase() : w.text));
   const unit = Math.min(width, height);
   let size = Math.round(unit * look.size * style.size);
@@ -76,14 +76,20 @@ export function drawMotionCue(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const maxWidth = width * 0.84;
+  const maxWidth = width * 0.8;
   const widest = Math.max(...texts.map((text) => ctx.measureText(text).width));
   if (widest > maxWidth) {
     size = Math.floor((size * maxWidth) / widest);
     ctx.font = font();
   }
-  const space = ctx.measureText(' ').width * (id === 'bayram' || id === 'animatik' ? 1.4 : 1.15);
-  const lines: WrappedWord[][] = wrapWords(ctx, texts, maxWidth, space);
+  const gap = () => ctx.measureText(' ').width * (id === 'bayram' || id === 'animatik' ? 1.4 : 1.15);
+  let lines: WrappedWord[][] = wrapWords(ctx, texts, maxWidth, gap());
+  // ko‘pi bilan 2 qator: sig‘masa shrift kichrayadi
+  while (lines.length > 2 && size > 12) {
+    size = Math.floor(size * 0.92);
+    ctx.font = font();
+    lines = wrapWords(ctx, texts, maxWidth, gap());
+  }
   const lineHeight = size * 1.34;
   const block = lines.length * lineHeight;
   const top = Math.max(size * 0.4, Math.min(height - block - size * 0.4, height * anchor - block / 2));

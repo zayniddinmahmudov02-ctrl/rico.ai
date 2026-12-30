@@ -75,7 +75,8 @@ describe('subtitr xavfsiz zonasi', () => {
     expect(subtitleStyle(p).y).toBe(BACKDROP_SUBTITLE_Y);
     // ikki qatorli blokning yarmi ≈ 0.042; personajlarda eng past iyak 0.714
     expect(BACKDROP_SUBTITLE_Y + 0.042).toBeLessThan(1 - INSTAGRAM_BOTTOM);
-    expect(BACKDROP_SUBTITLE_Y - 0.042).toBeGreaterThan(0.71);
+    expect(BACKDROP_SUBTITLE_Y).toBeGreaterThanOrEqual(0.65);
+    expect(BACKDROP_SUBTITLE_Y).toBeLessThanOrEqual(0.72);
   });
 
   it('qo‘lda surilgan balandlik, boshqa format va fonsiz loyiha o‘zgarmaydi', () => {
