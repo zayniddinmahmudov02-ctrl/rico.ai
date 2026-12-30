@@ -1,10 +1,11 @@
 /** Subtitr, yozuv, logo va motion grafika qatlami (Canvas2D). O‘lcham — chiqish kadri o‘lchami. */
 import type { PlacedCue } from '../core/timeline';
-import type { Logo, SubtitlePreset, SubtitleStyle, Title } from '../core/types';
+import type { Logo, SubtitlePreset, SubtitleStyle, TextAnimation, Title } from '../core/types';
 import { drawMotionCue } from '../motion/captions';
 import { backOut } from '../motion/draw';
 import { drawGraphics } from '../motion/graphics';
 import type { MotionFrame } from '../motion/plan';
+import { fontCss } from './fonts';
 import { wrapWords } from './wrap';
 
 export const SUBTITLE_PRESETS: { id: SubtitlePreset; label: string }[] = [
@@ -16,7 +17,6 @@ export const SUBTITLE_PRESETS: { id: SubtitlePreset; label: string }[] = [
   { id: 'neon', label: 'Neon' },
 ];
 
-const FONT = '"Segoe UI", system-ui, sans-serif';
 /** so‘nggi so‘zdan keyin subtitr ekranda qoladigan vaqt */
 const HOLD = 0.35;
 
@@ -65,15 +65,66 @@ export function overlayKey(
     const w = a.cue.words[a.word];
     // karaoke: joriy so‘z to‘lishi 24 bosqichda yangilanadi
     const fill = style.preset === 'karaoke' ? Math.round(24 * Math.min(1, Math.max(0, (t - w.start) / Math.max(0.05, w.end - w.start)))) : 0;
-    sub = `${a.cue.cue.id}|${a.word}|${fill}|${a.cue.words.map((x) => x.text).join(' ')}|${style.preset}|${style.size}|${style.position}|${style.y}|${style.highlight}`;
+    sub = `${a.cue.cue.id}|${a.word}|${fill}|${a.cue.words.map((x) => x.text).join(' ')}|${style.preset}|${style.size}|${style.position}|${style.y}|${style.highlight}|${style.font}`;
   }
   const shown = activeTitles(titles, t);
   if (shown.length) sub += `|${JSON.stringify(shown)}`;
+  if (shown.some((x) => animates(x.animIn) || animates(x.animOut))) sub += `|${Math.round(t * 60)}`;
   // animatsiya har kadrda yangilanadi
   if (motion || (a && style.preset.startsWith('m-'))) sub += `|${Math.round(t * 30)}`;
   // kliplar o‘rni almashsa, uzunlik o‘zgarmasa ham bezaklar qayta chizilsin
   if (motion) sub += `|${motion.style.id}|${motion.total}|${motion.beats.map((b) => b.t).join()}`;
   return `${width}x${height}|${sub}|${logo ? `${logo.assetId}${logo.corner}${logo.size}${logo.opacity}` : ''}`;
+}
+
+/** kirish va chiqish animatsiyasi davomiyligi, soniya */
+const ANIMATION = 0.45;
+
+export const ANIMATIONS: readonly (readonly [TextAnimation, string])[] = [
+  ['none', 'Yo‘q'], ['fade', 'Asta paydo bo‘lish'], ['pop', 'Sakrab chiqish'], ['slideUp', 'Pastdan ko‘tarilish'],
+  ['slideLeft', 'Yondan kirish'], ['zoom', 'Kattalashib'], ['type', 'Harfma-harf'], ['bounce', 'Tepadan tushish'],
+];
+
+const animates = (kind: TextAnimation | undefined) => !!kind && kind !== 'none';
+
+/** tepadan tushib, ikki marta sapchiydi */
+function bounce(u: number): number {
+  const k = 7.5625;
+  if (u < 1 / 2.75) return k * u * u;
+  if (u < 2 / 2.75) return k * (u - 1.5 / 2.75) ** 2 + 0.75;
+  if (u < 2.5 / 2.75) return k * (u - 2.25 / 2.75) ** 2 + 0.9375;
+  return k * (u - 2.625 / 2.75) ** 2 + 0.984375;
+}
+
+/**
+ * `progress` — 0 (ko‘rinmaydi) … 1 (joyida). Kanvas yozuv markaziga surilgan
+ * bo‘lishi kerak. Qaytadi: harfma-harf uchun ko‘rinadigan ulush.
+ */
+function animate(ctx: Ctx, kind: TextAnimation | undefined, progress: number, width: number, height: number): number {
+  if (!animates(kind)) return 1;
+  const u = Math.max(0, Math.min(1, progress));
+  if (u >= 1) return 1;
+  if (kind === 'type') return u;
+  const out = 1 - (1 - u) ** 3;
+  if (kind === 'fade') ctx.globalAlpha *= u;
+  else if (kind === 'pop') {
+    ctx.globalAlpha *= Math.min(1, u * 2.5);
+    const k = Math.max(0.01, backOut(u));
+    ctx.scale(k, k);
+  } else if (kind === 'slideUp') {
+    ctx.globalAlpha *= u;
+    ctx.translate(0, (1 - out) * height * 0.12);
+  } else if (kind === 'slideLeft') {
+    ctx.globalAlpha *= u;
+    ctx.translate((1 - out) * width * 0.35, 0);
+  } else if (kind === 'zoom') {
+    ctx.globalAlpha *= u;
+    ctx.scale(0.3 + 0.7 * out, 0.3 + 0.7 * out);
+  } else {
+    ctx.globalAlpha *= Math.min(1, u * 4);
+    ctx.translate(0, -(1 - bounce(u)) * height * 0.22);
+  }
+  return 1;
 }
 
 export function drawOverlay(
@@ -112,14 +163,21 @@ export function drawOverlay(
   }
   for (const title of activeTitles(titles, t)) {
     ctx.save();
-    if (motion) {
+    const [x, y] = [title.x * width, title.y * height];
+    ctx.translate(x, y);
+    if (title.rotation) ctx.rotate((title.rotation * Math.PI) / 180);
+    let shown = 1;
+    if (title.animIn === undefined && motion) {
       // yozuv va narx yorlig‘i sakrab chiqadi
       const pop = Math.max(0.01, backOut((t - title.start) / 0.35));
-      ctx.translate(title.x * width, title.y * height);
       ctx.scale(pop, pop);
-      ctx.translate(-title.x * width, -title.y * height);
+    } else {
+      const typing = Math.max(0.3, Math.min(1.5, title.duration * 0.6));
+      shown = animate(ctx, title.animIn, (t - title.start) / (title.animIn === 'type' ? typing : ANIMATION), width, height);
+      shown *= animate(ctx, title.animOut, (title.start + title.duration - t) / ANIMATION, width, height);
     }
-    drawTitle(ctx, width, height, title);
+    ctx.translate(-x, -y);
+    drawTitle(ctx, width, height, title, shown);
     ctx.restore();
     drawn = true;
   }
@@ -140,7 +198,7 @@ function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: Placed
   const big = style.preset === 'katta';
   let size = Math.round(Math.min(width, height) * (big ? 0.105 : 0.062) * style.size);
   const weight = style.preset === 'klassik' ? 700 : 800;
-  ctx.font = `${weight} ${size}px ${FONT}`;
+  ctx.font = fontCss(style.font, size, weight);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.lineJoin = 'round';
@@ -156,7 +214,7 @@ function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: Placed
   const widest = Math.max(...words.map((text) => ctx.measureText(text).width));
   if (widest > maxWidth) {
     size = Math.floor((size * maxWidth) / widest);
-    ctx.font = `${weight} ${size}px ${FONT}`;
+    ctx.font = fontCss(style.font, size, weight);
   }
   const space = ctx.measureText(' ').width * (style.preset === 'quti' ? 1.6 : 1.1);
   const lines = wrapWords(ctx, words, maxWidth, space);
@@ -234,15 +292,34 @@ function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: Placed
   });
 }
 
+/** matnni yoy bo‘ylab harfma-harf chizadi (markazi x, y); `bend` −1…1 */
+function arced(ctx: Ctx, text: string, x: number, y: number, bend: number, draw: (char: string) => void) {
+  const width = ctx.measureText(text).width;
+  const radius = width / (Math.abs(bend) * Math.PI) || 1;
+  const chars = [...text];
+  let before = '';
+  for (const char of chars) {
+    const center = ctx.measureText(before).width + ctx.measureText(char).width / 2 - width / 2;
+    before += char;
+    const angle = center / radius;
+    ctx.save();
+    ctx.translate(x + radius * Math.sin(angle), y + Math.sign(bend) * radius * (1 - Math.cos(angle)));
+    ctx.rotate(Math.sign(bend) * angle);
+    draw(char);
+    ctx.restore();
+  }
+}
+
 /** Yozuv bloki: so‘zlar qatorlarga bo‘linadi, sig‘masa shrift kichrayadi, kadrdan chiqmaydi. */
-function drawTitle(ctx: Ctx, width: number, height: number, title: Title) {
-  const badge = title.style === 'badge';
+function drawTitle(ctx: Ctx, width: number, height: number, title: Title, shown = 1) {
+  const arc = title.arc ?? 0;
+  const badge = title.style === 'badge' && !arc;
   const paragraphs = title.text.split('\n').map((p) => p.split(/\s+/).filter(Boolean)).filter((p) => p.length);
   let size = Math.round(Math.min(width, height) * 0.09 * title.size);
   let lines: string[] = [];
   let widest = 0;
   for (;;) {
-    ctx.font = `800 ${size}px ${FONT}`;
+    ctx.font = fontCss(title.font, size);
     const maxWidth = width * 0.9 - (badge ? size * 0.9 : 0);
     lines = paragraphs.flatMap((words) => words.reduce<string[]>((out, word) => {
       const joined = out.length ? `${out.at(-1)} ${word}` : word;
@@ -263,15 +340,23 @@ function drawTitle(ctx: Ctx, width: number, height: number, title: Title) {
   const within = (center: number, size: number, total: number) => Math.max(margin + size / 2, Math.min(total - margin - size / 2, center));
   const cx = within(title.x * width, w, width);
   const cy = within(title.y * height, h, height);
+  const stroke = title.outline ?? 1;
+  const shadow = title.shadow ?? 1;
+  const shade = () => {
+    if (!shadow) return;
+    ctx.shadowColor = `rgba(0,0,0,${Math.min(0.9, 0.5 * shadow)})`;
+    ctx.shadowBlur = scaled(ctx, size * 0.2 * shadow);
+    ctx.shadowOffsetY = scaled(ctx, size * 0.06 * shadow);
+  };
+  /** harfma-harf: hali yozilmagan qism ko‘rinmaydi (joylashuv o‘zgarmaydi) */
+  let left = Math.ceil(lines.join('').length * shown);
 
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   if (badge) {
-    ctx.shadowColor = 'rgba(0,0,0,0.4)';
-    ctx.shadowBlur = scaled(ctx, size * 0.3);
-    ctx.shadowOffsetY = scaled(ctx, size * 0.08);
+    shade();
     ctx.fillStyle = title.background;
     ctx.beginPath();
     ctx.roundRect(cx - w / 2, cy - h / 2, w, h, size * 0.28);
@@ -280,18 +365,32 @@ function drawTitle(ctx: Ctx, width: number, height: number, title: Title) {
   }
   lines.forEach((line, i) => {
     const y = cy - (lines.length * lineHeight) / 2 + lineHeight * (i + 0.5);
-    if (!badge) {
+    const visible = line.slice(0, Math.max(0, left));
+    left -= line.length;
+    if (!visible) return;
+    const paint = (text: string, x: number, at: number) => {
+      if (!badge && stroke) {
+        ctx.save();
+        shade();
+        ctx.strokeStyle = title.background;
+        ctx.lineWidth = size * 0.18 * stroke;
+        ctx.strokeText(text, x, at);
+        ctx.restore();
+      }
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.5)';
-      ctx.shadowBlur = scaled(ctx, size * 0.2);
-      ctx.shadowOffsetY = scaled(ctx, size * 0.06);
-      ctx.strokeStyle = title.background;
-      ctx.lineWidth = size * 0.18;
-      ctx.strokeText(line, cx, y);
+      // hoshiyasiz yozuvda soya harfning o‘ziga tushadi
+      if (!badge && !stroke) shade();
+      ctx.fillStyle = title.color;
+      ctx.fillText(text, x, at);
       ctx.restore();
-    }
-    ctx.fillStyle = title.color;
-    ctx.fillText(line, cx, y);
+    };
+    if (arc) arced(ctx, visible, cx, y, arc, (char) => paint(char, 0, 0));
+    else if (visible.length < line.length) {
+      // yozilayotgan qator chapdan o‘sadi
+      ctx.textAlign = 'left';
+      paint(visible, cx - ctx.measureText(line).width / 2, y);
+      ctx.textAlign = 'center';
+    } else paint(line, cx, y);
   });
   ctx.restore();
 }

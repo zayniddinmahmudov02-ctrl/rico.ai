@@ -29,7 +29,7 @@ body {
   overflow: hidden;
   display: grid;
   /* ustki qatlamlar qo‘shilsa vaqt chizig‘i balandlashadi */
-  --tl-h: min(calc(226px + var(--tl-layers, 0) * 34px), max(226px, 42vh));
+  --tl-h: min(calc(226px + var(--tl-layers, 0) * 34px + var(--tl-extra, 0) * 30px), max(226px, 42vh));
   grid-template-rows: 52px minmax(0, 1fr) var(--tl-h);
   grid-template-columns: 284px minmax(0, 1fr) 284px;
   grid-template-areas: "header header header" "left center right" "timeline timeline timeline";
@@ -99,7 +99,8 @@ header :focus-visible { outline-color: #fff; }
 aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
 #left { grid-area: left; border-right: 1px solid var(--line); }
 #right { grid-area: right; border-left: 1px solid var(--line); }
-.tabs { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+/* bo‘limlar ko‘p: sig‘maganlari ikkinchi qatorga o‘tadi (yashirin surilish emas) */
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1 0 auto; border: 0; border-radius: 999px; background: none; color: var(--muted); padding: 5px 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .tabs button:hover:not(.on) { background: var(--accent-soft); color: var(--accent); }
 .tabs button.on { background: var(--accent); color: var(--accent-ink); }
@@ -220,6 +221,12 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 .with-titles .tl-label.cue, .with-titles .tl-track.cue { height: 28px; }
 .with-titles .tl-label.main, .with-titles .tl-track.main { height: 54px; }
 .with-titles .tl-label.voice, .with-titles .tl-track.voice, .with-titles .tl-label.music, .with-titles .tl-track.music { height: 35px; }
+.tl-label.effect, .tl-track.effect { height: 26px; }
+.tl-label.sfx, .tl-track.sfx { height: 30px; }
+.tl-item.effect { background: #5f3dc4; }
+.tl-item.audio.sfx { background: #5c7a1f; }
+.tl-key { position: absolute; bottom: 3px; width: 7px; height: 7px; margin-left: -3.5px; background: #ffd43b; border: 1px solid #5c4400; transform: rotate(45deg); pointer-events: none; }
+.tl-marker { position: absolute; bottom: 0; width: 2px; height: 11px; margin-left: -1px; background: #d6336c; pointer-events: none; }
 .title-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 4px; }
 .title-row .name { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .title-row.on .name { border-color: var(--accent); }
@@ -273,7 +280,7 @@ dialog.about ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
   #split .label { display: none; }
 }
 @media (max-height: 680px) {
-  body { --tl-h: min(calc(210px + var(--tl-layers, 0) * 34px), max(210px, 38vh)); grid-template-rows: 48px minmax(0, 1fr) var(--tl-h); }
+  body { --tl-h: min(calc(210px + var(--tl-layers, 0) * 34px + var(--tl-extra, 0) * 28px), max(210px, 38vh)); grid-template-rows: 48px minmax(0, 1fr) var(--tl-h); }
   .tl-label.main, .tl-track.main { height: 56px; }
   .tl-label.voice, .tl-track.voice, .tl-label.music, .tl-track.music { height: 39px; }
   .tl-label.cue, .tl-track.cue { height: 32px; }
@@ -361,3 +368,27 @@ dialog.projects { width: min(780px, 94vw); overflow: hidden; }
 .motion-card canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
 .motion-card b { font-size: 12px; }
 .motion-card span { font-size: 10px; line-height: 1.25; color: var(--muted); }
+
+/* ---------- tezlik va rang egri chiziqlari ---------- */
+.curve { display: block; width: 100%; max-width: 220px; margin-inline: auto; aspect-ratio: 1; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); cursor: crosshair; touch-action: none; }
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.swatches button { height: 22px; padding: 0; border: 2px solid transparent; border-radius: 6px; }
+.swatches button.on { border-color: var(--text); box-shadow: inset 0 0 0 2px #fff; }
+
+/* ---------- kamera va teleprompter ---------- */
+dialog.camera { width: min(520px, 94vw); }
+.camera-stage { position: relative; aspect-ratio: 9 / 16; width: min(100%, 36vh); margin-inline: auto; flex-shrink: 0; background: #000; border-radius: 10px; overflow: hidden; }
+.camera-stage.wide-frame { aspect-ratio: 16 / 9; width: 100%; }
+.camera-stage video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.camera-stage video.mirror { transform: scaleX(-1); }
+.prompter { position: absolute; left: 6px; right: 6px; top: 6px; height: 46%; overflow: hidden; border-radius: 8px; background: rgba(0, 0, 0, 0.45); color: #fff; font-weight: 600; line-height: 1.35; text-align: center; white-space: pre-wrap; padding: 8px 10px; pointer-events: none; }
+.prompter:empty { display: none; }
+.camera-timer { position: absolute; right: 8px; bottom: 8px; padding: 1px 8px; border-radius: 999px; background: #c92a2a; color: #fff; font-variant-numeric: tabular-nums; }
+.camera-timer:empty { display: none; }
+
+/* ---------- shablonlar ---------- */
+.templates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.templates button { display: grid; gap: 2px; justify-items: center; padding: 8px 4px; line-height: 1.25; }
+.templates small { font-size: 10px; color: var(--muted); }
+.pick-list { display: grid; gap: 4px; max-height: 180px; overflow-y: auto; }
+.pick-list .check { font-size: 12px; }

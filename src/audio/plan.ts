@@ -1,11 +1,14 @@
 /** Loyihadan miks rejasi: qaysi ovoz qayerda, qanday balandlikda. */
 import { visibleOverlays } from '../core/layers';
+import { isPlain, sourceAt } from '../core/speed';
 import { duration, place, placeAudio, placeCues } from '../core/timeline';
-import type { Project } from '../core/types';
+import type { Clip, Project, VoiceEffect } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
 import type { Media } from '../media/library';
 import { motionFrame, soundHits } from '../motion/plan';
 import { SFX_GAIN, SFX_LEAD, sfxWave } from '../motion/sfx';
+import { denoise } from './denoise';
+import { stretch, voiceEffect } from './dsp';
 import { activeLevel, buildDuck, normalizeGain, type Mix, type MixItem } from './mix';
 
 const SPEECH_DB = -18;
@@ -18,15 +21,66 @@ const level = (pcm: Pcm) => {
   return v;
 };
 
-/** Loyihadagi barcha ovozlarni dekodlaydi; o‘qilmaganlari tashlab o‘tiladi. */
+/** tozalangan, effekt qo‘yilgan yoki tezligi o‘zgargan nusxalar: har manba uchun */
+const variants = new WeakMap<Pcm, Map<string, Pcm>>();
+/** bitta manbaning shuncha nusxasi xotirada turadi */
+const KEEP = 6;
+
+function cached(pcm: Pcm, key: string, make: () => Pcm): Pcm {
+  let map = variants.get(pcm);
+  if (!map) variants.set(pcm, (map = new Map()));
+  let out = map.get(key);
+  if (!out) {
+    map.set(key, (out = make()));
+    for (const old of map.keys()) {
+      if (map.size <= KEEP) break;
+      map.delete(old);
+    }
+  }
+  return out;
+}
+
+interface Treatment {
+  denoise?: boolean;
+  voice?: VoiceEffect;
+}
+
+/** shovqindan tozalangan (tayyor bo‘lsa) va ovoz effekti qo‘yilgan manba */
+function treated(raw: Pcm, o: Treatment): Pcm {
+  const clean = o.denoise ? (variants.get(raw)?.get('toza') ?? raw) : raw;
+  return o.voice ? cached(clean, o.voice, () => voiceEffect(clean, o.voice!)) : clean;
+}
+
+/** tezligi o‘zgargan klipning ovozi: klip uzunligida, balandligi saqlangan */
+function retimed(pcm: Pcm, clip: Clip): Pcm {
+  return cached(pcm, JSON.stringify(['tez', clip.in, clip.duration, clip.speed]), () =>
+    stretch(pcm, Math.round(clip.duration * SR), (i) => sourceAt(clip, i / SR) * SR, !!clip.speed?.reverse));
+}
+
+/**
+ * Loyihadagi barcha ovozlarni dekodlaydi va kerak bo‘lsa shovqinini tozalaydi;
+ * o‘qilmaganlari tashlab o‘tiladi.
+ */
 export async function prepareAudio(project: Project, media: Media): Promise<string[]> {
   const ids = new Set<string>();
   const assets = new Map(project.assets.map((a) => [a.id, a]));
   for (const id of [...project.clips.map((c) => c.assetId), ...project.audio.map((a) => a.assetId), ...project.overlays.map((o) => o.assetId)]) {
     if (id && assets.get(id)?.hasAudio) ids.add(id);
   }
+  const noisy = new Set([...project.clips, ...project.audio].filter((x) => x.denoise).map((x) => x.assetId));
   const failed: string[] = [];
-  await Promise.all([...ids].map((id) => media.pcm(id).catch(() => failed.push(assets.get(id)!.name))));
+  await Promise.all([...ids].map(async (id) => {
+    try {
+      const pcm = await media.pcm(id);
+      if (pcm && noisy.has(id) && !variants.get(pcm)?.has('toza')) {
+        const clean = await denoise(pcm);
+        cached(pcm, 'toza', () => clean);
+      }
+    } catch (e) {
+      console.warn(e);
+      failed.push(assets.get(id)!.name);
+    }
+  }));
   return failed;
 }
 
@@ -39,11 +93,14 @@ export function buildMix(project: Project, media: Media): Mix {
   const gainFor = (pcm: Pcm, target: number) => (project.mix.normalize ? normalizeGain(level(pcm), target) : 1);
 
   placed.forEach((p, i) => {
-    const pcm = media.get(p.clip.assetId)?.decoded;
-    if (!pcm || !p.clip.volume || project.tracks.main?.hidden) return;
+    const raw = media.get(p.clip.assetId)?.decoded;
+    if (!raw || !p.clip.volume || p.clip.freeze || project.tracks.main?.hidden) return;
+    const own = treated(raw, p.clip);
+    const plain = isPlain(p.clip);
+    const pcm = plain ? own : retimed(own, p.clip);
     items.push({
       left: pcm.left, right: pcm.right,
-      start: at(p.start), length: at(p.end - p.start), offset: at(p.clip.in),
+      start: at(p.start), length: at(p.end - p.start), offset: plain ? at(p.clip.in) : 0,
       gain: p.clip.volume * gainFor(pcm, SPEECH_DB),
       // o‘tishda ovozlar bir-biriga singadi; kesilgan joyda shiqillash bo‘lmasin
       fadeIn: Math.max(at(p.overlap), at(0.008)),
@@ -53,16 +110,20 @@ export function buildMix(project: Project, media: Media): Mix {
   });
 
   for (const a of placeAudio(project, placed)) {
-    const pcm = media.get(a.item.assetId)?.decoded;
-    const music = a.item.role === 'music';
-    if (!pcm || !a.item.volume || project.tracks[music ? 'music' : 'voice']?.hidden) continue;
+    const raw = media.get(a.item.assetId)?.decoded;
+    const { role } = a.item;
+    if (!raw || !a.item.volume || project.tracks[role]?.hidden) continue;
+    const pcm = treated(raw, a.item);
+    // tovush effektlari tekislanmaydi: ularning balandligi o‘zi tanlangan
+    const level = role === 'sfx' ? project.mix.sfxVolume * 2
+      : gainFor(pcm, role === 'music' ? MUSIC_DB : SPEECH_DB) * (role === 'music' ? project.mix.musicVolume : project.mix.voiceVolume);
     items.push({
       left: pcm.left, right: pcm.right,
       start: at(a.start), length: at(a.end - a.start), offset: at(a.item.in),
-      gain: a.item.volume * gainFor(pcm, music ? MUSIC_DB : SPEECH_DB) * (music ? project.mix.musicVolume : project.mix.voiceVolume),
+      gain: a.item.volume * level,
       fadeIn: Math.max(at(a.item.fadeIn), at(0.008)),
       fadeOut: Math.max(at(a.item.fadeOut), at(0.008)),
-      loop: a.item.loop, music,
+      loop: a.item.loop, music: role === 'music', sfx: role === 'sfx',
     });
   }
 

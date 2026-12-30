@@ -10,26 +10,28 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 
 | Bo‘lim | Nima qiladi |
 | --- | --- |
-| Media, Klip | Video, rasm, musiqa va stiker qo‘shish. Ko‘p qatlamli montaj (pastda batafsil), qirqish, burish, ko‘zgu, 7 xil o‘tish, rasmga sekin yaqinlashish, ovoz balandligi. Ovozni «Nutq» yoki «Musiqa» deb belgilash va bo‘lish |
+| Media, Klip | Video, rasm, musiqa va stiker qo‘shish, kameradan yozish (teleprompter bilan). Ko‘p qatlamli montaj, tezlik, keyframe, niqob, chroma key (pastda batafsil), 10 xil o‘tish, ovoz balandligi |
 | Loyiha | 9:16, 16:9, 1:1 va 4:5 kadr, bo‘sh joyni xira nusxa yoki rang bilan to‘ldirish, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
-| Yozuv | Katta yozuv yoki narx: matn, ranglar, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
+| Yozuv | Katta yozuv yoki narx: matn, 7 shrift, ranglar, kontur, soya, yoy shaklida egish, burish, kirish va chiqish animatsiyalari, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
 | Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
-| Avto | Jimliklarni kesish |
-| Ovoz | Fon musiqasini qo‘shish va almashtirish; matn ovozi, musiqa va ovoz effektlari balandligi; nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
+| Avto | Jimliklarni kesish, «eee/aaa» tovushlarini topib kesish, kliplarni musiqa ritmiga moslash, uzun videodan qisqa (Reels) bo‘lak taklif qilish |
+| Ovoz | O‘z musiqamiz (5 ta) yoki o‘z faylingiz, 18 ta tovush effekti, mikrofondan yozish, matndan ovoz (personaj ovozlarida), ritm belgilari, balandlik, nutq paytida musiqani pasaytirish |
 | Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutqqa qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh va nafas. Emotsiya matn mazmunidan o‘zi tanlanadi |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Kliplar soni matn kattaligiga qarab ko‘pi bilan 3, 4 yoki 6 ta. Raqamlar so‘zga aylantiriladi |
 | O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
 | Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil mimika |
 | Fon | 10 ta tayyor xona yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
-| Rang | Yorug‘lik, kontrast, to‘yinganlik, harorat, 7 filtr, `.cube` LUT, «Avto rang», hamma klipga qo‘llash |
-| Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
+| Rang | Yorug‘lik, ekspozitsiya, kontrast, to‘yinganlik, harorat, soya va yorug‘ joylar, keskinlik, vinyetka, 8 rang bo‘yicha HSL, rang egri chiziqlari, 12 filtr, `.cube` LUT, «Avto rang» |
+| Effekt | Xiralik, zoom, silkinish, glitch, chaqnash va boshqalar (9 ta) vaqt chizig‘ida; o‘tishlar |
+| Shablon | Reklama, dars, Reels, Stories shablonlari; kursordagi kadrdan 1080p muqova (PNG) |
+| Eksport | MP4 (H.264 + AAC), 720p, 1080p yoki 4K, 30 yoki 60 kadr/s, uch xil sifat; suv belgisisiz. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
 
 Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor (`Ctrl+Z`, `Ctrl+Y`).
 
 ## Montaj
 
-- **Yo‘laklar:** yozuv, subtitr, ustki qatlamlar, asosiy video, nutq va musiqa. Har yo‘lakni yashirish
+- **Yo‘laklar:** effekt, yozuv, subtitr, ustki qatlamlar, asosiy video, nutq, tovush effektlari va musiqa. Har yo‘lakni yashirish
   (👁 yoki 🔊) va qulflash (🔒) mumkin. Yashirilgan yo‘lak eksportga ham tushmaydi.
 - **Qatlamlar:** Media’da fayl ustidagi **⧉** videoni yoki rasmni asosiy video ustiga qo‘yadi,
   «Stikerlar» bo‘limi esa o‘zimiz chizgan 17 ta stikerni. Element vaqt chizig‘ida suriladi,
@@ -38,7 +40,13 @@ Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor
 - **Tahrir:** bo‘lish, kursorgacha kesish, qayta birlashtirish, nusxalash, o‘chirish. Asosiy video
   bo‘shliqsiz turadi: bo‘lak olib tashlansa, qolganlari suriladi.
 - **Kadr** («Klip» bo‘limi): o‘lcham, joy, burish, ko‘zgu va qirqish (1:1, 4:5, 9:16, 16:9 yoki har chetdan).
-- **Aniqlik:** `+` / `−` bilan kadrgacha yaqinlashadi, 🧲 magnit chetlarni bir-biriga va kursorga yopishtiradi.
+- **Aniqlik:** `+` / `−` bilan kadrgacha yaqinlashadi, 🧲 magnit chetlarni bir-biriga, kursorga va ritm belgilariga yopishtiradi.
+- **Tezlik** (asosiy yo‘lakdagi video): 0,1x–10x, 6 ta tayyor va qo‘lda chiziladigan egri chiziq, teskari
+  o‘ynatish, kursordagi kadrni muzlatish. Ovoz balandligi (tembr) tezlikda o‘zgarmaydi.
+- **Keyframe** (`K`): joy, o‘lcham, burilish, shaffoflik va filtr kuchi, 6 xil easing.
+- **Niqob, chroma key, aralashtirish:** 6 xil niqob, yashil ekran, 9 ta blend rejimi.
+- **Aqlli:** video fonini almashtirish, yuzni kuzatib kadrlash, barqarorlashtirish, shovqinni tozalash
+  (RNNoise), 6 xil ovoz effekti, ovozni videodan ajratish. Hammasi shu kompyuterda ishlaydi.
 
 | Klavish | Amal |
 | --- | --- |
@@ -51,6 +59,8 @@ Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor
 | `←` `→` | bir kadr (`Shift` — 1 s) |
 | `↑` `↓` | oldingi / keyingi chegara |
 | `N` | magnit |
+| `K` | keyframe qo‘yish yoki olish |
+| `M` | ritm belgisi qo‘yish yoki olish |
 | `+` `−` | yaqinlashtirish |
 | `Ctrl+Z`, `Ctrl+Y` | bekor qilish, qaytarish |
 
@@ -211,6 +221,7 @@ npm run e2e:montaj   # qatlamlar, kadr, eksport va ovoz-tasvir mosligi (REAL=vid
 npm run e2e:features # yozuv, logo, xavfsiz zona, loyiha fayli
 npm run e2e:motion   # motion: 10 tur, ovoz effektlari, eksport
 npm run e2e:projects # «Loyihalarim»: avto saqlash, almashish, tanlab o‘chirish
+node tests/studio.mjs # tezlik, keyframe, effekt, ovoz, aqlli amallar, shablon, kamera, eksport (REAL=video.mp4)
 npm run e2e -- ai    # + AI modellari (birinchi safar ~290 MB yuklanadi)
 npm run build && npm run check:prod   # yig‘ilmani CSP bilan sinash
 ```
@@ -264,7 +275,7 @@ src/
   export/    MP4 eksport (ko‘rish bilan bir xil kompozitor va miks)
   ai/        Web Worker’lardagi modellar: mel, CTC, bo‘laklash, ovoz sintezi, kesh
   ai/vendor/ Gapiring brauzer kodi (MIT, o‘zgarishlar fayl boshida yozilgan)
-  features/  subtitr, avtomatik montaj, matndan video, raqamlarni so‘zga aylantirish
+  features/  subtitr, avtomatik montaj, matndan video, ritm, musiqa, shablonlar, kuzatish, barqarorlashtirish
   ui/        panellar va oynalar (freymvorksiz)
 tests/       *.check.ts — unit, e2e.mjs va prod.mjs — brauzer sinovlari
 portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z README’si bilan)
@@ -284,6 +295,10 @@ portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z
   foydalanish statistikasini yuboradi, yangilashdan oldin buni tekshiring.
 - **Fondan ajratish:** MediaPipe Image Segmenter, `selfie_multiclass_256x256` modeli (Apache-2.0),
   `public/mediapipe/` da (16 MB). Fon rasmlari FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan.
+- **Shovqinni tozalash:** [RNNoise](https://github.com/xiph/rnnoise) (BSD-3-Clause), WASM o‘rami
+  `@shiguredo/rnnoise-wasm` (Apache-2.0). Ilova ichida, birinchi ishlatilganda yuklanadi.
+- **Shriftlar:** Sora, Montserrat, Oswald, Playfair Display, Caveat, Russo One (SIL OFL 1.1, `@fontsource`).
+- **Musiqa, tovush effektlari, shablon va stikerlar:** o‘zimizniki, brauzerda sintez qilinadi yoki chiziladi.
 - **Kutubxonalar:** Mediabunny va @mediabunny/aac-encoder (MPL-2.0, ichida FFmpeg, LGPL), ONNX Runtime Web (MIT).
 
 Bu ma’lumotlar ilovaning «Haqida» oynasida ham bor.
@@ -302,3 +317,13 @@ Bu ma’lumotlar ilovaning «Haqida» oynasida ham bor.
 - Soch, quloq va yelka yuz o‘lchamidan hisoblangan sohada yuradi: juda uzun sochning uchi yoki
   bosh yonidagi buyum ham biroz siljishi mumkin.
 - Juda uzun (1 soatdan ortiq) video bilan ishlash ko‘p xotira talab qiladi.
+- Tezlik, teskari o‘ynatish, muzlatilgan kadr, fon almashtirish, yuzni kuzatish va barqarorlashtirish faqat
+  asosiy yo‘lakdagi kliplarda; ustki qatlam videosida yo‘q.
+- Ko‘rish oynasida teskari o‘ynatish uzuq-uzuq bo‘lishi mumkin (brauzer orqaga o‘ynata olmaydi);
+  eksportda silliq chiqadi.
+- «Effekt» yo‘lagi faqat asosiy videoga ta’sir qiladi: ustki qatlam, stiker va yozuvlarga tegmaydi.
+- Fon almashtirish odamni har kadrda ajratadi: oddiy noutbukda ko‘rish sekinlashadi, eksport uzayadi.
+- Barqarorlashtirish faqat siljishni tuzatadi (burilish va buralishni emas), kadr biroz kattalashadi.
+- «eee/aaa» qidiruvi cho‘zilgan unlilarni tovushdan topadi: qo‘shiq ham tushishi mumkin, shuning uchun
+  kesishdan oldin ro‘yxat ko‘rsatiladi.
+- 4K eksport kuchli kompyuter talab qiladi.

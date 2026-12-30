@@ -24,6 +24,11 @@ export interface Fx {
   vignette: number;
   /** tasodifiy effektlar uchun: kadr raqami */
   seed: number;
+  /** «Effekt» bo‘limi (render/effects.ts): xiralik radiusi, piksel kataklari, ko‘zgu, markazdan cho‘zilish */
+  gauss?: number;
+  pixel?: number;
+  mirror?: number;
+  radial?: number;
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));

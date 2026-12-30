@@ -3,12 +3,14 @@
  * kattalashtirish, tepasidagi tutqichdan burish. Tanlangan asosiy klip ham
  * shunday suriladi (personaj suriladigan fon yoqilmagan bo‘lsa).
  */
+import { animated, change, type Animated, type Owner } from '../core/keys';
 import { isLocked } from '../core/ops';
 import { defaultTransform, type Transform } from '../core/types';
 import type { Player } from '../player/player';
 import type { View } from '../render/transform';
 import type { Ctx } from './context';
 import { h } from './dom';
+import { localOf } from './lookSections';
 
 /** markazga shuncha yaqin kelsa yopishadi (kadr ulushida) */
 const CENTER = 0.015;
@@ -72,13 +74,8 @@ export function setupGizmo(ctx: Ctx & { player: Player }, screen: HTMLElement, c
 
   new ResizeObserver(() => draw()).observe(screen);
 
-  /** element sozlamalari; asosiy klipda birinchi o‘zgartirishda yaratiladi */
-  const transformOf = ({ id, kind }: Target): Transform | null => {
-    const { project } = ctx.store;
-    if (kind === 'overlay') return project.overlays.find((o) => o.id === id)?.transform ?? null;
-    const clip = project.clips.find((c) => c.id === id);
-    return clip ? (clip.transform ??= defaultTransform()) : null;
-  };
+  const ownerOf = ({ id, kind }: Target): Owner | undefined =>
+    kind === 'overlay' ? ctx.store.project.overlays.find((o) => o.id === id) : ctx.store.project.clips.find((c) => c.id === id);
 
   const point = (e: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
@@ -100,23 +97,30 @@ export function setupGizmo(ctx: Ctx & { player: Player }, screen: HTMLElement, c
       if (ev.pointerId !== e.pointerId) return;
       const now = point(ev);
       if (!original && Math.hypot(now.x - start.x, now.y - start.y) < 3) return;
-      const t = transformOf(found);
-      if (!t) return;
-      original ??= { ...t };
+      const owner = ownerOf(found);
+      if (!owner) return;
+      // keyframe bo‘lsa, kursordagi holatdan boshlanadi va shu vaqtga yoziladi
+      const local = localOf(ctx, owner);
+      if (!original) {
+        owner.transform ??= defaultTransform();
+        original = { ...animated(owner, local).transform };
+      }
+      const patch: Partial<Animated> = {};
       if (mode === 'move') {
         const x = original.x + (now.x - start.x) / width;
         const y = original.y + (now.y - start.y) / height;
-        t.x = Math.max(-1, Math.min(1, Math.abs(x) < CENTER ? 0 : x));
-        t.y = Math.max(-1, Math.min(1, Math.abs(y) < CENTER ? 0 : y));
+        patch.x = Math.max(-1, Math.min(1, Math.abs(x) < CENTER ? 0 : x));
+        patch.y = Math.max(-1, Math.min(1, Math.abs(y) < CENTER ? 0 : y));
       } else if (mode === 'scale') {
         const ratio = Math.hypot(now.x - cx, now.y - cy) / from.distance;
-        t.scale = Math.max(0.05, Math.min(4, original.scale * ratio));
+        patch.scale = Math.max(0.05, Math.min(4, original.scale * ratio));
       } else {
         const turned = original.rotation + ((Math.atan2(now.y - cy, now.x - cx) - from.angle) * 180) / Math.PI;
         const near = Math.round(turned / 45) * 45;
         const angle = Math.abs(turned - near) < ANGLE ? near : Math.round(turned);
-        t.rotation = ((((angle + 180) % 360) + 360) % 360) - 180;
+        patch.rotation = ((((angle + 180) % 360) + 360) % 360) - 180;
       }
+      change(owner, local, patch);
       ctx.store.preview();
     };
     const up = (ev: PointerEvent) => {

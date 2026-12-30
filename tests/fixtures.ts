@@ -141,3 +141,34 @@ export async function speechVideo(audioBase64: string) {
   await output.finalize();
   return base64(new Blob([target.buffer!], { type: 'video/mp4' }));
 }
+
+/** Odam rasmi chapdan o‘ngga suriladigan gorizontal video (yuzni kuzatish va fon ajratish sinovi). */
+export async function walker(url: string, seconds: number) {
+  await ensureAac();
+  const photo = await createImageBitmap(await (await fetch(url)).blob());
+  const canvas = document.createElement('canvas');
+  canvas.width = 960;
+  canvas.height = 540;
+  const g = canvas.getContext('2d')!;
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+  const picture = new CanvasSource(canvas, { codec: 'avc', bitrate: 2_000_000, keyFrameInterval: 1 });
+  const sound = new AudioSampleSource({ codec: 'aac', bitrate: 128_000 });
+  output.addVideoTrack(picture, { frameRate: 30 });
+  output.addAudioTrack(sound);
+  await output.start();
+  const data = tones(seconds, [[0.2, seconds - 0.2]], 300, 0.2);
+  const sample = new AudioSample({ data: data as Float32Array<ArrayBuffer>, format: 'f32-planar', numberOfChannels: 1, sampleRate: SR, timestamp: 0 });
+  await sound.add(sample);
+  sample.close();
+  const w = (photo.width / photo.height) * 500;
+  for (let i = 0; i < seconds * 30; i++) {
+    g.fillStyle = '#2b8a3e';
+    g.fillRect(0, 0, 960, 540);
+    const x = 40 + (880 - w) * (i / (seconds * 30));
+    g.drawImage(photo, x, 40, w, 500);
+    await picture.add(i / 30, 1 / 30);
+  }
+  await output.finalize();
+  return base64(new Blob([target.buffer!], { type: 'video/mp4' }));
+}

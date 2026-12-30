@@ -1,6 +1,8 @@
 /** «Yozuv» bo‘limi: kadr ustidagi katta yozuv va narx yorlig‘i. */
 import { duration } from '../core/timeline';
-import { uid, type Title } from '../core/types';
+import { uid, type FontId, type TextAnimation, type Title } from '../core/types';
+import { FONTS } from '../render/fonts';
+import { ANIMATIONS } from '../render/overlay';
 import type { Ctx, Panel } from './context';
 import { button, clock, field, h, select, slider } from './dom';
 
@@ -101,15 +103,52 @@ export class TitlePanel implements Panel {
       return field(label, input);
     };
 
+    const font = sync(select(Object.entries(FONTS).map(([id, f]) => [id as FontId, f.label] as const), initial.font ?? 'tizim', (v) => {
+      change((t) => (t.font = v));
+      done();
+    }, { id: 'titleFont' }), (t) => t.font ?? 'tizim');
+
+    const animation = (label: string, key: 'animIn' | 'animOut', id: string) => field(label, sync(
+      select<TextAnimation>(ANIMATIONS, initial[key] ?? 'none', (v) => {
+        change((t) => (t[key] = v));
+        done();
+        // yozuv boshidan yoki oxiridan ko‘rsatiladi
+        const title = store.project.titles.find((t) => t.id === initial.id);
+        if (title) player.seek(key === 'animIn' ? title.start + 0.01 : Math.max(title.start, title.start + title.duration - 0.6));
+        if (v !== 'none') void player.play();
+      }, { id }), (t) => t[key] ?? 'none'));
+
+    const effect = (label: string, key: 'outline' | 'shadow' | 'arc' | 'rotation', min: number, max: number, step: number, reset: number, format: (v: number) => string) => {
+      const element = slider(label, initial[key] ?? reset, {
+        min, max, step, reset, format,
+        input: (v) => change((t) => (t[key] = v)), change: done,
+      });
+      const input = element.querySelector('input')!;
+      const output = element.querySelector('output')!;
+      input.id = `title-${key}`;
+      this.syncs.push((title) => {
+        input.value = String(title[key] ?? reset);
+        output.textContent = format(title[key] ?? reset);
+      });
+      return element;
+    };
+
     return [
       h('h3', {}, 'Tanlangan yozuv'),
       text,
+      field('Shrift', font),
       field('Ko‘rinish', look),
       color('Matn rangi', 'color', 'titleColor'),
       color('Fon / hoshiya rangi', 'background', 'titleBackground'),
       place('Chapdan o‘ngga', 'x', 0, 1, 0.5),
       place('Yuqoridan pastga', 'y', 0, 1, 0.22),
       place('O‘lcham', 'size', 0.4, 2.5, 1),
+      effect('Burish', 'rotation', -180, 180, 1, 0, (v) => `${Math.round(v)}°`),
+      effect('Kontur', 'outline', 0, 3, 0.1, 1, percent),
+      effect('Soya', 'shadow', 0, 3, 0.1, 1, percent),
+      effect('Yoy shaklida egish', 'arc', -1, 1, 0.05, 0, percent),
+      animation('Kirish animatsiyasi', 'animIn', 'titleIn'),
+      animation('Chiqish animatsiyasi', 'animOut', 'titleOut'),
       time('Boshlanishi, s', 'start', 0, 'titleStart'),
       time('Davomiyligi, s', 'duration', 0.2, 'titleDuration'),
       button('Kursor turgan joydan boshlash', () => { change((t) => (t.start = Math.round(player.time * 10) / 10)); done(); }, { class: 'wide' }),

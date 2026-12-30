@@ -1,4 +1,6 @@
 /** Vaqt chizig‘i hisobi va tahrirlash amallari. Toza funksiyalar: brauzersiz sinaladi. */
+import { windowKeys } from './keys';
+import { anchorRange, anchorTime, localAt, rateAt, sourceLength, windowOf } from './speed';
 import { uid, type Asset, type AudioClip, type Clip, type Cue, type Project, type Word } from './types';
 
 export const MIN_CLIP = 0.1;
@@ -75,7 +77,7 @@ export function placeAudio(project: Project, placed = place(project.clips)): Pla
     if (item.anchor) {
       const host = byId.get(item.anchor);
       if (!host) continue;
-      start = host.start + Math.max(0, item.start - host.clip.in);
+      start = host.start + Math.max(0, localAt(host.clip, item.start));
     }
     let end = start + item.duration;
     if (item.loop && item.role === 'music') end = Math.max(start, mainEnd);
@@ -93,23 +95,30 @@ export function placeCues(project: Project, placed = place(project.clips)): Plac
       const host = byId.get(cue.anchor);
       if (!host) continue;
       const { clip } = host;
-      const shift = host.start - clip.in;
+      const [from, to] = anchorRange(clip);
       words = cue.words
         .filter((w) => {
           const mid = (w.start + w.end) / 2;
-          return mid >= clip.in - 1e-6 && mid < clip.in + clip.duration;
+          return mid >= from - 1e-6 && mid < to;
         })
-        .map((w) => ({ text: w.text, start: Math.max(host.start, w.start + shift), end: Math.min(host.end, w.end + shift) }));
+        .map((w) => {
+          // teskari klipda boshi va oxiri o‘rin almashadi
+          const [a, b] = [localAt(clip, w.start), localAt(clip, w.end)].sort((x, y) => x - y);
+          return { text: w.text, start: Math.max(host.start, host.start + a), end: Math.min(host.end, host.start + b) };
+        })
+        .sort((a, b) => a.start - b.start);
     }
     if (words.length) out.push({ cue, words, start: words[0].start, end: words.at(-1)!.end });
   }
   return out.sort((a, b) => a.start - b.start);
 }
 
-/** Vaqt chizig‘idagi t ga mos klip va shu klipning manba vaqti (subtitr va ovozni bog‘lash uchun). */
-export function anchorAt(placed: Placed[], t: number): { anchor: string | null; shift: number } {
+/** Vaqt chizig‘idagi t ga mos klip va vaqtni shu klipning manba vaqtiga o‘girish (subtitr va ovozni bog‘lash uchun). */
+export function anchorAt(placed: Placed[], t: number): { anchor: string | null; at: (time: number) => number } {
   const host = [...placed].reverse().find((p) => t >= p.start - 1e-6 && t < p.end);
-  return host ? { anchor: host.clip.id, shift: host.clip.in - host.start } : { anchor: null, shift: 0 };
+  return host
+    ? { anchor: host.clip.id, at: (time) => anchorTime(host.clip, time - host.start) }
+    : { anchor: null, at: (time) => time };
 }
 
 /**
@@ -128,26 +137,27 @@ export function cutClip(project: Project, clipId: string, keep: [number, number]
     return [];
   }
   const pieces: Clip[] = parts.map(([a, b], i) => ({
-    ...clip,
-    color: { ...clip.color },
+    ...structuredClone(clip),
+    ...windowOf(clip, a, b),
+    keys: windowKeys(clip.keys, a, b),
     id: i === 0 ? clip.id : uid(),
-    in: clip.in + a,
-    duration: b - a,
     transition: i === 0 ? { ...clip.transition } : { type: 'none', duration: clip.transition.duration },
   }));
 
-  /** manba vaqti qaysi bo‘lakka tushadi; o‘chirilgan joy keyingi bo‘lakka suriladi */
-  const pieceFor = (sourceTime: number) => {
-    const local = sourceTime - clip.in;
+  /** mahalliy vaqt qaysi bo‘lakka tushadi; o‘chirilgan joy keyingi bo‘lakka suriladi */
+  const pieceFor = (local: number) => {
     const i = parts.findIndex(([, b]) => local < b - 1e-6);
     return i < 0 ? pieces.length - 1 : i;
   };
+  /** bog‘langan vaqtni yangi bo‘lak o‘lchoviga o‘tkazadi */
+  const moved = (i: number, local: number) => anchorTime(pieces[i], local - parts[i][0]);
 
   for (const item of project.audio) {
     if (item.anchor !== clipId) continue;
-    const piece = pieces[pieceFor(item.start)];
-    item.anchor = piece.id;
-    item.start = Math.max(piece.in, item.start);
+    const local = localAt(clip, item.start);
+    const i = pieceFor(local);
+    item.anchor = pieces[i].id;
+    item.start = moved(i, Math.max(parts[i][0], local));
   }
 
   const cues: Cue[] = [];
@@ -158,11 +168,12 @@ export function cutClip(project: Project, clipId: string, keep: [number, number]
     }
     const groups = new Map<number, Word[]>();
     for (const w of cue.words) {
-      const mid = (w.start + w.end) / 2 - clip.in;
+      const mid = localAt(clip, (w.start + w.end) / 2);
       const i = parts.findIndex(([a, b]) => mid >= a - 1e-6 && mid < b);
       if (i < 0) continue;
       const list = groups.get(i) ?? [];
-      list.push(w);
+      const [from, to] = [moved(i, localAt(clip, w.start)), moved(i, localAt(clip, w.end))].sort((x, y) => x - y);
+      list.push({ text: w.text, start: from, end: to });
       groups.set(i, list);
     }
     let first = true;
@@ -202,7 +213,7 @@ export function splitAudio(project: Project, id: string, t: number): string | nu
     ...item,
     id: uid(),
     anchor: host?.anchor ?? null,
-    start: host?.anchor ? t + host.shift : t,
+    start: host ? host.at(t) : t,
     // takrorlanayotgan ovozda manba ichidagi joriy nuqtadan davom etadi
     in: item.in + (item.loop ? local % span : local),
     duration: Math.max(MIN_CLIP, found.end - t),
@@ -231,14 +242,14 @@ export function setAudioRole(project: Project, id: string, role: AudioClip['role
   if (role === 'voice') {
     const host = anchorAt(placed, start);
     item.anchor = host.anchor;
-    item.start = start + host.shift;
+    item.start = host.at(start);
     item.volume = 1;
     item.fadeIn = 0;
     item.fadeOut = 0;
   } else {
     item.anchor = null;
     item.start = start;
-    item.volume = 0.6;
+    item.volume = role === 'music' ? 0.6 : 0.8;
   }
 }
 
@@ -262,19 +273,26 @@ export function moveClip(project: Project, clipId: string, index: number): void 
  * holati: sudrash paytida har safar o‘shandan hisoblanadi.
  */
 export function trimClip(clip: Clip, source: Clip, asset: Asset, edge: 'start' | 'end', delta: number): void {
-  const endless = asset.kind === 'image';
+  // rasm va muzlatilgan kadr manbaga bog‘liq emas
+  const endless = asset.kind === 'image' || !!source.freeze;
+  const reverse = !!source.speed?.reverse;
+  /** klipdan keyin va oldin manbada qolgan qism */
+  const after = Math.max(0, asset.duration - source.in - sourceLength(source));
+  let a = 0;
+  let b = source.duration;
   if (edge === 'start') {
-    const max = source.duration - MIN_CLIP;
-    const min = endless ? -3600 : -source.in;
-    const d = Math.max(min, Math.min(max, delta));
-    clip.in = endless ? source.in : source.in + d;
-    clip.duration = source.duration - d;
+    const spare = reverse ? after : source.in;
+    const min = endless ? -3600 : -spare / rateAt(source, 0);
+    a = Math.max(min, Math.min(source.duration - MIN_CLIP, delta));
   } else {
     // takrorlanayotgan (manbadan uzun) klip o‘z uzunligidan oshirilmaydi
-    const max = endless ? 3600 : Math.max(source.duration, asset.duration - source.in) - source.duration;
-    const d = Math.max(MIN_CLIP - source.duration, Math.min(max, delta));
-    clip.duration = source.duration + d;
+    const spare = reverse ? source.in : after;
+    const max = endless ? 3600 : spare / rateAt(source, source.duration);
+    b = source.duration + Math.max(MIN_CLIP - source.duration, Math.min(max, delta));
   }
+  Object.assign(clip, windowOf(source, a, b));
+  if (asset.kind === 'image') clip.in = source.in;
+  clip.keys = windowKeys(source.keys, a, b);
 }
 
 /** Fayl o‘chirilganda unga tayangan hamma narsa olib tashlanadi. */
@@ -286,5 +304,8 @@ export function removeAsset(project: Project, assetId: string): void {
   project.layers = project.layers.filter((l) => project.overlays.some((o) => o.layerId === l.id));
   if (project.logo?.assetId === assetId) project.logo = null;
   if (project.backdrop?.id === `asset:${assetId}`) project.backdrop = null;
-  for (const c of project.clips) if (c.color.lut === assetId) c.color.lut = null;
+  for (const c of project.clips) {
+    if (c.color.lut === assetId) c.color.lut = null;
+    if (c.cutbg?.asset === assetId) c.cutbg = { ...c.cutbg, mode: 'blur', asset: undefined };
+  }
 }

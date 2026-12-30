@@ -7,7 +7,7 @@ import {
   openElsewhere, putProject, setActive, usedFiles, type SavedProject,
 } from '../core/projects';
 import { Store } from '../core/store';
-import { edgesOf } from '../core/ops';
+import { edgesOf, exists } from '../core/ops';
 import { pruneLayers } from '../core/layers';
 import { clipsAt, duration, place, toFrame } from '../core/timeline';
 import { emptyProject, uid, type Asset, type Project } from '../core/types';
@@ -17,7 +17,7 @@ import { Media } from '../media/library';
 import { Player } from '../player/player';
 import { FPS, outputSize } from '../render/scene';
 import {
-  copySelected, deleteSelected, duplicateSelected, mergeSelected, paste, splitSelected, trimSelected,
+  copySelected, deleteSelected, duplicateSelected, keyframeSelected, markerAtCursor, mergeSelected, paste, splitSelected, trimSelected,
 } from './actions';
 import { ClipPanel } from './clipPanel';
 import type { Ctx, Panel, Report, Selection } from './context';
@@ -60,6 +60,7 @@ export class App implements Ctx {
   private toastTimer = 0;
   private refreshQueued = false;
   private shownClip = '';
+  private shownKeys = '';
   private guides = setupGuides();
   /** ko‘rish oynasidagi element ramkasi */
   private gizmo: () => void = () => {};
@@ -92,7 +93,10 @@ export class App implements Ctx {
       this.updateClock();
       this.followPlayhead();
     };
-    this.player.onState = () => ($('#play').textContent = this.player.playing ? '❚❚' : '▶');
+    this.player.onState = () => {
+      $('#play').textContent = this.player.playing ? '❚❚' : '▶';
+      this.followPlayhead();
+    };
     this.gizmo = setupGizmo(this, $('#screen'), $<HTMLCanvasElement>('#preview'));
     this.player.onFrame = () => this.gizmo();
     this.media.onDecoded = () => {
@@ -173,9 +177,24 @@ export class App implements Ctx {
     this.guides(project.aspect === '9:16');
   }
 
+  /** keyframeli element tanlangan bo‘lsa, panel kursordagi qiymatlarni ko‘rsatadi */
+  private followKeys() {
+    const s = this.selection;
+    const { project } = this.store;
+    const owner = s?.kind === 'clip' ? project.clips.find((c) => c.id === s.id)
+      : s?.kind === 'overlay' ? project.overlays.find((o) => o.id === s.id) : undefined;
+    if (!owner?.keys?.length) return;
+    const at = `${owner.id}:${toFrame(this.player.time)}`;
+    if (at === this.shownKeys) return;
+    this.shownKeys = at;
+    for (const id of [this.open.right]) if (id === 'clip' || id === 'color') this.panels.get(id)!.panel.update();
+  }
+
   /** «Rang» ochiq va klip tanlanmagan bo‘lsa, panel kursor ostidagi klipni ko‘rsatadi. */
   private followPlayhead() {
-    if (this.open.right !== 'color' || this.selection?.kind === 'clip' || this.player.playing) return;
+    if (this.player.playing) return;
+    this.followKeys();
+    if (this.open.right !== 'color' || this.selection?.kind === 'clip') return;
     const id = clipsAt(place(this.store.project.clips), this.player.time).at(-1)?.clip.id ?? '';
     if (id === this.shownClip) return;
     this.shownClip = id;
@@ -206,11 +225,11 @@ export class App implements Ctx {
     // ovozga ta’sir qiladigan narsa o‘zgarsagina miks qayta tuziladi
     const { clips, audio, mix, motionEdit, cues, titles, overlays, layers, tracks } = this.store.project;
     // motion ovoz effektlari subtitr va yozuv vaqtlariga ham bog‘liq
-    const effects = motionEdit ? [motionEdit.style, cues, titles.map((t) => [t.start, !t.text.trim()])] : null;
+    const motion = motionEdit ? [motionEdit.style, cues, titles.map((t) => [t.start, !t.text.trim()])] : null;
     const stacked = [overlays.map((o) => [o.assetId, o.layerId, o.start, o.duration, o.in, o.volume]), layers.map((l) => [l.id, !!l.hidden]),
-      [tracks.main?.hidden, tracks.voice?.hidden, tracks.music?.hidden]];
-    const key = committed
-      ? JSON.stringify([clips.map((c) => [c.assetId, c.in, c.duration, c.volume, c.transition]), audio, mix, effects, stacked]) : this.audioKey;
+      [tracks.main?.hidden, tracks.voice?.hidden, tracks.music?.hidden, tracks.sfx?.hidden]];
+    const sound = (c: Project['clips'][number]) => [c.assetId, c.in, c.duration, c.volume, c.transition, c.speed, c.freeze, c.denoise, c.voice];
+    const key = committed ? JSON.stringify([clips.map(sound), audio, mix, motion, stacked]) : this.audioKey;
     this.player.invalidate(key !== this.audioKey);
     this.audioKey = key;
     this.pruneSelection();
@@ -226,10 +245,7 @@ export class App implements Ctx {
 
   private pruneSelection() {
     const s = this.selection;
-    if (!s) return;
-    const { clips, audio, cues, titles, overlays } = this.store.project;
-    const list = { clip: clips, audio, cue: cues, title: titles, overlay: overlays }[s.kind];
-    if (!list.some((x) => x.id === s.id)) this.selection = null;
+    if (s && !exists(this.store.project, s)) this.selection = null;
   }
 
   /** To‘lqin shakllari uchun musiqa va ovozlarni oldindan dekodlaydi. */
@@ -630,6 +646,8 @@ export class App implements Ctx {
     else if (e.code === 'BracketRight') action = () => trimSelected(this, 'end');
     else if (e.code === 'KeyJ') action = () => mergeSelected(this);
     else if (e.code === 'KeyN') action = () => this.toggleSnap();
+    else if (e.code === 'KeyK') action = () => keyframeSelected(this);
+    else if (e.code === 'KeyM') action = () => markerAtCursor(this);
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') action = () => this.timeline.zoom(1.4);
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') action = () => this.timeline.zoom(1 / 1.4);
     else if (e.code === 'Delete' || e.code === 'Backspace') action = () => deleteSelected(this);

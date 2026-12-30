@@ -24,10 +24,16 @@
     "check:prod": "node tests/prod.mjs"
   },
   "dependencies": {
+    "@fontsource/caveat": "^6.0.1",
+    "@fontsource/montserrat": "^6.0.1",
+    "@fontsource/oswald": "^6.0.1",
+    "@fontsource/playfair-display": "^6.0.1",
+    "@fontsource/russo-one": "^6.0.0",
     "@fontsource/sora": "^6.0.1",
     "@kninnug/constrainautor": "^4.1.0",
     "@mediabunny/aac-encoder": "^1.66.8",
     "@mediapipe/tasks-vision": "0.10.21",
+    "@shiguredo/rnnoise-wasm": "^2025.1.5",
     "delaunator": "^5.1.0",
     "mediabunny": "^1.66.8",
     "onnxruntime-web": "^1.31.1"

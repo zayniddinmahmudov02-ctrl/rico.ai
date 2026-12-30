@@ -6,8 +6,9 @@ import {
   anchorAt, duration, FPS, MIN_CLIP, moveClip, place, placeAudio, placeCues, toFrame, trimClip,
   type Placed, type PlacedAudio, type PlacedCue,
 } from '../core/timeline';
-import type { Clip, Overlay, Title, TrackFlags } from '../core/types';
+import type { Clip, Effect, Keyframe, Overlay, Title, TrackFlags } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
+import { effectLabel } from '../render/effects';
 import { sticker, stickerImage } from '../render/stickers';
 import { toggleTrack } from './actions';
 import type { Ctx, Selection } from './context';
@@ -143,6 +144,7 @@ export class TimelineView {
     const { project } = this.ctx.store;
     // yozuv yo‘lagi faqat yozuv bor paytda ko‘rinadi
     this.element.classList.toggle('with-titles', project.titles.length > 0);
+    document.body.style.setProperty('--tl-extra', String(rows.filter((r) => r.cls === 'effect' || r.cls === 'sfx').length));
     document.body.style.setProperty('--tl-layers', String(project.layers.length));
     this.rows.replaceChildren(...rows.map((row) => this.label(row)));
     this.content.style.width = `${width}px`;
@@ -167,6 +169,11 @@ export class TimelineView {
     const rows: Row[] = [];
     const flags = (key: keyof typeof project.tracks) => project.tracks[key] ?? {};
 
+    const effects = project.effects ?? [];
+    if (effects.length) {
+      const spans = effects.map((e) => ({ start: e.start, end: e.start + e.duration }));
+      rows.push({ key: 'effect', cls: 'effect', name: 'Effekt', icon: '✨', flags: flags('effect'), items: stacked(effects.map((e) => this.effectItem(e)), spans) });
+    }
     if (project.titles.length) {
       const spans = project.titles.map((t) => ({ start: t.start, end: t.start + t.duration }));
       rows.push({ key: 'title', cls: 'title', name: 'Yozuv', icon: 'Aa', flags: flags('title'), items: stacked(project.titles.map((t) => this.titleItem(t)), spans) });
@@ -184,12 +191,11 @@ export class TimelineView {
       key: 'main', cls: 'main', name: 'Video', icon: '🎬', flags: flags('main'),
       items: placed.flatMap((p) => this.clipItem(p)), hint: 'Video yoki rasm qo‘shing',
     });
-    for (const role of ['voice', 'music'] as const) {
+    for (const [role, name, icon] of [['voice', 'Nutq', '🎤'], ['sfx', 'Tovush', '🔔'], ['music', 'Musiqa', '♫']] as const) {
       const own = audio.filter((a) => a.item.role === role);
-      rows.push({
-        key: role, cls: role, name: role === 'voice' ? 'Nutq' : 'Musiqa', icon: role === 'voice' ? '🎤' : '♫',
-        flags: flags(role), items: stacked(own.map((a) => this.audioItem(a)), own),
-      });
+      // tovush effektlari yo‘lagi faqat kerak bo‘lganda ko‘rinadi
+      if (role === 'sfx' && !own.length) continue;
+      rows.push({ key: role, cls: role, name, icon, flags: flags(role), items: stacked(own.map((a) => this.audioItem(a)), own) });
     }
     return rows;
   }
@@ -199,7 +205,7 @@ export class TimelineView {
       type: 'button', title, 'aria-label': `${row.name}: ${title}`, 'aria-pressed': String(!!row.flags[flag]), 'data-flag': flag,
       onclick: () => toggleTrack(this.ctx, row.key, flag),
     }, icon);
-    const audio = row.cls === 'voice' || row.cls === 'music';
+    const audio = row.cls === 'voice' || row.cls === 'music' || row.cls === 'sfx';
     return h('div', { class: `tl-label ${row.cls}`, 'data-track': row.key, title: row.level === undefined ? row.name : `${row.level + 1}-qatlam` },
       h('span', { class: 'icon', 'aria-hidden': 'true' }, row.icon),
       h('span', { class: 'text' }, row.name),
@@ -236,6 +242,9 @@ export class TimelineView {
       ruler.style.backgroundImage = `repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px ${frame}px)`;
       ruler.classList.add('frames');
     }
+    for (const t of this.ctx.store.project.markers ?? []) {
+      ruler.append(h('i', { class: 'tl-marker', style: `left:${t * this.scale}px` }));
+    }
     return ruler;
   }
 
@@ -252,6 +261,18 @@ export class TimelineView {
     return [h('i', { class: 'handle start' }), h('i', { class: 'handle end' })];
   }
 
+  /** keyframe nuqtalari element ustida */
+  private diamonds(keys: Keyframe[] | undefined): HTMLElement[] {
+    return (keys ?? []).map((k) => h('i', { class: 'tl-key', style: `left:${k.at * this.scale}px` }));
+  }
+
+  private effectItem(e: Effect): HTMLElement {
+    return h('div', {
+      class: `tl-item effect${this.selected('effect', e.id)}`, style: this.box(e.start, e.start + e.duration),
+      'data-kind': 'effect', 'data-id': e.id, title: effectLabel(e.type),
+    }, h('span', { class: 'name' }, effectLabel(e.type)), this.handles());
+  }
+
   private clipItem(p: Placed): HTMLElement[] {
     const asset = this.ctx.store.project.assets.find((a) => a.id === p.clip.assetId);
     const thumb = asset && this.ctx.media.get(asset.id)?.thumbnail;
@@ -260,8 +281,9 @@ export class TimelineView {
       style: `${this.box(p.start, p.end)}${thumb ? `;background-image:url("${thumb}")` : ''}`,
       'data-kind': 'clip', 'data-id': p.clip.id, title: asset?.name ?? '',
     },
-    h('span', { class: 'name' }, asset?.name ?? '—'),
-    h('span', { class: 'len' }, `${p.clip.duration.toFixed(1)}s`),
+    h('span', { class: 'name' }, `${p.clip.freeze ? '❄ ' : ''}${asset?.name ?? '—'}`),
+    h('span', { class: 'len' }, `${speedMark(p.clip)}${p.clip.duration.toFixed(1)}s`),
+    this.diamonds(p.clip.keys),
     this.handles());
     if (!p.overlap) return [item];
     const mark = h('div', {
@@ -286,7 +308,7 @@ export class TimelineView {
       class: `tl-item overlay ${o.sticker ? 'sticker' : (asset?.kind ?? '')}${this.selected('overlay', o.id)}`,
       style: `${this.box(o.start, o.start + o.duration)}${thumb ? `;background-image:url("${thumb}")` : ''}`,
       'data-kind': 'overlay', 'data-id': o.id, title: name,
-    }, mark, h('span', { class: 'name' }, name), this.handles());
+    }, mark, h('span', { class: 'name' }, name), this.diamonds(o.keys), this.handles());
   }
 
   private audioItem(a: PlacedAudio): HTMLElement {
@@ -445,7 +467,7 @@ export class TimelineView {
     if (ref.kind === 'clip') return this.dragClip(e, ref.id, edge);
     if (ref.kind === 'overlay') return this.dragOverlay(e, ref.id, edge);
     if (ref.kind === 'audio') return this.dragAudio(e, ref.id, edge);
-    if (ref.kind === 'title') return this.dragTitle(e, ref.id, edge);
+    if (ref.kind === 'title' || ref.kind === 'effect') return this.dragTimed(e, ref.kind, ref.id, edge);
     return this.dragCue(e, ref.id);
   }
 
@@ -578,9 +600,10 @@ export class TimelineView {
 
     const setStart = (t: number) => {
       // AI ovoz ostidagi klipga bog‘lanadi, musiqa vaqt chizig‘ida erkin turadi
-      const { anchor, shift } = item.role === 'voice' ? anchorAt(placed, t) : { anchor: null, shift: 0 };
-      item.anchor = anchor;
-      item.start = t + shift;
+      const host = item.role === 'voice' ? anchorAt(placed, t) : null;
+      // tovush effekti ham vaqt chizig‘ida erkin turadi
+      item.anchor = host?.anchor ?? null;
+      item.start = host ? host.at(t) : t;
     };
 
     return this.drag(e, (ev) => {
@@ -603,9 +626,11 @@ export class TimelineView {
     }, () => moved && store.commit());
   }
 
-  private dragTitle(e: PointerEvent, id: string, edge: 'start' | 'end' | null): () => void {
+  /** yozuv va effekt: vaqt chizig‘ida erkin turadigan elementlar */
+  private dragTimed(e: PointerEvent, kind: 'title' | 'effect', id: string, edge: 'start' | 'end' | null): () => void {
     const { store } = this.ctx;
-    const item = store.project.titles.find((t) => t.id === id);
+    const list: { id: string; start: number; duration: number }[] = kind === 'title' ? store.project.titles : (store.project.effects ?? []);
+    const item = list.find((t) => t.id === id);
     if (!item) return () => {};
     const original = { ...item };
     const end = original.start + original.duration;
@@ -641,13 +666,22 @@ export class TimelineView {
       if (!moved && Math.abs(ev.clientX - x0) < 4) return;
       moved = true;
       const delta = this.moved(found.start + (ev.clientX - x0) / this.scale, found.end - found.start, targets) - found.start;
-      const { anchor, shift } = anchorAt(placed, found.start + delta);
-      cue.anchor = anchor;
-      cue.words = original.map((w) => ({ text: w.text, start: w.start + delta + shift, end: w.end + delta + shift }));
+      const host = anchorAt(placed, found.start + delta);
+      cue.anchor = host.anchor;
+      cue.words = original.map((w) => {
+        const [start, end] = [host.at(w.start + delta), host.at(w.end + delta)].sort((a, b) => a - b);
+        return { text: w.text, start, end };
+      });
       store.preview();
     }, () => {
       if (moved) store.commit();
       else this.ctx.player.seek(found.start);
     });
   }
+}
+
+function speedMark(clip: Clip): string {
+  if (!clip.speed) return '';
+  const mark = clip.speed.curve ? '〰' : clip.speed.rate !== 1 ? `${clip.speed.rate}x` : '';
+  return `${clip.speed.reverse ? '⏪' : ''}${mark}${mark || clip.speed.reverse ? ' · ' : ''}`;
 }

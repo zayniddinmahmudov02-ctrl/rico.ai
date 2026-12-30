@@ -92,6 +92,18 @@ function detectIn(model: FaceLandmarker, source: ImageBitmap, area: Box, canvas:
 
 const size = (b: Box) => Math.max(b.w, b.h);
 
+/**
+ * Video kadridagi eng katta yuzning markazi (0…1) — bitta tez o‘tish (kuzatish uchun).
+ * Topilmasa null.
+ */
+export async function faceCenter(source: ImageBitmap): Promise<{ x: number; y: number } | null> {
+  const model = await landmarker();
+  const canvas = document.createElement('canvas');
+  const found = detectIn(model, source, { x: 0, y: 0, w: source.width, h: source.height }, canvas)
+    .sort((a, b) => size(b.box) - size(a.box))[0];
+  return found ? { x: (found.box.x + found.box.w / 2) / source.width, y: (found.box.y + found.box.h / 2) / source.height } : null;
+}
+
 function sameFace(a: Box, b: Box): boolean {
   const distance = Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2);
   return distance < 0.45 * Math.max(size(a), size(b));

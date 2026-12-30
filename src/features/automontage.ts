@@ -1,5 +1,6 @@
 /** Jimliklarni kesish: video kliplardan nutqsiz joylarni olib tashlaydi. */
 import { speechRanges, type SilenceOptions } from '../audio/analyze';
+import { localAt, sourceLength } from '../core/speed';
 import { cutClip, MIN_CLIP } from '../core/timeline';
 import type { Clip, Project } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
@@ -15,7 +16,7 @@ export interface CutPlan {
 /** Ovozli video kliplar (ovozi o‘chirilganlar tegilmaydi). */
 export function cuttable(project: Project): Clip[] {
   const videos = new Set(project.assets.filter((a) => a.kind === 'video' && a.hasAudio).map((a) => a.id));
-  return project.clips.filter((c) => videos.has(c.assetId) && c.volume > 0);
+  return project.clips.filter((c) => videos.has(c.assetId) && c.volume > 0 && !c.freeze);
 }
 
 /**
@@ -23,7 +24,10 @@ export function cuttable(project: Project): Clip[] {
  * Nutq umuman topilmasa klip butun qoladi — sukutdagi kadr bilinmay yo‘qolmasin.
  */
 export function planClip(clip: Clip, samples: Float32Array, sampleRate: number, options: SilenceOptions): CutPlan | null {
-  const keep = speechRanges(samples, sampleRate, clip.in, clip.in + clip.duration, options)
+  // jimlik manbada qidiriladi, kesish esa klip vaqtida (tezlik o‘zgargan bo‘lishi mumkin)
+  const keep = speechRanges(samples, sampleRate, clip.in, clip.in + sourceLength(clip), options)
+    .map(([a, b]) => [localAt(clip, clip.in + a), localAt(clip, clip.in + b)].sort((x, y) => x - y) as [number, number])
+    .sort((x, y) => x[0] - y[0])
     .filter(([a, b]) => b - a >= MIN_CLIP);
   const kept = keep.reduce((s, [a, b]) => s + b - a, 0);
   if (!keep.length || clip.duration - kept < 0.1) return null;

@@ -3,29 +3,47 @@
  * keyin o‘tish aralashtiriladi va ustiga subtitr/logo qatlami qo‘yiladi.
  * Ko‘rish va eksport shu bitta koddan foydalanadi.
  */
-import type { ColorSettings, TransitionType } from '../core/types';
+import type { BlendMode, Chroma, ColorSettings, Curves, Mask, MaskType, TransitionType } from '../core/types';
 import type { Fx } from '../motion/camera';
-import { FILTERS } from './color';
+import { curveTable, FILTERS, hasCurves } from './color';
 import type { Lut } from './lut';
 import type { View } from './transform';
 
-export interface Layer {
+/** Fondan ajratilgan odam va uning ostiga qo‘yiladigan narsa. */
+export interface Cut {
+  /** shaffof fonli nusxa (manba nisbatida) */
+  source: TexImageSource;
+  /** `blur` — asl kadrning xirasi, `color` — rang, `image` — boshqa rasm */
+  under: 'blur' | 'color' | 'image';
+  color: [number, number, number];
+  plate?: { source: TexImageSource; view: View };
+  /** xira fon uchun asl kadrning kadrni to‘ldirgan ko‘rinishi */
+  blurView: View;
+}
+
+export interface Look {
+  color: ColorSettings;
+  opacity: number;
+  mask?: Mask;
+  chroma?: Chroma;
+}
+
+export interface Layer extends Look {
   source: TexImageSource;
   view: View;
   /** kadr to‘lmagan joyga xira fon uchun ko‘rinish; yo‘q bo‘lsa — `FramePlan.background` rangi */
   back: View | null;
-  color: ColorSettings;
   lut: Lut | null;
+  cut?: Cut | null;
 }
 
 /** Ustki qatlamdagi bitta element. */
-export interface Item {
+export interface Item extends Look {
   source: TexImageSource;
   view: View;
-  color: ColorSettings;
-  opacity: number;
   /** rasm kadrdan kadrga o‘zgarmaydi: teksturasi qayta yuklanmaydi */
   still: boolean;
+  blend?: BlendMode;
 }
 
 export interface FramePlan {
@@ -72,6 +90,16 @@ uniform float uTint;
 uniform vec4 uFilter;      // brightness, contrast, saturation, temperature
 uniform vec3 uLook;        // fade, sepia, vignette
 uniform float uLutSize, uLutStrength;
+uniform vec4 uTone;        // ekspozitsiya, soya, yorug‘ joylar, keskinlik
+uniform float uVignette, uHslOn, uCurveOn, uBackDim;
+uniform vec3 uHsl[8];
+uniform sampler2D uCurve, uBase;
+uniform int uMask, uBlend;
+uniform vec4 uShape;       // niqob: x, y, o‘lcham, burilish (radian)
+uniform vec3 uEdge;        // niqob: yumshoqlik, teskari; z — tasvir nisbati
+uniform vec4 uKey;         // chroma key rangi; w — yoqilganmi
+uniform vec3 uKeyEdge;     // o‘xshashlik, yumshoqlik, rang qoldig‘ini o‘chirish
+uniform vec2 uOut;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -82,6 +110,80 @@ vec3 adjust(vec3 c, vec4 a) {
   return mix(vec3(dot(c, LUMA)), c, 1.0 + a.z);
 }
 
+// 8 rang oralig‘i bo‘yicha tus, to‘yinganlik va yorqinlik
+vec3 hsl(vec3 c) {
+  float hi = max(c.r, max(c.g, c.b));
+  float d = hi - min(c.r, min(c.g, c.b));
+  if (d < 1e-4) return c;
+  float h = 60.0 * (hi == c.r ? mod((c.g - c.b) / d, 6.0) : hi == c.g ? (c.b - c.r) / d + 2.0 : (c.r - c.g) / d + 4.0);
+  float at[9] = float[9](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0, 360.0);
+  int i = 0;
+  for (int k = 0; k < 8; k++) if (h >= at[k]) i = k;
+  vec3 a = mix(uHsl[i], uHsl[(i + 1) % 8], clamp((h - at[i]) / (at[i + 1] - at[i]), 0.0, 1.0));
+  float sat = d / hi;
+  float turned = mod(h + a.x * 30.0, 360.0) / 60.0;
+  float value = clamp(hi * (1.0 + a.z * 0.5 * sat), 0.0, 1.0);
+  vec3 pure = clamp(abs(mod(turned + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  return value * mix(vec3(1.0), pure, clamp(sat * (1.0 + a.y), 0.0, 1.0));
+}
+
+float heart(vec2 p) {
+  p.x = abs(p.x);
+  if (p.y + p.x > 1.0) return length(p - vec2(0.25, 0.75)) - 0.35355;
+  vec2 a = p - vec2(0.0, 1.0);
+  vec2 b = p - 0.5 * max(p.x + p.y, 0.0);
+  return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
+
+float star(vec2 p) {
+  const vec2 k1 = vec2(0.809016994, -0.587785252);
+  const vec2 k2 = vec2(-0.809016994, -0.587785252);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= 1.0;
+  vec2 ba = 0.45 * vec2(0.587785252, 0.809016994) - vec2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
+float maskAlpha(vec2 uv) {
+  vec2 p = (uv - 0.5 - uShape.xy) * vec2(uEdge.z, 1.0);
+  float co = cos(uShape.w), si = sin(uShape.w);
+  p = mat2(co, -si, si, co) * p;
+  float r = uShape.z * min(uEdge.z, 1.0) * 0.5;
+  float d;
+  if (uMask == 1) d = p.y;
+  else if (uMask == 2) d = abs(p.y) - r;
+  else if (uMask == 3) d = length(p) - r;
+  else if (uMask == 4) {
+    vec2 q = abs(p) - vec2(uEdge.z, 1.0) * uShape.z * 0.5;
+    d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  } else if (uMask == 5) d = heart(vec2(p.x, -p.y) / r * 0.6 + vec2(0.0, 0.55)) * r / 0.6;
+  else d = star(vec2(p.x, -p.y) / r) * r;
+  float f = max(uEdge.x * 0.5, fwidth(d));
+  float alpha = 1.0 - smoothstep(-f, f, d);
+  return mix(alpha, 1.0 - alpha, uEdge.y);
+}
+
+vec2 chrominance(vec3 c) {
+  float y = dot(c, vec3(0.299, 0.587, 0.114));
+  return vec2(c.b - y, c.r - y);
+}
+
+vec3 blended(vec3 b, vec3 s) {
+  if (uBlend == 1) return b * s;
+  if (uBlend == 2) return 1.0 - (1.0 - b) * (1.0 - s);
+  if (uBlend == 3) return mix(2.0 * b * s, 1.0 - 2.0 * (1.0 - b) * (1.0 - s), step(0.5, b));
+  if (uBlend == 4) return min(b, s);
+  if (uBlend == 5) return max(b, s);
+  if (uBlend == 6) return min(b + s, 1.0);
+  if (uBlend == 7) return abs(b - s);
+  if (uBlend == 8) return (1.0 - 2.0 * s) * b * b + 2.0 * s * b;
+  return s;
+}
+
 void main() {
   vec2 tc = vec2(vUv.x, 1.0 - vUv.y);
   vec2 uv = (uMatrix * vec3(tc, 1.0)).xy;
@@ -89,29 +191,53 @@ void main() {
   vec2 edge = min(uv, 1.0 - uv) / max(fwidth(uv), vec2(1e-6));
   float inside = clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
   // xira fon: orqa tekstura pastdan yuqoriga yotadi
-  vec3 bg = uHasBack > 0.5 ? texture(uBack, vUv).rgb * 0.45 : uBackColor;
+  vec3 bg = uHasBack > 0.5 ? texture(uBack, vUv).rgb * uBackDim : uBackColor;
+  vec3 under = uBlend > 0 ? texture(uBase, gl_FragCoord.xy / uOut).rgb : vec3(0.0);
   if (inside <= 0.0) {
-    outColor = uItem > 0.5 ? vec4(0.0) : vec4(bg, 1.0);
+    outColor = uBlend > 0 ? vec4(under, 1.0) : uItem > 0.5 ? vec4(0.0) : vec4(bg, 1.0);
     return;
   }
-  vec4 t = texture(uTex, uCrop.xy + clamp(uv, 0.0, 1.0) * uCrop.zw);
+  vec2 at = uCrop.xy + clamp(uv, 0.0, 1.0) * uCrop.zw;
+  vec4 t = texture(uTex, at);
+  if (uTone.w > 0.0) {
+    vec2 px = 1.0 / vec2(textureSize(uTex, 0));
+    vec3 near = texture(uTex, at + vec2(px.x, 0.0)).rgb + texture(uTex, at - vec2(px.x, 0.0)).rgb
+      + texture(uTex, at + vec2(0.0, px.y)).rgb + texture(uTex, at - vec2(0.0, px.y)).rgb;
+    t.rgb = clamp(t.rgb * (1.0 + 4.0 * uTone.w) - uTone.w * near, 0.0, t.a);
+  }
   vec3 c = uItem > 0.5 && t.a > 0.0 ? t.rgb / t.a : t.rgb;
+  float alpha = uMask > 0 ? maskAlpha(uv) : 1.0;
+  if (uKey.w > 0.5) {
+    float d = distance(chrominance(c), chrominance(uKey.rgb));
+    float edge0 = uKeyEdge.x * 0.45;
+    alpha *= smoothstep(edge0, edge0 + max(0.001, uKeyEdge.y * 0.3), d);
+    c = mix(c, vec3(dot(c, LUMA)), (1.0 - smoothstep(edge0, edge0 + 0.3, d)) * uKeyEdge.z);
+  }
   c.g *= 1.0 - 0.15 * uTint;
+  c *= exp2(uTone.x * 1.5);
   c = adjust(c, uAdjust);
+  float light = dot(clamp(c, 0.0, 1.0), LUMA);
+  c += uTone.y * 0.35 * (1.0 - smoothstep(0.0, 0.6, light)) + uTone.z * 0.35 * smoothstep(0.4, 1.0, light);
   c = adjust(c, uFilter);
   c = mix(c, vec3(dot(c, vec3(0.393, 0.769, 0.189)), dot(c, vec3(0.349, 0.686, 0.168)), dot(c, vec3(0.272, 0.534, 0.131))), uLook.y);
   c = c * (1.0 - uLook.x) + uLook.x * 0.6;
   c = clamp(c, 0.0, 1.0);
+  if (uHslOn > 0.5) c = hsl(c);
+  if (uCurveOn > 0.5) {
+    vec3 x = c * (255.0 / 256.0) + 0.5 / 256.0;
+    c = vec3(texture(uCurve, vec2(x.r, 0.5)).r, texture(uCurve, vec2(x.g, 0.5)).g, texture(uCurve, vec2(x.b, 0.5)).b);
+  }
   if (uLutStrength > 0.0) {
-    vec3 at = c * (uLutSize - 1.0) / uLutSize + 0.5 / uLutSize;
-    c = mix(c, texture(uLut, at).rgb, uLutStrength);
+    vec3 cell = c * (uLutSize - 1.0) / uLutSize + 0.5 / uLutSize;
+    c = mix(c, texture(uLut, cell).rgb, uLutStrength);
   }
   float d = distance(tc, vec2(0.5));
-  c *= 1.0 - uLook.z * smoothstep(0.35, 0.75, d);
+  c *= 1.0 - min(1.0, uLook.z + uVignette) * smoothstep(0.35, 0.75, d);
+  float a = uOpacity * inside * alpha;
   if (uItem > 0.5) {
-    float a = t.a * uOpacity * inside;
-    outColor = vec4(c * a, a);
-  } else outColor = vec4(mix(bg, c, inside), 1.0);
+    a *= t.a;
+    outColor = uBlend > 0 ? vec4(mix(under, blended(under, c), a), 1.0) : vec4(c * a, a);
+  } else outColor = vec4(mix(bg, c, a), 1.0);
 }`;
 
 const BLUR = `#version 300 es
@@ -163,6 +289,23 @@ void main() {
     float d = length((vUv - 0.5) * vec2(uAspect, 1.0));
     float r = p * (length(vec2(uAspect, 1.0)) * 0.5 + 0.03);
     c = mix(a, b, 1.0 - smoothstep(r - 0.015, r, d));
+  } else if (uType == 8) c = p < 0.5 ? mix(a, vec3(1.0), p * 2.0) : mix(vec3(1.0), b, p * 2.0 - 1.0);
+  else if (uType == 9) {
+    float spread = sin(p * 3.14159265) * 0.05;
+    float k = smoothstep(0.3, 0.7, p);
+    c = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+      float angle = float(i) * 2.39996;
+      vec2 at = vUv + vec2(cos(angle), sin(angle) * uAspect) * spread * sqrt((float(i) + 0.5) / 16.0);
+      c += mix(texture(uFrom, at).rgb, texture(uTo, at).rgb, k) / 16.0;
+    }
+  } else if (uType == 10) {
+    float s = smoothstep(0.0, 1.0, p);
+    float zoom = 1.0 + sin(s * 3.14159265) * 0.6;
+    vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0) / zoom;
+    float turn = (s < 0.5 ? s : s - 1.0) * 3.14159265;
+    q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q / vec2(uAspect, 1.0) + 0.5;
+    c = s < 0.5 ? texture(uFrom, q).rgb : texture(uTo, q).rgb;
   }
   outColor = vec4(c, 1.0);
 }`;
@@ -174,6 +317,7 @@ in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uTex;
 uniform float uAspect, uZoom, uAngle, uRgb, uSlice, uBlur, uGrain, uScan, uVignette, uSeed;
+uniform float uGauss, uPixel, uMirror, uRadial;
 uniform vec2 uOffset;
 uniform vec4 uFlash;
 
@@ -189,10 +333,20 @@ void main() {
     float band = floor(vUv.y * 22.0);
     if (hash(vec2(band, uSeed)) > 1.0 - 0.6 * uSlice) uv.x += (hash(vec2(uSeed, band)) - 0.5) * 0.3 * uSlice;
   }
+  if (uMirror > 0.5 && uv.x > 0.5) uv.x = 1.0 - uv.x;
+  if (uPixel > 0.5) {
+    vec2 cells = vec2(uAspect, 1.0) * uPixel;
+    uv = (floor(uv * cells) + 0.5) / cells;
+  }
   vec3 c = vec3(0.0);
-  int taps = uBlur > 0.0005 ? 9 : 1;
+  int taps = uGauss > 0.0005 ? 32 : uRadial > 0.0005 ? 12 : uBlur > 0.0005 ? 9 : 1;
   for (int i = 0; i < taps; i++) {
-    vec2 at = uv + vec2(taps > 1 ? (float(i) / 8.0 - 0.5) * uBlur : 0.0, 0.0);
+    vec2 at = uv;
+    if (uGauss > 0.0005) {
+      float angle = float(i) * 2.39996;
+      at += vec2(cos(angle) / uAspect, sin(angle)) * uGauss * sqrt((float(i) + 0.5) / 32.0);
+    } else if (uRadial > 0.0005) at = 0.5 + (uv - 0.5) * (1.0 - uRadial * float(i) / 11.0);
+    else if (taps > 1) at.x += (float(i) / 8.0 - 0.5) * uBlur;
     c += vec3(texture(uTex, at + vec2(uRgb, 0.0)).r, texture(uTex, at).g, texture(uTex, at - vec2(uRgb, 0.0)).b);
   }
   c /= float(taps);
@@ -215,7 +369,24 @@ void main() {
 /** keshda turadigan rasm teksturalari soni */
 const STILLS = 12;
 
-const TRANSITIONS: TransitionType[] = ['none', 'fade', 'black', 'slide', 'slideUp', 'wipe', 'zoom', 'circle'];
+const TRANSITIONS: TransitionType[] = ['none', 'fade', 'black', 'slide', 'slideUp', 'wipe', 'zoom', 'circle', 'white', 'blur', 'spin'];
+const MASKS: MaskType[] = ['linear', 'mirror', 'circle', 'rect', 'heart', 'star'];
+const BLENDS: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'add', 'difference', 'softlight'];
+
+/** `#rrggbb` → 0…1 */
+export const rgb = (hex: string): [number, number, number] => {
+  const v = parseInt(hex.slice(1), 16) || 0;
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+};
+
+interface DrawLook extends Look {
+  lut: Lut | null;
+  background: [number, number, number];
+  item: boolean;
+  blend?: BlendMode;
+  /** xira fon qoraytirilishi */
+  dim?: number;
+}
 
 interface Target {
   fbo: WebGLFramebuffer;
@@ -246,6 +417,9 @@ export class Compositor {
   private small: Target[] = [];
   private luts = new Map<Lut, WebGLTexture>();
   private identity: WebGLTexture;
+  private curves = new Map<string, WebGLTexture>();
+  /** blend rejimi uchun tayyor kadr nusxasi */
+  private base: WebGLTexture | null = null;
   /** o‘zgarmas rasmlarning teksturalari, oxirgi ishlatilgani oxirida */
   private stills = new Map<TexImageSource, WebGLTexture>();
 
@@ -287,6 +461,10 @@ export class Compositor {
       this.composed = null;
     }
     this.overlayKey = '';
+    if (this.base) {
+      gl.deleteTexture(this.base);
+      this.base = null;
+    }
   }
 
   render(plan: FramePlan) {
@@ -353,6 +531,10 @@ export class Compositor {
     gl.uniform1f(u('uScan'), fx.scan);
     gl.uniform1f(u('uVignette'), fx.vignette);
     gl.uniform1f(u('uSeed'), fx.seed);
+    gl.uniform1f(u('uGauss'), fx.gauss ?? 0);
+    gl.uniform1f(u('uPixel'), fx.pixel ?? 0);
+    gl.uniform1f(u('uMirror'), fx.mirror ?? 0);
+    gl.uniform1f(u('uRadial'), fx.radial ?? 0);
     gl.uniform4f(u('uFlash'), ...fx.flash);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -366,43 +548,92 @@ export class Compositor {
       gl.clear(gl.COLOR_BUFFER_BIT);
       return;
     }
-    this.bind(0, this.sourceTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source);
-    const look = { color: layer.color, lut: layer.lut, background, item: false, opacity: 1 };
+    if (layer.cut) return this.drawCut(layer, layer.cut, target, background);
+    this.upload(this.sourceTex, layer.source, false);
+    const look: DrawLook = { ...layer, background, item: false };
+    // chroma key ostida asl rangning xirasi qolmasin
+    const back = layer.chroma ? null : layer.back;
+    if (back) this.drawBlur(layer.source, back, target, { ...look, opacity: 1, mask: undefined, chroma: undefined });
+    this.drawSource(this.sourceTex, layer.view, look, !!back);
+  }
 
-    if (layer.back) {
-      // kichik o‘lchamda chizib, ikki marta xiralashtiriladi
-      const [a, b] = this.small;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fbo);
-      gl.viewport(0, 0, a.width, a.height);
-      this.drawSource(this.sourceTex, layer.back, look, false);
-      gl.useProgram(this.blur.program);
-      gl.uniform1i(this.blur.uniform('uTex'), 2);
-      for (const [from, to] of [[a, b], [b, a]]) {
-        this.bind(2, from.texture);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
-        gl.uniform2f(this.blur.uniform('uStep'), 1 / from.width, 1 / from.height);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-      this.bind(2, a.texture);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-      gl.viewport(0, 0, target.width, target.height);
+  /** Manbaning kichik nusxasini ikki marta xiralashtiradi va 2-birlikka bog‘laydi. */
+  private drawBlur(source: TexImageSource, view: View, target: Target, look: DrawLook) {
+    const gl = this.gl;
+    const [a, b] = this.small;
+    this.upload(this.sourceTex, source, false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fbo);
+    gl.viewport(0, 0, a.width, a.height);
+    this.drawSource(this.sourceTex, view, look, false);
+    gl.useProgram(this.blur.program);
+    gl.uniform1i(this.blur.uniform('uTex'), 2);
+    for (const [from, to] of [[a, b], [b, a]]) {
+      this.bind(2, from.texture);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+      gl.uniform2f(this.blur.uniform('uStep'), 1 / from.width, 1 / from.height);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    this.drawSource(this.sourceTex, layer.view, look, !!layer.back);
+    this.bind(2, a.texture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, target.width, target.height);
+  }
+
+  /** Fondan ajratilgan odam: avval ostidagi fon, ustiga odam. */
+  private drawCut(layer: Layer, cut: Cut, target: Target, background: [number, number, number]) {
+    const gl = this.gl;
+    const flat: DrawLook = { color: layer.color, lut: null, opacity: 1, background, item: false };
+    if (cut.under === 'blur') {
+      this.drawBlur(layer.source, cut.blurView, target, flat);
+      // to‘liq kadr xira nusxa bilan to‘ldiriladi: tasvirdan tashqarida ko‘rinish yo‘q
+      this.drawSource(this.sourceTex, { ...cut.blurView, matrix: new Float32Array([0, 0, 0, 0, 0, 0, -1, -1, 1]) }, { ...flat, dim: 0.85 }, true);
+    } else {
+      gl.clearColor(...(cut.under === 'color' ? cut.color : background), 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (cut.plate) {
+        this.upload(this.sourceTex, cut.plate.source, false);
+        this.drawSource(this.sourceTex, cut.plate.view, { ...flat, background: cut.color }, false);
+      }
+    }
+    this.upload(this.videoTex, cut.source, true);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawSource(this.videoTex, layer.view, { ...layer, background, item: true }, false);
+    gl.disable(gl.BLEND);
   }
 
   /** Ustki qatlamlar tayyor kadr ustiga qo‘yiladi. */
   private drawItems(items: Item[]) {
     const gl = this.gl;
+    const { width, height } = this.canvas;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.viewport(0, 0, width, height);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     for (const item of items) {
       const texture = this.itemTexture(item);
-      this.drawSource(texture, item.view, { color: item.color, lut: null, background: [0, 0, 0], item: true, opacity: item.opacity }, false);
+      const look: DrawLook = { ...item, lut: null, background: [0, 0, 0], item: true };
+      if (item.blend && item.blend !== 'normal') {
+        // aralashtirish rejimi ostidagi tayyor kadrni o‘qiydi
+        if (!this.base) {
+          this.base = this.texture();
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+        }
+        this.bind(3, this.base);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+        gl.disable(gl.BLEND);
+        this.drawSource(texture, item.view, look, false);
+        gl.enable(gl.BLEND);
+      } else this.drawSource(texture, item.view, look, false);
     }
     gl.disable(gl.BLEND);
+  }
+
+  private upload(texture: WebGLTexture, source: TexImageSource, premultiply: boolean) {
+    const gl = this.gl;
+    this.bind(0, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
 
   private itemTexture(item: Item): WebGLTexture {
@@ -423,37 +654,53 @@ export class Compositor {
         this.stills.delete(source);
       }
     } else texture = this.videoTex;
-    this.bind(0, texture);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, item.source);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    this.upload(texture, item.source, true);
     return texture;
   }
 
-  private drawSource(
-    texture: WebGLTexture, view: View,
-    look: { color: ColorSettings; lut: Lut | null; background: [number, number, number]; item: boolean; opacity: number },
-    back: boolean,
-  ) {
+  private curveTexture(curves: Curves): WebGLTexture {
+    const gl = this.gl;
+    const key = JSON.stringify(curves);
+    let texture = this.curves.get(key);
+    if (!texture) {
+      texture = this.texture();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, curveTable(curves));
+      this.curves.set(key, texture);
+      // sudrash paytida har holat uchun yangi tekstura paydo bo‘ladi: eskisi tashlanadi
+      for (const [old, value] of this.curves) {
+        if (this.curves.size <= 8) break;
+        gl.deleteTexture(value);
+        this.curves.delete(old);
+      }
+    }
+    return texture;
+  }
+
+  private drawSource(texture: WebGLTexture, view: View, look: DrawLook, back: boolean) {
     const gl = this.gl;
     const u = this.layer.uniform;
     const c = look.color;
     const filter = FILTERS[c.filter] ?? FILTERS.none;
     const k = c.filterStrength;
     gl.useProgram(this.layer.program);
-    this.bind(0, texture);
     let lut = this.identity;
     if (look.lut) {
       lut = this.luts.get(look.lut) ?? this.lutTexture(look.lut);
       this.luts.set(look.lut, lut);
     }
+    const curves = hasCurves(c.curves) ? this.curveTexture(c.curves!) : null;
+    this.bind(0, texture);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_3D, lut);
     gl.uniform1i(u('uTex'), 0);
     gl.uniform1i(u('uLut'), 1);
     gl.uniform1i(u('uBack'), 2);
+    gl.uniform1i(u('uBase'), 3);
+    gl.uniform1i(u('uCurve'), 4);
     if (!back) this.bind(2, this.overlayTex);
+    if (curves) this.bind(4, curves);
     gl.uniform1f(u('uHasBack'), back ? 1 : 0);
+    gl.uniform1f(u('uBackDim'), look.dim ?? 0.45);
     gl.uniform3f(u('uBackColor'), ...look.background);
     gl.uniform1f(u('uItem'), look.item ? 1 : 0);
     gl.uniform1f(u('uOpacity'), look.opacity);
@@ -465,6 +712,23 @@ export class Compositor {
     gl.uniform3f(u('uLook'), filter.fade * k, filter.sepia * k, filter.vignette * k);
     gl.uniform1f(u('uLutSize'), look.lut?.size ?? 2);
     gl.uniform1f(u('uLutStrength'), look.lut ? c.lutStrength : 0);
+    gl.uniform4f(u('uTone'), c.exposure ?? 0, c.shadows ?? 0, c.highlights ?? 0, (c.sharpness ?? 0) * 0.8);
+    gl.uniform1f(u('uVignette'), c.vignette ?? 0);
+    const hsl = c.hsl?.some((row) => row.some(Boolean)) ? c.hsl : null;
+    gl.uniform1f(u('uHslOn'), hsl ? 1 : 0);
+    if (hsl) gl.uniform3fv(u('uHsl[0]'), hsl.flat());
+    gl.uniform1f(u('uCurveOn'), curves ? 1 : 0);
+    const mask = look.mask;
+    gl.uniform1i(u('uMask'), mask ? MASKS.indexOf(mask.type) + 1 : 0);
+    if (mask) {
+      gl.uniform4f(u('uShape'), mask.x, mask.y, mask.size, (mask.rotation * Math.PI) / 180);
+      gl.uniform3f(u('uEdge'), mask.feather, mask.invert ? 1 : 0, view.box.w / (view.box.h || 1));
+    }
+    const chroma = look.chroma;
+    gl.uniform4f(u('uKey'), ...rgb(chroma?.color ?? '#000000'), chroma ? 1 : 0);
+    if (chroma) gl.uniform3f(u('uKeyEdge'), chroma.similarity, chroma.smooth, chroma.spill);
+    gl.uniform1i(u('uBlend'), look.blend ? Math.max(0, BLENDS.indexOf(look.blend)) : 0);
+    gl.uniform2f(u('uOut'), this.canvas.width, this.canvas.height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

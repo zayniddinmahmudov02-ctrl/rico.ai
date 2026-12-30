@@ -4,8 +4,10 @@ import {
 } from '../core/ops';
 import { setTrackFlag } from '../core/layers';
 import { place, toFrame } from '../core/timeline';
+import { addMarkers } from '../features/audioItems';
 import { addOverlayItem } from '../features/edit';
 import type { Ctx, Selection } from './context';
+import { toggleKey } from './lookSections';
 
 const LOCKED = 'Qatlam qulflangan — avval qulfni oching.';
 
@@ -83,8 +85,8 @@ export function copySelected(ctx: Ctx) {
 
 export function paste(ctx: Ctx) {
   if (!clipboard) return false;
-  const track = clipboard.kind === 'clip' ? 'main' : clipboard.kind === 'title' ? 'title' : clipboard.kind === 'cue' ? 'cue'
-    : clipboard.kind === 'audio' ? (clipboard.item.role === 'voice' ? 'voice' : 'music') : null;
+  const track = clipboard.kind === 'clip' ? 'main' : clipboard.kind === 'title' || clipboard.kind === 'effect' || clipboard.kind === 'cue' ? clipboard.kind
+    : clipboard.kind === 'audio' ? clipboard.item.role : null;
   if (track && ctx.store.project.tracks[track]?.locked) {
     ctx.toast(LOCKED, true);
     return true;
@@ -119,4 +121,33 @@ export function toggleTrack(ctx: Ctx, track: string, flag: 'hidden' | 'locked') 
   const flags = project.layers.find((l) => l.id === track) ?? project.tracks[track as keyof typeof project.tracks];
   ctx.store.update((p) => setTrackFlag(p, track, flag, !flags?.[flag]));
   if (ctx.selection && isLocked(ctx.store.project, ctx.selection)) ctx.select(null);
+}
+
+/** K: tanlangan klip yoki ustki elementga kursorda keyframe */
+export function keyframeSelected(ctx: Ctx) {
+  const { project } = ctx.store;
+  const t = toFrame(ctx.player.time);
+  // elementning boshi va oxiri ham hisob: keyframe aynan chetga qo‘yiladi
+  let ref = ctx.selection?.kind === 'clip' || ctx.selection?.kind === 'overlay' ? ctx.selection : null;
+  if (!ref) {
+    const host = place(project.clips).findLast((p) => t >= p.start - 1e-6 && t < p.end);
+    ref = host ? { kind: 'clip', id: host.clip.id } : null;
+  }
+  if (ref && isLocked(project, ref)) return ctx.toast(LOCKED, true);
+  const owner = ref?.kind === 'clip' ? project.clips.find((c) => c.id === ref.id)
+    : ref?.kind === 'overlay' ? project.overlays.find((o) => o.id === ref.id) : undefined;
+  const span = ref && spanOf(project, ref);
+  if (!owner || !span || t < span.start - 1e-6 || t > span.end + 1e-6) return ctx.toast('Keyframe uchun klip yoki elementni tanlang va kursorni ustiga qo‘ying.', true);
+  toggleKey(ctx, owner);
+  ctx.select(ref);
+}
+
+/** M: kursorga ritm belgisi qo‘yadi yoki olib tashlaydi */
+export function markerAtCursor(ctx: Ctx) {
+  const t = toFrame(ctx.player.time);
+  ctx.store.update((p) => {
+    const near = (p.markers ?? []).filter((m) => Math.abs(m - t) > 0.04);
+    if (near.length === (p.markers ?? []).length) addMarkers(p, [t]);
+    else p.markers = near;
+  });
 }

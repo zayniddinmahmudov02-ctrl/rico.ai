@@ -1,6 +1,6 @@
 /** Modal oynalar: uzoq ish (progress), eksport, «Haqida». */
 import { duration } from '../core/timeline';
-import { exportVideo } from '../export/export';
+import { bitrateFor, exportVideo, type Fps, type Quality, type Short } from '../export/export';
 import { outputSize } from '../render/scene';
 import { hasFace } from '../face/face';
 import type { Ctx, Report } from './context';
@@ -62,10 +62,13 @@ export function exportDialog(ctx: Ctx) {
   if (!total) return ctx.toast('Vaqt chizig‘i bo‘sh — avval video yoki rasm qo‘shing.', true);
   ctx.player.pause();
 
-  let short: '1080' | '720' = '1080';
+  let short: Short = 1080;
+  let fps: Fps = 30;
+  let level: Quality = 'orta';
   const size = () => {
-    const s = outputSize(project.aspect, Number(short));
-    return `${s.width}×${s.height} · 30 kadr/s · H.264 + AAC · ${clock(total)} · taxminan ${Math.ceil((total * (short === '1080' ? 8.2 : 5.2)) / 8)} MB`;
+    const s = outputSize(project.aspect, short);
+    const bits = bitrateFor(short, fps, level) + 192_000;
+    return `${s.width}×${s.height} · ${fps} kadr/s · H.264 + AAC · ${clock(total)} · taxminan ${Math.ceil((total * bits) / 8e6)} MB`;
   };
   const info = h('p', { class: 'hint' }, size());
   const unmarked = project.clips.some((c) => c.talk && !hasFace(project.assets.find((a) => a.id === c.assetId)?.face));
@@ -74,17 +77,27 @@ export function exportDialog(ctx: Ctx) {
   const result = h('div', { class: 'result' });
   let abort: AbortController | null = null;
 
-  const quality = select([['1080', '1080p (yuqori sifat)'], ['720', '720p (tezroq, kichikroq)']], short, (v) => {
-    short = v;
-    info.textContent = size();
+  const refresh = () => (info.textContent = size());
+  const quality = select([['1080', '1080p (yuqori sifat)'], ['720', '720p (tezroq, kichikroq)'], ['2160', '4K (kuchli kompyuter uchun)']], String(short), (v) => {
+    short = Number(v) as Short;
+    refresh();
   }, { id: 'quality' });
+  const rate = select([['30', '30 kadr/s'], ['60', '60 kadr/s (silliqroq)']], String(fps), (v) => {
+    fps = Number(v) as Fps;
+    refresh();
+  }, { id: 'fps' });
+  const bitrate = select([['past', 'Kichik fayl'], ['orta', 'O‘rtacha'], ['yuqori', 'Eng yuqori']], level, (v) => {
+    level = v;
+    refresh();
+  }, { id: 'bitrate' });
 
   const start = button('Eksport qilish', () => void run(), { class: 'primary', id: 'startExport' });
   const stop = button('Bekor qilish', () => abort?.abort(), { id: 'cancelExport', hidden: true });
   const close = button('Yopish', () => dialog.close(), { id: 'closeExport' });
 
   const warning = unmarked ? h('p', { class: 'warn', role: 'alert' }, '⚠ «Gapirtirish» yoqilgan klipda yuz topilmadi — u qimirlamaydi.') : '';
-  const dialog = modal('Eksport', field('Sifat', quality), info, warning, view.element, result, h('div', { class: 'row end' }, close, stop, start));
+  const dialog = modal('Eksport', field('O‘lcham', quality), field('Kadr tezligi', rate), field('Sifat', bitrate), info,
+    h('p', { class: 'hint' }, 'Suv belgisi qo‘yilmaydi.'), warning, view.element, result, h('div', { class: 'row end' }, close, stop, start));
   dialog.addEventListener('cancel', (e) => {
     if (abort) e.preventDefault();
   });
@@ -93,13 +106,13 @@ export function exportDialog(ctx: Ctx) {
     abort = new AbortController();
     start.hidden = close.hidden = true;
     stop.hidden = false;
-    quality.disabled = true;
+    quality.disabled = rate.disabled = bitrate.disabled = true;
     view.element.hidden = false;
     result.replaceChildren();
     const started = performance.now();
     try {
       const blob = await exportVideo({
-        project: ctx.store.project, media: ctx.media, short: Number(short) as 1080 | 720, signal: abort.signal,
+        project: ctx.store.project, media: ctx.media, short, fps, quality: level, signal: abort.signal,
         onProgress: (done, frames, stage) => view.report(done / frames, `${stage} ${done} / ${frames} kadr (${Math.round((100 * done) / frames)}%)`),
       });
       const url = URL.createObjectURL(blob);
@@ -118,7 +131,7 @@ export function exportDialog(ctx: Ctx) {
       abort = null;
       start.hidden = close.hidden = false;
       stop.hidden = true;
-      quality.disabled = false;
+      quality.disabled = rate.disabled = bitrate.disabled = false;
     }
   }
 }
@@ -144,6 +157,11 @@ export function aboutDialog() {
     h('ul', {},
       h('li', {}, link('https://mediabunny.dev', 'Mediabunny'), ' va @mediabunny/aac-encoder — MPL-2.0 (AAC kodlovchi ichida FFmpeg, LGPL)'),
       h('li', {}, link('https://onnxruntime.ai', 'ONNX Runtime Web'), ' — MIT'),
+      h('li', {}, 'Shovqinni tozalash: ', link('https://github.com/xiph/rnnoise', 'RNNoise'), ' (Xiph.Org) — BSD-3-Clause; WASM o‘rami: ',
+        link('https://github.com/shiguredo/rnnoise-wasm', '@shiguredo/rnnoise-wasm'), ' — Apache-2.0'),
+      h('li', {}, 'Shriftlar: Sora, Montserrat, Oswald, Playfair Display, Caveat, Russo One — SIL OFL 1.1'),
+      h('li', {}, 'Tayyor musiqa, tovush effektlari, shablonlar va stikerlar — ilovaning o‘ziniki'),
+      h('li', {}, link('/licenses.txt', 'RNNoise va shriftlar litsenziyalarining to‘liq matni')),
       h('li', {}, 'Yuzni topish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker', 'MediaPipe Face Landmarker'), ' (Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fondan ajratish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'MediaPipe Image Segmenter'), ' (selfie multiclass, Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fon rasmlari: FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan, real joylarning surati emas'),

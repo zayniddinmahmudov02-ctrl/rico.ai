@@ -121,8 +121,39 @@ try {
   const audio = await input.getPrimaryAudioTrack();
   const codec = audio ? await audio.getCodec() : null;
   check(codec === 'aac' && requested.some((u) => u.includes('aac-encoder')), 'internetsiz eksport, AAC zaxira kodlovchisi bilan', String(codec));
-  await context.setOffline(false);
   input.dispose();
+  await page.click('#closeExport');
+
+  // «Ovoz» bo‘limidagi matndan ovoz: personaj ovozida, keshdagi model bilan
+  await page.click('#right [data-tab="audio"]');
+  const voices = await page.locator('.tl-item.audio.voice').count();
+  await page.locator('details[data-section="tts"] summary').click();
+  await page.fill('#ttsText', 'Assalomu alaykum, bu matndan ovoz sinovi.');
+  await page.selectOption('#ttsVoice', 'jasur');
+  await page.click('#ttsRun');
+  await page.waitForFunction((n) => document.querySelectorAll('.tl-item.audio.voice').length > n, voices, { timeout: 300_000 });
+  check(true, 'matndan ovoz (personaj ovozi) vaqt chizig‘iga qo‘shildi');
+
+  // shovqin tozalash (RNNoise WASM), shriftlar, shablon musiqasi va muqova — CSP ostida, internetsiz
+  await page.locator('.tl-item.audio.voice').first().click();
+  await page.click('#right [data-tab="clip"]');
+  await page.getByLabel('Shovqinni tozalash').check();
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 300_000 });
+  check(await page.getByLabel('Shovqinni tozalash').isChecked(), 'shovqin tozalash yig‘ilmada ishladi');
+  await page.click('#left [data-tab="titles"]');
+  await page.click('#addTitle');
+  await page.selectOption('#titleFont', 'russo');
+  await page.waitForFunction(() => [...document.fonts].some((f) => f.family.includes('Russo') && f.status === 'loaded'), null, { timeout: 30_000 });
+  check(true, 'yozuv shrifti yig‘ilmadan yuklandi');
+  await page.click('#left [data-tab="templates"]');
+  await page.click('[data-template="stories"]');
+  await toast('Shablon qo‘llandi', 60_000);
+  check(await page.locator('.tl-item.audio.music').count() === 1, 'shablon: o‘z musiqamiz va yozuvlar');
+  const [cover] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.click('#makeCover')]);
+  await cover.saveAs(join(out, 'prod-muqova.png'));
+  check(cover.suggestedFilename() === 'muqova.png', 'muqova PNG');
+  await shot(page, 'prod-studio');
+  await context.setOffline(false);
 } catch (e) {
   check(false, 'sinov to‘xtadi', e.message);
   await shot(page, 'prod-xato').catch(() => {});

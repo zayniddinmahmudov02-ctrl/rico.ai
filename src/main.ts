@@ -1,4 +1,4 @@
-import '@fontsource/sora/latin-800.css';
+import './render/fonts';
 import './styles.css';
 import { setupPwa } from './pwa';
 import { runSplash } from './splash/splash';
@@ -8,9 +8,11 @@ import { AudioPanel } from './ui/audioPanel';
 import { AutoPanel } from './ui/autoPanel';
 import { BackdropPanel } from './ui/backdropPanel';
 import { ColorPanel } from './ui/colorPanel';
+import { EffectPanel } from './ui/effectPanel';
 import { MotionPanel } from './ui/motionPanel';
 import { ScriptPanel } from './ui/scriptPanel';
 import { SubtitlePanel } from './ui/subtitlePanel';
+import { TemplatePanel } from './ui/templatePanel';
 import { TitlePanel } from './ui/titlePanel';
 
 try {
@@ -20,9 +22,11 @@ try {
     { id: 'motion', label: 'Motion', side: 'left', create: (ctx) => new MotionPanel(ctx) },
     { id: 'auto', label: 'Avto', side: 'left', create: (ctx) => new AutoPanel(ctx) },
     { id: 'script', label: 'Matn', side: 'left', create: (ctx) => new ScriptPanel(ctx) },
+    { id: 'templates', label: 'Shablon', side: 'left', create: (ctx) => new TemplatePanel(ctx) },
     { id: 'audio', label: 'Ovoz', side: 'right', create: (ctx) => new AudioPanel(ctx) },
     { id: 'backdrop', label: 'Fon', side: 'right', create: (ctx) => new BackdropPanel(ctx) },
     { id: 'color', label: 'Rang', side: 'right', create: (ctx) => new ColorPanel(ctx) },
+    { id: 'effects', label: 'Effekt', side: 'right', create: (ctx) => new EffectPanel(ctx) },
   ]);
   setupMobile(app);
   setupPwa(app);

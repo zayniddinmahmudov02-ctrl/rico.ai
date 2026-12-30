@@ -69,7 +69,17 @@ export interface DetectedFace {
   jawOpen: number;
 }
 
-export type FilterId = 'none' | 'kino' | 'issiq' | 'sovuq' | 'oqqora' | 'vintage' | 'yorqin' | 'mat';
+export type FilterId =
+  | 'none' | 'kino' | 'issiq' | 'sovuq' | 'oqqora' | 'vintage' | 'yorqin' | 'mat'
+  | 'sepiya' | 'tungi' | 'pastel' | 'dramatik' | 'zumrad';
+
+/** egri chiziq nuqtasi: kirish va chiqish 0…1 */
+export interface CurvePoint {
+  x: number;
+  y: number;
+}
+export type CurveChannel = 'm' | 'r' | 'g' | 'b';
+export type Curves = Partial<Record<CurveChannel, CurvePoint[]>>;
 
 export interface ColorSettings {
   brightness: number;
@@ -82,10 +92,94 @@ export interface ColorSettings {
   filterStrength: number;
   lut: string | null;
   lutStrength: number;
+  /** quyidagilar eski loyihalarda yo‘q: 0 deb olinadi */
+  exposure?: number;
+  shadows?: number;
+  highlights?: number;
+  sharpness?: number;
+  vignette?: number;
+  /** 8 rang oralig‘i (qizil … pushti) × [tus, to‘yinganlik, yorqinlik], −1…1 */
+  hsl?: [number, number, number][];
+  curves?: Curves;
 }
 
-export type TransitionType = 'none' | 'fade' | 'black' | 'slide' | 'slideUp' | 'wipe' | 'zoom' | 'circle';
+export type TransitionType = 'none' | 'fade' | 'black' | 'slide' | 'slideUp' | 'wipe' | 'zoom' | 'circle' | 'white' | 'blur' | 'spin';
 export type MotionType = 'none' | 'zoomIn' | 'zoomOut';
+
+export interface SpeedPoint {
+  /** klip uzunligidagi o‘rin, 0…1 */
+  p: number;
+  /** tezlik, 0.1…10 */
+  v: number;
+}
+
+export interface Speed {
+  /** o‘zgarmas tezlik; `curve` bo‘lsa ishlatilmaydi */
+  rate: number;
+  curve?: SpeedPoint[];
+  reverse?: boolean;
+}
+
+export type Ease = 'linear' | 'in' | 'out' | 'inout' | 'back' | 'hold';
+
+/** Bitta keyframe hamma harakatlanadigan qiymatlarni saqlaydi. */
+export interface Keyframe {
+  /** element boshidan, soniya */
+  at: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+  /** filtr kuchi */
+  strength: number;
+  /** shu nuqtadan keyingisigacha */
+  ease: Ease;
+}
+
+export type MaskType = 'linear' | 'mirror' | 'circle' | 'rect' | 'heart' | 'star';
+
+export interface Mask {
+  type: MaskType;
+  /** markazdan siljish, tasvir o‘lchami ulushida */
+  x: number;
+  y: number;
+  size: number;
+  /** gradus */
+  rotation: number;
+  feather: number;
+  invert: boolean;
+}
+
+export type BlendMode =
+  | 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'add' | 'difference' | 'softlight';
+
+/** Rang bo‘yicha fonni shaffof qilish (yashil ekran). */
+export interface Chroma {
+  color: string;
+  similarity: number;
+  smooth: number;
+  spill: number;
+}
+
+/** Videodagi odam fondan ajratiladi (MediaPipe). */
+export interface Cutbg {
+  mode: 'blur' | 'color' | 'image';
+  color: string;
+  /** mode = image: fon rasmi */
+  asset?: string;
+}
+
+/** Barqarorlashtirish: manba vaqti bo‘yicha har `step` soniyadagi tuzatish (kadr ulushida). */
+export interface Stabilization {
+  step: number;
+  from: number;
+  dx: number[];
+  dy: number[];
+  zoom: number;
+}
+
+export type VoiceEffect = 'baland' | 'past' | 'robot' | 'aks' | 'zal' | 'telefon';
 
 /** Asosiy (video/rasm) yo‘lakdagi klip. Kliplar ketma-ket turadi, orasida bo‘shliq yo‘q. */
 export interface Clip {
@@ -107,6 +201,19 @@ export interface Clip {
   mood?: Mood[];
   /** qirqish, burish, ko‘zgu, o‘lcham va joy; yo‘q bo‘lsa — kadrga o‘zicha joylashadi */
   transform?: Transform;
+  /** yo‘q bo‘lsa — 1x, oldinga */
+  speed?: Speed;
+  /** muzlatilgan kadr: butun klip davomida `in` dagi kadr */
+  freeze?: boolean;
+  opacity?: number;
+  keys?: Keyframe[];
+  mask?: Mask;
+  chroma?: Chroma;
+  cutbg?: Cutbg;
+  stab?: Stabilization;
+  /** ovozidagi shovqinni tozalash */
+  denoise?: boolean;
+  voice?: VoiceEffect;
 }
 
 /** Tasvirning kadrdagi ko‘rinishi. */
@@ -144,6 +251,10 @@ export interface Overlay {
   volume: number;
   opacity: number;
   transform: Transform;
+  keys?: Keyframe[];
+  mask?: Mask;
+  chroma?: Chroma;
+  blend?: BlendMode;
 }
 
 export interface TrackFlags {
@@ -154,7 +265,19 @@ export interface TrackFlags {
 }
 
 /** doimiy yo‘laklar; ustki qatlamlar o‘z bayroqlarini `LayerTrack` da saqlaydi */
-export type FixedTrack = 'main' | 'title' | 'cue' | 'voice' | 'music';
+export type FixedTrack = 'main' | 'title' | 'cue' | 'voice' | 'music' | 'sfx' | 'effect';
+
+export type EffectId = 'xira' | 'glitch' | 'silkinish' | 'zoom' | 'chaqnash' | 'vhs' | 'piksel' | 'kozgu' | 'radial';
+
+/** Asosiy video ustidagi vaqtli effekt. Vaqt — vaqt chizig‘i vaqti. */
+export interface Effect {
+  id: string;
+  type: EffectId;
+  start: number;
+  duration: number;
+  /** 0…1 */
+  strength: number;
+}
 
 /** kadrni to‘ldirmagan tasvir atrofidagi fon */
 export interface Canvas {
@@ -162,11 +285,11 @@ export interface Canvas {
   color: string;
 }
 
-/** Musiqa yoki AI ovoz. */
+/** Musiqa, nutq (AI yoki yozilgan ovoz) yoki tovush effekti. */
 export interface AudioClip {
   id: string;
   assetId: string;
-  role: 'music' | 'voice';
+  role: 'music' | 'voice' | 'sfx';
   /** bog‘langan asosiy klip: u surilsa, ovoz ham suriladi */
   anchor: string | null;
   /** anchor bo‘lsa — o‘sha klipning manba vaqti, aks holda vaqt chizig‘i vaqti */
@@ -178,6 +301,8 @@ export interface AudioClip {
   fadeOut: number;
   /** manba tugasa qaytadan boshlanadi va video oxirigacha davom etadi */
   loop: boolean;
+  denoise?: boolean;
+  voice?: VoiceEffect;
 }
 
 export interface Word {
@@ -211,8 +336,13 @@ export interface MotionEdit {
   before: { preset: SubtitlePreset; highlight: string };
 }
 
+export type FontId = 'tizim' | 'sora' | 'montserrat' | 'oswald' | 'playfair' | 'caveat' | 'russo';
+
+export type TextAnimation = 'none' | 'fade' | 'pop' | 'slideUp' | 'slideLeft' | 'zoom' | 'type' | 'bounce';
+
 export interface SubtitleStyle {
   preset: SubtitlePreset;
+  font?: FontId;
   size: number;
   position: 'top' | 'middle' | 'bottom';
   /** blok markazining balandligi (kadr ulushida, yuqoridan); yo‘q bo‘lsa — `position` bo‘yicha */
@@ -235,6 +365,15 @@ export interface Title {
   size: number;
   start: number;
   duration: number;
+  font?: FontId;
+  /** hoshiya qalinligi (1 — odatdagi) va soya kuchi (1 — odatdagi) */
+  outline?: number;
+  shadow?: number;
+  /** yoy bo‘ylab egilish: −1 … 1 */
+  arc?: number;
+  rotation?: number;
+  animIn?: TextAnimation;
+  animOut?: TextAnimation;
 }
 
 export interface Logo {
@@ -300,6 +439,9 @@ export interface Project {
   /** doimiy yo‘laklarning yashirish va qulflash holati */
   tracks: Partial<Record<FixedTrack, TrackFlags>>;
   canvas: Canvas;
+  effects?: Effect[];
+  /** ritm va qo‘lda qo‘yilgan belgilar, vaqt chizig‘i vaqtida, tartiblangan */
+  markers?: number[];
   /** `voice` — personaj id si, oddiy ovoz («f1», «m1») yoki foydalanuvchining o‘z ovozi («my-…») */
   script: {
     text: string; voice: string; manner: string; dress?: Dress;

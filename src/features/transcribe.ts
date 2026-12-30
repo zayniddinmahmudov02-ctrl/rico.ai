@@ -1,5 +1,6 @@
 /** Loyihadagi nutqni topib, subtitrga aylantiradi. */
 import { asr } from '../ai/client';
+import { anchorTime, localAt, sourceLength } from '../core/speed';
 import { place } from '../core/timeline';
 import { uid, type Cue, type LetterTime, type Project, type Word } from '../core/types';
 import { resample, SR } from '../media/decode';
@@ -12,8 +13,8 @@ export interface Span {
   assetId: string;
   from: number;
   to: number;
-  /** so‘z qaysi klipga, qanday vaqt bilan yoziladi */
-  targets: { anchor: string | null; from: number; to: number; shift: number }[];
+  /** so‘z qaysi klipga yoziladi; `map` — manba vaqtini klipga bog‘langan vaqtga o‘giradi */
+  targets: { anchor: string | null; from: number; to: number; map: (time: number) => number }[];
 }
 
 /** Ovozi bor kliplar va AI ovozlar. Bo‘lingan qo‘shni kliplar bitta oraliqqa birlashadi. */
@@ -23,12 +24,12 @@ export function speechSpans(project: Project): Span[] {
   let last: Span | null = null;
   for (const clip of project.clips) {
     const asset = assets.get(clip.assetId);
-    if (!asset?.hasAudio || !clip.volume) {
+    if (!asset?.hasAudio || !clip.volume || clip.freeze) {
       last = null;
       continue;
     }
-    const to = Math.min(asset.duration, clip.in + clip.duration);
-    const target = { anchor: clip.id, from: clip.in, to, shift: 0 };
+    const to = Math.min(asset.duration, clip.in + sourceLength(clip));
+    const target = { anchor: clip.id, from: clip.in, to, map: (time: number) => time };
     if (last && last.assetId === clip.assetId && Math.abs(last.to - clip.in) < 0.01) {
       last.to = to;
       last.targets.push(target);
@@ -40,10 +41,16 @@ export function speechSpans(project: Project): Span[] {
   const placed = place(project.clips);
   for (const item of project.audio) {
     if (item.role !== 'voice' || !item.volume) continue;
-    const anchored = item.anchor !== null && placed.some((p) => p.clip.id === item.anchor);
+    const host = item.anchor === null ? undefined : placed.find((p) => p.clip.id === item.anchor);
+    // ovoz o‘z tezligida: avval vaqt chizig‘idagi o‘rni, keyin klipga bog‘langan vaqt
+    const start = host ? host.start + Math.max(0, localAt(host.clip, item.start)) : item.start;
+    const map = (time: number) => {
+      const t = start + time - item.in;
+      return host ? anchorTime(host.clip, t - host.start) : t;
+    };
     spans.push({
       assetId: item.assetId, from: item.in, to: item.in + item.duration,
-      targets: [{ anchor: anchored ? item.anchor : null, from: item.in, to: item.in + item.duration, shift: item.start - item.in }],
+      targets: [{ anchor: host?.clip.id ?? null, from: item.in, to: item.in + item.duration, map }],
     });
   }
   return spans.filter((s) => s.to - s.from > 0.2);
@@ -60,7 +67,11 @@ export function cuesFromWords(spans: Span[], words: Word[][]): Cue[] {
           const mid = (w.start + w.end) / 2;
           return mid >= target.from && mid < target.to;
         })
-        .map((w) => ({ ...w, start: w.start + target.shift, end: w.end + target.shift }));
+        .map((w) => {
+          const [start, end] = [target.map(w.start), target.map(w.end)].sort((a, b) => a - b);
+          return { ...w, start, end };
+        })
+        .sort((a, b) => a.start - b.start);
       for (const group of groupWords(own)) cues.push({ id: uid(), anchor: target.anchor, words: group });
     }
   });

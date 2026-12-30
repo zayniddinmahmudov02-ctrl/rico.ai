@@ -98,8 +98,13 @@ export function parseSrt(source: string): SrtEntry[] {
 export function cuesFromSrt(project: Project, entries: SrtEntry[]): Cue[] {
   const placed = place(project.clips);
   return entries.map((e) => {
-    const { anchor, shift } = anchorAt(placed, e.start);
-    return { id: uid(), anchor, words: distribute(e.text, e.start + shift, e.end + shift) };
+    const host = anchorAt(placed, e.start);
+    // tezligi o‘zgargan klipda so‘z vaqtlari ham shunga moslab o‘giriladi
+    const words = distribute(e.text, e.start, e.end).map((w) => {
+      const [start, end] = [host.at(w.start), host.at(w.end)].sort((a, b) => a - b);
+      return { text: w.text, start, end };
+    });
+    return { id: uid(), anchor: host.anchor, words };
   });
 }
 

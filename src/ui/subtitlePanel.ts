@@ -1,9 +1,10 @@
 /** «Subtitr» bo‘limi: AI yozuv, uslub, tahrirlash, SRT. */
 import { place, placeCues } from '../core/timeline';
-import { uid, type SubtitleStyle } from '../core/types';
+import { uid, type FontId, type SubtitleStyle } from '../core/types';
 import { cuesFromSrt, distribute, parseSrt, projectSrt, retimeCue } from '../features/captions';
 import { transcribe } from '../features/transcribe';
 import { subtitleStyle } from '../backdrop/layout';
+import { FONTS } from '../render/fonts';
 import { SUBTITLE_PRESETS, subtitleHeight } from '../render/overlay';
 import { SAFE_ZONE } from './guides';
 import type { Ctx, Panel } from './context';
@@ -43,6 +44,8 @@ export class SubtitlePanel implements Panel {
         min: 0.6, max: 1.8, step: 0.05, reset: 1, format: (v) => `${Math.round(v * 100)}%`,
         input: (v) => setStyle('size', v, false), change: () => store.commit(),
       }),
+      field('Shrift', select(Object.entries(FONTS).map(([id, f]) => [id as FontId, f.label] as const), style.font ?? 'tizim',
+        (v) => setStyle('font', v), { id: 'subtitleFont' })),
       field('Joylashuv', select([['bottom', 'Pastda'], ['middle', 'O‘rtada'], ['top', 'Yuqorida']], style.position,
         (v) => {
           delete store.project.subtitle.y;

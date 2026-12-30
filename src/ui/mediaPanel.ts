@@ -2,6 +2,7 @@ import { removeAsset } from '../core/timeline';
 import type { Asset } from '../core/types';
 import { sticker, STICKERS, stickerImage } from '../render/stickers';
 import { addToLayer } from './actions';
+import { cameraDialog } from './camera';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, clock, h, pickFiles } from './dom';
 
@@ -36,6 +37,7 @@ export class MediaPanel implements Panel {
     this.element.replaceChildren(
       tabs,
       button('＋ Fayl qo‘shish', () => void this.pick(), { class: 'primary wide', id: 'addMedia' }),
+      button('🎥 Kameradan yozish', () => cameraDialog(this.ctx, this.ctx.store.project.aspect), { class: 'wide', id: 'openCamera' }),
       checkbox('Vaqt chizig‘iga ham qo‘shish', this.place, (v) => (this.place = v)),
       h('div', { class: 'assets' }, assets.map((a) => this.card(a))),
       h('p', { class: 'hint' }, assets.length
