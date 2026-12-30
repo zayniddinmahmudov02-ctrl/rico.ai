@@ -121,19 +121,21 @@ export class Media {
     return missing;
   }
 
-  /** Loyihada va undo tarixida ishlatilmaydigan eski fayllarni o‘chiradi. */
+  /** Hech bir saqlangan loyihada ishlatilmaydigan eski fayllarni o‘chiradi. */
   async prune(keep: Set<string>) {
     for (const key of await dbKeys('files')) {
       if (!keep.has(String(key))) await dbDelete('files', String(key));
     }
   }
 
-  clear() {
-    for (const e of this.entries.values()) {
+  /** `keep` dan boshqa fayllarni xotiradan bo‘shatadi; diskdagisi qoladi. */
+  retain(keep: Set<string>) {
+    for (const [id, e] of this.entries) {
+      if (keep.has(id)) continue;
       URL.revokeObjectURL(e.url);
       e.bitmap?.close();
+      this.entries.delete(id);
     }
-    this.entries.clear();
   }
 
   /** Fayl ovozi (48 kHz stereo); bir marta dekodlanadi. */

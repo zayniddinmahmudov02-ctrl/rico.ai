@@ -1,6 +1,7 @@
 /** «Klip» bo‘limi: tanlangan klip, ovoz yoki subtitr sozlamalari. */
 import { moveClip, place, placeCues, removeClip, setAudioRole } from '../core/timeline';
-import type { Asset, AudioClip, Clip, MotionType, TransitionType } from '../core/types';
+import type { Asset, AudioClip, Clip, EmotionId, MotionType, TransitionType } from '../core/types';
+import { EMOTIONS } from '../face/emotions';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
 import { splitSelected } from './actions';
@@ -143,8 +144,28 @@ export class ClipPanel implements Panel {
       auto ? null : button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', mark, { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
       ready ? field('Tish va til', select([['erkak', 'Erkak'], ['ayol', 'Ayol']], asset.face!.gender,
         (v) => { asset.face!.gender = v; store.commit(); }, { id: 'gender' })) : null,
+      ready ? this.mood(clip, host.start) : null,
       ready && on ? checkbox('Sinov rejimi', player.talker.debug, (v) => player.setDebug(v)) : null,
     ];
+  }
+
+  /** Butun klip uchun yuz ifodasi. Ssenariydan bir nechtasi kelgan bo‘lsa — «Aralash». */
+  private mood(clip: Clip, start: number): Node {
+    const { store, player } = this.ctx;
+    const used = new Set((clip.mood ?? []).map((m) => m.emotion));
+    const mixed = used.size > 1;
+    const options: [string, string][] = EMOTIONS.map((e) => [e.id, e.label]);
+    if (mixed) options.unshift(['aralash', 'Aralash (ssenariydan)']);
+    return field('Mimika', select(options, mixed ? 'aralash' : ([...used][0] ?? 'neytral'), (v) => {
+      if (v === 'aralash') return;
+      if (v === 'neytral') delete clip.mood;
+      else clip.mood = [{ at: clip.in, emotion: v as EmotionId }];
+      if (v !== 'neytral') clip.talk = true;
+      store.commit();
+      // ifoda klip boshida asta paydo bo‘ladi: ko‘rinadigan joyga o‘tamiz
+      const inside = player.time - start;
+      if (inside < 0.6 || inside > clip.duration) player.seek(start + Math.min(0.9, clip.duration / 2));
+    }, { id: 'mood' }));
   }
 
   /** Rasmda bir nechta yuz bo‘lsa, gapiradiganini tanlash. */

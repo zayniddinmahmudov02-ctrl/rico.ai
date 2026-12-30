@@ -56,6 +56,17 @@ export class Player {
     return duration(this.scene.project);
   }
 
+  /** Boshqa loyiha ochiladi: ijro to‘xtaydi, eski video elementlar bo‘shatiladi. */
+  reset() {
+    this.pause();
+    this.time = 0;
+    for (const v of this.videos.values()) {
+      v.el.removeAttribute('src');
+      v.el.load();
+    }
+    this.videos.clear();
+  }
+
   /** Loyiha o‘zgardi. `audio` — ovoz rejasi ham qayta tuzilsin. */
   invalidate(audio = true) {
     this.scene = new Scene(this.getProject(), this.media, this.talker);

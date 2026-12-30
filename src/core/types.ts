@@ -15,6 +15,23 @@ export interface Asset {
   hasAudio: boolean;
   /** rasmdagi yuz nuqtalari («Yuzni belgilash») */
   face?: Face;
+  /** tayyor personaj rasmi (src/characters/catalog.ts) */
+  character?: { id: string; dress: Dress };
+}
+
+/** personaj kiyimi: rasmiy yoki norasmiy */
+export type Dress = 'rasmiy' | 'norasmiy';
+
+export type EmotionId =
+  | 'neytral' | 'tabassum' | 'quvonch' | 'kulgi' | 'hayrat' | 'lol' | 'qiziqish' | 'hayajon' | 'mehr' | 'faxr'
+  | 'uyalish' | 'ishonch' | 'jiddiy' | 'oylash' | 'shubha' | 'tushunmaslik' | 'xavotir' | 'qorquv' | 'gamgin'
+  | 'xafa' | 'jahl' | 'asabiylik' | 'jirkanish' | 'charchoq' | 'uyqu' | 'kozqisish' | 'kinoya' | 'minnatdor'
+  | 'osoyishta';
+
+/** `at` — klipning manba vaqti (subtitr va ovoz bilan bir xil o‘lchov), shu paytdan boshlab ifoda */
+export interface Mood {
+  at: number;
+  emotion: EmotionId;
 }
 
 export interface Face {
@@ -73,6 +90,8 @@ export interface Clip {
   color: ColorSettings;
   /** «Gapirtirish»: rasmdagi yuz nutqqa qarab qimirlaydi; yo‘q bo‘lsa — yuz va nutq bo‘lsa o‘zi yoqiladi */
   talk?: boolean;
+  /** yuz ifodasi, vaqt bo‘yicha tartiblangan; yo‘q bo‘lsa — xotirjam */
+  mood?: Mood[];
 }
 
 /** Musiqa yoki AI ovoz. */
@@ -106,7 +125,23 @@ export interface Cue {
   words: Word[];
 }
 
-export type SubtitlePreset = 'klassik' | 'soz' | 'quti' | 'karaoke' | 'katta' | 'neon';
+/** «Motion» bo‘limidagi 10 tur (ta’riflari — src/motion/styles.ts). */
+export type MotionStyleId =
+  | 'futuristik' | 'animatik' | 'glitch' | 'neon' | 'kino'
+  | 'dinamik' | 'minimal' | 'retro' | 'komiks' | 'bayram';
+
+/** `m-…` — motion turiga tegishli animatsiyali subtitr. */
+export type SubtitlePreset = 'klassik' | 'soz' | 'quti' | 'karaoke' | 'katta' | 'neon' | `m-${MotionStyleId}`;
+
+/**
+ * Motion edit: faqat tur saqlanadi. Animatsiya, ovoz effektlari va grafikalar
+ * vaqt chizig‘idan har safar qayta hisoblanadi, kliplarga tegilmaydi.
+ */
+export interface MotionEdit {
+  style: MotionStyleId;
+  /** o‘chirilganda qaytadigan subtitr ko‘rinishi */
+  before: { preset: SubtitlePreset; highlight: string };
+}
 
 export interface SubtitleStyle {
   preset: SubtitlePreset;
@@ -160,7 +195,10 @@ export interface Project {
   logo: Logo | null;
   titles: Title[];
   mix: MixSettings;
-  script: { text: string; voice: 'f1' | 'm1'; manner: string };
+  /** «Motion» bo‘limi; yo‘q bo‘lsa — oddiy montaj */
+  motionEdit?: MotionEdit | null;
+  /** `voice` — personaj id si yoki oddiy ovoz («f1», «m1») */
+  script: { text: string; voice: string; manner: string; dress?: Dress };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);

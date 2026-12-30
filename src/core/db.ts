@@ -32,4 +32,4 @@ export const dbGet = <T>(store: StoreName, key: string) => run<T | undefined>(st
 export const dbPut = (store: StoreName, key: string, value: unknown) => run(store, 'readwrite', (s) => s.put(value, key));
 export const dbDelete = (store: StoreName, key: string) => run(store, 'readwrite', (s) => s.delete(key));
 export const dbKeys = (store: StoreName) => run<IDBValidKey[]>(store, 'readonly', (s) => s.getAllKeys());
-export const dbClear = (store: StoreName) => run(store, 'readwrite', (s) => s.clear());
+export const dbGetAll = <T>(store: StoreName, range: IDBKeyRange) => run<T[]>(store, 'readonly', (s) => s.getAll(range));

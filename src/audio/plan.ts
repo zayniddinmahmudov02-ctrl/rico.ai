@@ -1,8 +1,10 @@
 /** Loyihadan miks rejasi: qaysi ovoz qayerda, qanday balandlikda. */
-import { duration, place, placeAudio } from '../core/timeline';
+import { duration, place, placeAudio, placeCues } from '../core/timeline';
 import type { Project } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
 import type { Media } from '../media/library';
+import { motionFrame, soundHits } from '../motion/plan';
+import { SFX_GAIN, SFX_LEAD, sfxWave } from '../motion/sfx';
 import { activeLevel, buildDuck, normalizeGain, type Mix, type MixItem } from './mix';
 
 const SPEECH_DB = -18;
@@ -63,5 +65,24 @@ export function buildMix(project: Project, media: Media): Mix {
     });
   }
 
+  items.push(...effects(project, placed));
+
   return { items, length, duck: project.mix.duck && items.some((i) => i.music) ? buildDuck(items, length, project.mix.duckDb) : null };
+}
+
+/** «Motion» ovoz effektlari; o‘chiq bo‘lsa bo‘sh. */
+function effects(project: Project, placed: ReturnType<typeof place>): MixItem[] {
+  const cues = placeCues(project, placed);
+  const motion = motionFrame(project, placed, cues);
+  if (!motion) return [];
+  return soundHits(motion, cues).map(({ t, name }) => {
+    const wave = sfxWave(name);
+    const start = Math.round((t - (SFX_LEAD[name] ?? 0)) * SR);
+    // video boshidan oldinga chiqqan qismi tashlab yuboriladi
+    const offset = Math.max(0, -start);
+    return {
+      left: wave, right: wave, start: Math.max(0, start), length: wave.length - offset, offset,
+      gain: SFX_GAIN[name], fadeIn: 0, fadeOut: 0, loop: false, music: false, sfx: true,
+    };
+  });
 }

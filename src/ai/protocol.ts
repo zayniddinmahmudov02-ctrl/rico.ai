@@ -14,9 +14,10 @@ export interface AsrRequest {
 export type AsrResult = Word[][];
 
 export interface TtsRequest {
-  texts: string[];
-  voice: 'f1' | 'm1';
-  manner: string;
+  /** har gap o‘z ohangida: rol va uslub */
+  items: { text: string; role: string; manner: string }[];
+  /** asosiy ovoz va undan yasaladigan ovoz shakli */
+  voice: import('../characters/catalog').VoiceProfile;
 }
 /** har matn uchun 24 kHz mono namunalar */
 export type TtsResult = Float32Array[];

@@ -12,6 +12,7 @@ import { loadTeeth, teethSet } from '../../portret/src/mouth/teeth';
 import type { Asset, DetectedFace, Face } from '../core/types';
 import { autoFace } from '../face/face';
 import { AutoRig } from '../face/rig';
+import { neutral, type Expression } from '../face/emotions';
 import type { Motion } from '../face/warp';
 import { talkFrame, type Speech, type TalkFrame } from './speech';
 
@@ -33,22 +34,29 @@ interface Rig {
 
 const DEG = Math.PI / 180;
 
-/** Nutq va mimika rejasi → 468 nuqtali to‘r harakati. */
-export function motionFrom({ mouth, pose, blink, breath }: TalkFrame): Motion {
+/** Nutq, mimika rejasi va emotsiya → 468 nuqtali to‘r harakati. */
+export function motionFrom({ mouth, pose, blink, breath }: TalkFrame, face: Expression = neutral()): Motion {
+  // M, B, P va pauzada lab yopiq qoladi, faqat ifoda bo‘lsa (hayrat, tabassum) ochiq turadi
+  const free = 1 - 0.85 * mouth.close * Math.min(1, mouth.open + mouth.close);
   return {
     // open = 1.15 → lablar orasi og‘iz kengligining ~34%
-    gap: (mouth.open / 1.15) * 0.34,
-    seal: mouth.close,
-    wide: Math.max(0, mouth.wide),
-    round: mouth.round,
-    smile: pose.smile,
-    brow: (pose.browL + pose.browR) / 2,
-    blink,
-    // bosh harakati yengil: bir-ikki gradus
-    yaw: pose.headTurn * 13 * DEG,
-    pitch: pose.headNod * 10 * DEG,
-    roll: pose.headTurn * -5 * DEG,
+    gap: (mouth.open / 1.15) * 0.34 + (face.open + face.teeth) * free,
+    seal: mouth.close * (face.open + face.teeth > 0.02 ? 0.35 : 1),
+    wide: Math.max(0, mouth.wide, face.wide),
+    round: Math.max(mouth.round, face.round),
+    // ifodadagi tabassum nutqdagi mayin tabassumdan ancha kuchli
+    smile: pose.smile + face.smile * 2.6,
+    brow: ((pose.browL + pose.browR) / 2) * (face.knit ? 0.3 : 1),
+    blink: Math.max(blink, face.droop),
+    // bosh harakati yengil: bir-ikki gradus, ifodada bir necha gradus
+    yaw: (pose.headTurn * 13 + face.yaw) * DEG,
+    pitch: (pose.headNod * 10 + face.pitch) * DEG,
+    roll: (pose.headTurn * -5 + face.roll) * DEG,
     breath,
+    smirk: face.smirk, press: face.press * (1 - Math.min(1, mouth.open * 2)), pout: face.pout,
+    browInner: face.browInner, browOuter: face.browOuter, knit: face.knit, skew: face.skew,
+    eyeWide: face.eyeWide, squint: face.squint, wink: face.wink,
+    cheek: face.cheek, nose: face.nose, sneer: face.sneer, gazeX: face.gazeX, gazeY: face.gazeY,
   };
 }
 
@@ -65,18 +73,28 @@ export class Talker {
   private autos = new Map<string, { key: string; rig: AutoRig }>();
   private marks = document.createElement('canvas');
 
-  draw(asset: Asset & { face: Face }, bitmap: ImageBitmap, speech: Speech, t: number): HTMLCanvasElement {
+  draw(asset: Asset & { face: Face }, bitmap: ImageBitmap, speech: Speech, t: number, face: Expression = neutral()): HTMLCanvasElement {
     const { gender } = asset.face;
     if (!teethSet(gender)) {
       loadTeeth(gender).then(() => this.onReady(), (e: unknown) => this.onError(e instanceof Error ? e.message : String(e)));
     }
     const frame = talkFrame(speech, t);
     const found = autoFace(asset.face);
-    if (found) return this.drawAuto(asset.id, found, bitmap, frame, gender, t);
+    if (found) return this.drawAuto(asset.id, found, bitmap, frame, gender, t, face);
 
+    // qo‘lda belgilangan yuz: emotsiyaning tabassum, qosh, qovoq va bosh qismi
+    const pose = {
+      ...frame.pose,
+      smile: Math.max(-1, Math.min(1, frame.pose.smile + face.smile * 0.6)),
+      browL: frame.pose.browL + (face.browOuter + face.browInner) * 0.4 + face.skew * 0.4 - face.knit * 0.5,
+      browR: frame.pose.browR + (face.browOuter + face.browInner) * 0.4 - face.knit * 0.5,
+      headTurn: frame.pose.headTurn + face.yaw / 13,
+      headNod: frame.pose.headNod + face.pitch / 10,
+    };
     const rig = this.rig(asset, bitmap);
-    const deformed = deform(rig.mesh, asset.face.points, frame.pose, frame.mouth, frame.blink, {
-      autoSmile: frame.pose.smile, breath: frame.breath,
+    const mouth = { ...frame.mouth, open: frame.mouth.open + (face.open + face.teeth) * 3 * (1 - frame.mouth.close) };
+    const deformed = deform(rig.mesh, asset.face.points, pose, mouth, Math.max(frame.blink, face.droop), {
+      autoSmile: pose.smile, breath: frame.breath,
     });
     rig.renderer.render(deformed, { tongue: frame.mouth.tongue, teeth: { gender, scale: 1, shift: 0 } }, { scale: 1, x: 0, y: 0 });
     if (!this.debug) return rig.canvas;
@@ -93,7 +111,9 @@ export class Talker {
     this.autos.clear();
   }
 
-  private drawAuto(id: string, face: DetectedFace, bitmap: ImageBitmap, frame: TalkFrame, gender: Face['gender'], t: number): HTMLCanvasElement {
+  private drawAuto(
+    id: string, face: DetectedFace, bitmap: ImageBitmap, frame: TalkFrame, gender: Face['gender'], t: number, expression: Expression,
+  ): HTMLCanvasElement {
     const key = `${face.mesh[0]},${face.mesh[1]},${face.mesh[3]},${bitmap.width}`;
     let entry = this.autos.get(id);
     this.autos.delete(id);
@@ -108,7 +128,7 @@ export class Talker {
       old.rig.dispose();
       this.autos.delete(other);
     }
-    const canvas = entry.rig.render(motionFrom(frame), frame.mouth.tongue, gender);
+    const canvas = entry.rig.render(motionFrom(frame, expression), frame.mouth.tongue, gender);
     if (!this.debug) return canvas;
 
     const { positions, warp } = entry.rig;

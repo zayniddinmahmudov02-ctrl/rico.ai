@@ -1,10 +1,13 @@
 /** Matndan video: AI ovoz yozib, har sahnaga rasm yoki video tayyorlaydi. */
 import { tts } from '../ai/client';
-import type { Asset, Project } from '../core/types';
+import { character, voiceProfile } from '../characters/catalog';
+import type { Asset, EmotionId, Mood, Project } from '../core/types';
+import { emotion, takeMoodTag } from '../face/emotions';
 import { encodeWav } from '../media/decode';
 import type { Media } from '../media/library';
 import { outputSize } from '../render/scene';
 import type { Report } from '../ui/context';
+import { characterAsset } from './characters';
 import { assemble, GENERATED, splitSentences, VOICE_RATE, type BuiltScene } from './script';
 import { normalizeForSpeech } from './uznum';
 
@@ -12,6 +15,38 @@ export interface SceneInput {
   text: string;
   /** null — avtomatik tanlanadi */
   assetId: string | null;
+  /** sahna boshidagi ifoda; matndagi [belgi] uni almashtiradi */
+  emotion?: EmotionId;
+}
+
+export interface Sentence {
+  /** subtitrda ko‘rinadigan matn (belgilarsiz) */
+  text: string;
+  /** ovoz modeliga beriladigan matn */
+  spoken: string;
+  emotion: EmotionId;
+  role: string;
+  manner: string;
+}
+
+/** Sahna matni → gaplar: har biriga ifoda, ovoz ohangi va tovush («[kulgi]»). */
+export function sceneSentences(scene: SceneInput, style: string): Sentence[] {
+  let current: EmotionId = scene.emotion ?? 'neytral';
+  let sounded: EmotionId | null = null;
+  const out: Sentence[] = [];
+  for (const raw of splitSentences(scene.text)) {
+    const tagged = takeMoodTag(raw);
+    current = tagged.emotion ?? current;
+    const spoken = normalizeForSpeech(tagged.text);
+    if (!/[\p{L}\p{N}]/u.test(spoken)) continue;
+    const feeling = emotion(current);
+    const [role, manner] = (feeling.manner ?? style).split('/');
+    // kulgi yoki «oh» ifoda boshlanganda bir marta eshitiladi
+    const sound = feeling.sound && sounded !== current ? `${feeling.sound} ` : '';
+    sounded = current;
+    out.push({ text: tagged.text, spoken: sound + spoken, emotion: current, role, manner });
+  }
+  return out;
 }
 
 /** Yuklangan rasm va videolar (logo va avval yaratilgan fonlarsiz). */
@@ -43,11 +78,14 @@ async function background(project: Project, media: Media, index: number): Promis
 export async function createScenes(
   project: Project, media: Media, scenes: SceneInput[], report: Report, signal: AbortSignal,
 ): Promise<BuiltScene[]> {
-  const sentences = scenes.map((s) => splitSentences(s.text));
-  const texts = sentences.flat().map(normalizeForSpeech);
-  if (!texts.length) throw new Error('Ssenariy bo‘sh.');
-  const { voice, manner } = project.script;
-  const audio = await tts.call({ texts, voice, manner }, report, signal);
+  const { voice, manner, dress = 'norasmiy' } = project.script;
+  const sentences = scenes.map((s) => sceneSentences(s, manner));
+  const items = sentences.flat().map((s) => ({ text: s.spoken, role: s.role, manner: s.manner }));
+  if (!items.length) throw new Error('Ssenariy bo‘sh.');
+  // rasm tanlanmagan sahnada personajning o‘zi gapiradi
+  const who = character(voice);
+  const portrait = who ? await characterAsset(project, media, who, dress) : null;
+  const audio = await tts.call({ items, voice: voiceProfile(voice) }, report, signal);
 
   const pool = sceneMedia(project);
   const backgrounds: Asset[] = [];
@@ -57,13 +95,19 @@ export async function createScenes(
   for (const [i, scene] of scenes.entries()) {
     signal.throwIfAborted();
     report(null, 'Sahnalar yig‘ilmoqda…');
-    const { samples, words } = assemble(sentences[i].map((text) => ({ text, audio: audio[next++] })));
+    const { samples, words, starts } = assemble(sentences[i].map((s) => ({ text: s.text, audio: audio[next++] })));
     if (!samples.length) continue;
     const voiceFile = new File([encodeWav(samples, VOICE_RATE)], `ai-ovoz-${i + 1}.wav`, { type: 'audio/wav' });
     let picture = project.assets.find((a) => a.id === scene.assetId);
+    picture ??= portrait ?? undefined;
     if (!picture && pool.length) picture = pool[auto++ % pool.length];
     if (!picture) picture = backgrounds[i % 4] ??= await background(project, media, i);
-    built.push({ media: picture, voice: await media.import(voiceFile), words });
+    // ifoda faqat o‘zgargan joyda yoziladi
+    const mood: Mood[] = [];
+    sentences[i].forEach((s, k) => {
+      if (s.emotion !== (mood.at(-1)?.emotion ?? 'neytral')) mood.push({ at: starts[k], emotion: s.emotion });
+    });
+    built.push({ media: picture, voice: await media.import(voiceFile), words, ...(mood.length ? { mood } : {}) });
   }
   return built;
 }

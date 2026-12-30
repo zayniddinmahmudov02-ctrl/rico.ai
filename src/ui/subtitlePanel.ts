@@ -33,8 +33,11 @@ export class SubtitlePanel implements Panel {
       button('✨ Subtitr yozish', () => void this.generate(), { class: 'primary wide', id: 'transcribe' }),
       h('p', { class: 'hint' }, 'O‘zbekcha AI model shu kompyuterda ishlaydi. Birinchi safar ≈174 MB yuklanadi.'),
       h('h3', {}, 'Uslub'),
-      h('div', { class: 'chips' }, SUBTITLE_PRESETS.map((p) =>
-        button(p.label, () => setStyle('preset', p.id), { class: style.preset === p.id ? 'on' : '', 'data-preset': p.id }))),
+      h('div', { class: 'chips' }, [
+        ...SUBTITLE_PRESETS,
+        // motion yoqilgan bo‘lsa, uning animatsiyali subtitriga qaytsa bo‘ladi
+        ...(project.motionEdit ? [{ id: `m-${project.motionEdit.style}` as const, label: '✦ Motion' }] : []),
+      ].map((p) => button(p.label, () => setStyle('preset', p.id), { class: style.preset === p.id ? 'on' : '', 'data-preset': p.id }))),
       slider('Harf o‘lchami', style.size, {
         min: 0.6, max: 1.8, step: 0.05, reset: 1, format: (v) => `${Math.round(v * 100)}%`,
         input: (v) => setStyle('size', v, false), change: () => store.commit(),

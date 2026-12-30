@@ -1,4 +1,5 @@
 /** O‘zbekcha ovoz sintezi (Gapiring Edge v2). */
+import { reshapeVoice } from '../audio/voice';
 import { cachedFetch, download, TTS_BASE, TTS_FILES } from './models';
 import { megabytes, type TtsRequest, type TtsResult, type WorkerMessage } from './protocol';
 import { PocketTTS } from './vendor/pocket_tts.js';
@@ -15,25 +16,24 @@ async function load(): Promise<PocketTTS> {
   return new PocketTTS().load(TTS_BASE, () => {}, (url) => cachedFetch(url));
 }
 
-async function speak({ texts, voice, manner }: TtsRequest): Promise<TtsResult> {
+async function speak({ items, voice }: TtsRequest): Promise<TtsResult> {
   model ??= load().catch((e) => {
     model = null;
     throw e;
   });
   const tts = await model;
-  const [role, style] = manner.split('/');
   const out: TtsResult = [];
-  for (const [i, text] of texts.entries()) {
-    progress(i / texts.length, `Ovoz yozilmoqda… ${i + 1} / ${texts.length}`);
+  for (const [i, { text, role, manner }] of items.entries()) {
+    progress(i / items.length, `Ovoz yozilmoqda… ${i + 1} / ${items.length}`);
     const chunks: Float32Array[] = [];
-    await tts.say(text, (audio) => chunks.push(audio), { voice, role, manner: style });
+    await tts.say(text, (audio) => chunks.push(audio), { voice: voice.base, role, manner });
     const whole = new Float32Array(chunks.reduce((s, c) => s + c.length, 0));
     let at = 0;
     for (const chunk of chunks) {
       whole.set(chunk, at);
       at += chunk.length;
     }
-    out.push(whole);
+    out.push(reshapeVoice(whole, tts.meta.sample_rate, voice));
   }
   return out;
 }

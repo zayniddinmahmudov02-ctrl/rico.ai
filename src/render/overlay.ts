@@ -1,6 +1,11 @@
-/** Subtitr, yozuv va logo qatlami (Canvas2D). O‘lcham — chiqish kadri o‘lchami. */
+/** Subtitr, yozuv, logo va motion grafika qatlami (Canvas2D). O‘lcham — chiqish kadri o‘lchami. */
 import type { PlacedCue } from '../core/timeline';
 import type { Logo, SubtitlePreset, SubtitleStyle, Title } from '../core/types';
+import { drawMotionCue } from '../motion/captions';
+import { backOut } from '../motion/draw';
+import { drawGraphics } from '../motion/graphics';
+import type { MotionFrame } from '../motion/plan';
+import { wrapWords } from './wrap';
 
 export const SUBTITLE_PRESETS: { id: SubtitlePreset; label: string }[] = [
   { id: 'klassik', label: 'Klassik' },
@@ -50,7 +55,10 @@ export const activeTitles = (titles: Title[], t: number): Title[] =>
   titles.filter((x) => x.text.trim() && t >= x.start - 1e-6 && t < x.start + x.duration - 1e-6);
 
 /** Overlay qayta chizilishi kerakmi — shu kalit o‘zgarsa. */
-export function overlayKey(cues: PlacedCue[], t: number, style: SubtitleStyle, logo: Logo | null, width: number, height: number, titles: Title[] = []): string {
+export function overlayKey(
+  cues: PlacedCue[], t: number, style: SubtitleStyle, logo: Logo | null, width: number, height: number, titles: Title[] = [],
+  motion: MotionFrame | null = null,
+): string {
   const a = activeCue(cues, t);
   let sub = '';
   if (a) {
@@ -61,12 +69,17 @@ export function overlayKey(cues: PlacedCue[], t: number, style: SubtitleStyle, l
   }
   const shown = activeTitles(titles, t);
   if (shown.length) sub += `|${JSON.stringify(shown)}`;
+  // animatsiya har kadrda yangilanadi
+  if (motion || (a && style.preset.startsWith('m-'))) sub += `|${Math.round(t * 30)}`;
+  // kliplar o‘rni almashsa, uzunlik o‘zgarmasa ham bezaklar qayta chizilsin
+  if (motion) sub += `|${motion.style.id}|${motion.total}|${motion.beats.map((b) => b.t).join()}`;
   return `${width}x${height}|${sub}|${logo ? `${logo.assetId}${logo.corner}${logo.size}${logo.opacity}` : ''}`;
 }
 
 export function drawOverlay(
   ctx: Ctx, width: number, height: number, t: number,
   cues: PlacedCue[], style: SubtitleStyle, logo: Logo | null, logoImage: ImageBitmap | null, titles: Title[] = [],
+  motion: MotionFrame | null = null,
 ): boolean {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -75,6 +88,11 @@ export function drawOverlay(
   width /= scale;
   height /= scale;
   let drawn = false;
+  // bezaklar eng ostida: logo, yozuv va subtitr doim o‘qiladi
+  if (motion) {
+    drawGraphics(ctx, width, height, t, motion);
+    drawn = true;
+  }
   if (logo && logoImage) {
     let w = width * logo.size;
     let h = (w * logoImage.height) / logoImage.width;
@@ -93,7 +111,16 @@ export function drawOverlay(
     drawn = true;
   }
   for (const title of activeTitles(titles, t)) {
+    ctx.save();
+    if (motion) {
+      // yozuv va narx yorlig‘i sakrab chiqadi
+      const pop = Math.max(0.01, backOut((t - title.start) / 0.35));
+      ctx.translate(title.x * width, title.y * height);
+      ctx.scale(pop, pop);
+      ctx.translate(-title.x * width, -title.y * height);
+    }
     drawTitle(ctx, width, height, title);
+    ctx.restore();
     drawn = true;
   }
   const active = activeCue(cues, t);
@@ -105,14 +132,11 @@ export function drawOverlay(
   return drawn;
 }
 
-interface Placed {
-  text: string;
-  index: number;
-  x: number;
-  width: number;
-}
-
 function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: PlacedCue, active: number, style: SubtitleStyle) {
+  if (style.preset.startsWith('m-')) {
+    drawMotionCue(ctx, width, height, t, cue, active, style, subtitleHeight(style, height > width));
+    return;
+  }
   const big = style.preset === 'katta';
   let size = Math.round(Math.min(width, height) * (big ? 0.105 : 0.062) * style.size);
   const weight = style.preset === 'klassik' ? 700 : 800;
@@ -135,18 +159,7 @@ function drawCue(ctx: Ctx, width: number, height: number, t: number, cue: Placed
     ctx.font = `${weight} ${size}px ${FONT}`;
   }
   const space = ctx.measureText(' ').width * (style.preset === 'quti' ? 1.6 : 1.1);
-  const lines: Placed[][] = [[]];
-  let lineWidth = 0;
-  words.forEach((text, index) => {
-    const w = ctx.measureText(text).width;
-    if (lineWidth && lineWidth + space + w > maxWidth) {
-      lines.push([]);
-      lineWidth = 0;
-    }
-    const x = lineWidth ? lineWidth + space : 0;
-    lines.at(-1)!.push({ text, index, x, width: w });
-    lineWidth = x + w;
-  });
+  const lines = wrapWords(ctx, words, maxWidth, space);
 
   const lineHeight = size * 1.3;
   const block = lines.length * lineHeight;

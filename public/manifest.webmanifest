@@ -8,8 +8,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0F1B2D",
-  "theme_color": "#0F1B2D",
+  "background_color": "#076B4D",
+  "theme_color": "#055A41",
   "categories": ["photo", "productivity"],
   "icons": [
     { "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml" },

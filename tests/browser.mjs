@@ -34,6 +34,8 @@ export async function start({ port = 5299, profile = 'profile', headless = true,
     channel, headless, viewport, acceptDownloads: true,
     args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
   });
+  // kirish animatsiyasi sinovni sekinlatmasin
+  await context.addInitScript(() => localStorage.setItem('rico.splash', 'off'));
   const page = context.pages()[0] ?? (await context.newPage());
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

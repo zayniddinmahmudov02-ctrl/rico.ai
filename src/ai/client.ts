@@ -2,7 +2,7 @@
 import type { Report } from '../ui/context';
 import type { AsrRequest, AsrResult, TtsRequest, TtsResult, WorkerMessage } from './protocol';
 
-class AiWorker<Request, Result> {
+export class AiWorker<Request, Result> {
   private worker: Worker | null = null;
   private nextId = 1;
 

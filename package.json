@@ -15,6 +15,8 @@
     "e2e": "node tests/e2e.mjs",
     "e2e:talk": "node tests/talk.mjs",
     "e2e:features": "node tests/features.mjs",
+    "e2e:motion": "node tests/motion.mjs",
+    "e2e:projects": "node tests/projects.mjs",
     "check:prod": "node tests/prod.mjs"
   },
   "dependencies": {

@@ -14,6 +14,7 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Loyiha | 9:16, 16:9 va 1:1 kadr, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
 | Yozuv | Katta yozuv yoki narx: matn, ranglar, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
+| Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
 | Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
 | Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutq hamda subtitrga qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh harakati |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
@@ -21,6 +22,17 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
 
 Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor (`Ctrl+Z`, `Ctrl+Y`).
+
+## Loyihalarim
+
+Yuqoridagi **🗂 Loyihalarim** tugmasi saqlangan loyihalar ro‘yxatini ochadi.
+
+- Har bir loyiha o‘zi saqlanadi. Bo‘sh yangi loyiha ro‘yxatga tushmaydi.
+- Rasm ustiga bosilsa loyiha ochiladi, ostidagi nomni tahrirlash mumkin.
+- Keraklilarini belgilab (yoki «Hammasini tanlash»), **O‘chirish** bosiladi. Tasdiqlangach loyiha va
+  boshqalarida ishlatilmaydigan fayllari brauzer xotirasidan o‘chadi.
+- «Yangi loyiha» va «Fayldan ochish» oldingi loyihani o‘chirmaydi.
+- Ro‘yxat shu brauzerda turadi. Brauzer ma’lumotlari tozalansa o‘chadi, shuning uchun muhim loyihani faylga ham saqlang.
 
 ## Kompyuterga ilova sifatida o‘rnatish
 
@@ -49,6 +61,18 @@ Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo
 So‘z vaqtlari ovoz balandligi va harflar soniga qarab taqsimlanadi. Gap va pauza chegaralari
 aniq chiqadi, so‘z ichidagi alohida tovushlar taxminiy.
 
+## Motion edit
+
+«Motion» bo‘limida faqat tur tanlanadi: **Futuristik, Animatik, Glitch, Neon, Kino, Dinamik,
+Minimal, Retro VHS, Komiks, Bayram**.
+
+- Klip almashgan joyga, uzun klip ichiga (subtitr boshlanishiga mos) va yozuv chiqqan joyga
+  kamera harakati, grafika va ovoz effekti o‘zi qo‘yiladi (`src/motion/plan.ts`).
+- Subtitr shu turning animatsiyali ko‘rinishiga o‘tadi. Harf o‘lchami, balandligi va ajratish
+  rangi «Subtitr» bo‘limidagicha sozlanadi.
+- Ovoz effektlari brauzerda sintez qilinadi (`src/motion/sfx.ts`): tashqi fayl va litsenziya yo‘q.
+- Kliplar, subtitr matni va ovozlar o‘zgarmaydi. **O‘chirish** bosilsa, video oldingi holiga qaytadi.
+
 ## Yozuv, xavfsiz zona, loyiha fayli
 
 - **Yozuv** bo‘limidan qo‘shilgan matn videoga chiziladi va vaqt chizig‘ida alohida yo‘lakda turadi.
@@ -66,6 +90,8 @@ npm test             # unit testlar (vitest)
 npm run e2e:talk     # gapirtirish: ko‘rish va MP4 kadrlarini tekshiradi
 npm run e2e          # haqiqiy Chrome’da to‘liq sinov
 npm run e2e:features # yozuv, logo, xavfsiz zona, loyiha fayli
+npm run e2e:motion   # motion: 10 tur, ovoz effektlari, eksport
+npm run e2e:projects # «Loyihalarim»: avto saqlash, almashish, tanlab o‘chirish
 npm run e2e -- ai    # + AI modellari (birinchi safar ~290 MB yuklanadi)
 npm run build && npm run check:prod   # yig‘ilmani CSP bilan sinash
 ```
@@ -111,6 +137,7 @@ src/
   talk/      gapirtirish: harflar → og‘iz shakli, ovoz tahlili; qo‘lda belgilangan yuz (portret/ dan)
   render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr, yozuv va logo chizish
   audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
+  motion/    «Motion»: turlar, reja, kamera, grafika, animatsiyali subtitr, ovoz effektlari
   player/    ko‘rish (ovoz soati bilan sinxron)
   export/    MP4 eksport (ko‘rish bilan bir xil kompozitor va miks)
   ai/        Web Worker’lardagi modellar: mel, CTC, bo‘laklash, ovoz sintezi, kesh

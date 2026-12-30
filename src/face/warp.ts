@@ -1,8 +1,8 @@
 /**
  * Avtomatik topilgan yuz (468 nuqta) uchun deformatsiya to‘ri. Faqat matematika.
  *
- * Har bir harakat (jag‘, lab, ko‘z, qosh) bir marta «1 birlik» siljish maydoni
- * sifatida hisoblanadi: boshqaruvchi nuqtalarga siljish beriladi, qolganlari
+ * Har bir harakat (jag‘, lab, ko‘z, qosh, yonoq, burun) birinchi kerak bo‘lganda
+ * «1 birlik» siljish maydoni sifatida hisoblanadi: boshqaruvchi nuqtalarga siljish beriladi, qolganlari
  * qo‘shnilarining o‘rtachasi bo‘lib silliq ergashadi. Ko‘z va og‘iz to‘rda
  * teshik, shuning uchun yuqori va pastki lab (qovoq) bir-birini tortmaydi.
  * Kadrda maydonlar qo‘shiladi va ustiga bosh harakati beriladi.
@@ -39,7 +39,19 @@ export const EYES = [
   { upper: [33, 246, 161, 160, 159, 158, 157, 173, 133], lower: [33, 7, 163, 144, 145, 153, 154, 155, 133] },
   { upper: [362, 398, 384, 385, 386, 387, 388, 466, 263], lower: [362, 382, 381, 380, 374, 373, 390, 249, 263] },
 ];
-const BROWS = [70, 63, 105, 66, 107, 46, 53, 52, 65, 55, 300, 293, 334, 296, 336, 276, 283, 282, 295, 285];
+/** qosh qatorlari tashqi uchdan ichki uchga: [rasmdagi chap, o‘ng] */
+const BROW_ROWS = [
+  [[70, 63, 105, 66, 107], [46, 53, 52, 65, 55]],
+  [[300, 293, 334, 296, 336], [276, 283, 282, 295, 285]],
+];
+const BROWS = BROW_ROWS.flat(2);
+const INNER = [0, 0.15, 0.45, 0.8, 1];
+const OUTER = [1, 0.85, 0.55, 0.2, 0];
+/** yonoq va burun qanotlari nuqtalari */
+const CHEEKS = [50, 101, 118, 117, 123, 187, 205, 36, 142, 280, 330, 347, 346, 352, 411, 425, 266, 371];
+const NOSE: [number, number][] = [
+  [48, 1], [278, 1], [64, 0.9], [294, 0.9], [129, 1], [358, 1], [115, 0.8], [344, 0.8], [220, 0.6], [440, 0.6], [4, 0.35],
+];
 const NOSE_BASE = 2;
 const CHIN = 152;
 
@@ -71,9 +83,38 @@ export interface Motion {
   roll: number;
   /** nafas, −1…1 */
   breath: number;
+  /* emotsiyalar (src/face/emotions.ts) */
+  /** bir tomonlama tabassum: + o‘ng burchak */
+  smirk: number;
+  /** lab qisilishi va iyak ko‘tarilishi 0…1 */
+  press: number;
+  pout: number;
+  /** qoshning ichki va tashqi uchi −1…1, chimirilish 0…1, bir qosh baland −1…1 */
+  browInner: number;
+  browOuter: number;
+  knit: number;
+  skew: number;
+  /** 0…1 */
+  eyeWide: number;
+  squint: number;
+  wink: number;
+  cheek: number;
+  nose: number;
+  sneer: number;
+  /** nigoh −1…1 */
+  gazeX: number;
+  gazeY: number;
 }
 
-export const still = (): Motion => ({ gap: 0, seal: 0, wide: 0, round: 0, smile: 0, brow: 0, blink: 0, yaw: 0, pitch: 0, roll: 0, breath: 0 });
+export const still = (): Motion => ({
+  gap: 0, seal: 0, wide: 0, round: 0, smile: 0, brow: 0, blink: 0, yaw: 0, pitch: 0, roll: 0, breath: 0,
+  smirk: 0, press: 0, pout: 0, browInner: 0, browOuter: 0, knit: 0, skew: 0, eyeWide: 0, squint: 0, wink: 0,
+  cheek: 0, nose: 0, sneer: 0, gazeX: 0, gazeY: 0,
+});
+
+type FieldName = 'jaw' | 'upper' | 'seal' | 'wide' | 'round' | 'smile' | 'brow' | 'blinkL' | 'blinkR'
+  | 'browInner' | 'browOuter' | 'knit' | 'browL' | 'browR' | 'eyeWide' | 'squint' | 'cheek' | 'nose'
+  | 'smirkL' | 'smirkR' | 'press' | 'pout';
 
 type Handles = Map<number, [number, number]>;
 
@@ -132,7 +173,8 @@ export class Warp {
   private readonly local = new Float32Array(VERTICES * 2);
   private readonly depth = new Float32Array(VERTICES);
   private readonly weight = new Float32Array(VERTICES);
-  private readonly fields: Record<'jaw' | 'upper' | 'seal' | 'wide' | 'round' | 'smile' | 'brow' | 'blink', Float32Array>;
+  private readonly around: number[][];
+  private readonly fields = new Map<FieldName, Float32Array>();
 
   constructor(face: DetectedFace) {
     const x = (i: number) => face.mesh[i * 3];
@@ -184,10 +226,17 @@ export class Warp {
       this.local[i * 2] = dx * this.u[0] + dy * this.u[1];
       this.local[i * 2 + 1] = dx * this.v[0] + dy * this.v[1];
     }
-    this.fields = this.build(neighbors(tris));
+    this.around = neighbors(tris);
   }
 
-  private build(around: number[][]): Warp['fields'] {
+  private field(name: FieldName): Float32Array {
+    let field = this.fields.get(name);
+    if (!field) this.fields.set(name, (field = relax(this.around, this.handles(name))));
+    return field;
+  }
+
+  /** Maydonning boshqaruvchi nuqtalari: qaysi nuqta qayoqqa, qaysilari joyida. */
+  private handles(name: FieldName): Handles {
     const a = (i: number) => this.local[i * 2];
     const b = (i: number) => this.local[i * 2 + 1];
     const all = Array.from({ length: VERTICES }, (_, i) => i);
@@ -211,66 +260,147 @@ export class Warp {
       }
     };
 
-    // jag‘: pastki lab va iyak 1 piksel pastga
-    const jaw = fixed(upperFace, outer);
-    for (const [i, w] of JAW) jaw.set(i, [0, w]);
-    lips(LOWER_ROWS, (k) => [0, profile[k]], jaw);
-    lips(UPPER_ROWS, () => [0, 0], jaw);
-    corners(jaw, () => [0, 0.16]);
-
-    // yuqori lab 1 piksel tepaga
-    const upper = fixed(upperFace, outer, JAW.map(([i]) => i));
-    lips(UPPER_ROWS, (k, r) => [0, -profile[k] * [1, 1, 0.85, 0.65][r]], upper);
-    lips(LOWER_ROWS, () => [0, 0], upper);
-    corners(upper, () => [0, 0]);
-
-    // rasmda ochiq og‘izni yopish (M, B, P va pauza)
-    const gap = UPPER_ROWS[0].map((i, k) => Math.max(0, b(LOWER_ROWS[0][k]) - b(i)));
-    const seal = fixed(upperFace, outer, [234, 454, 93, 323, 132, 361]);
-    lips(UPPER_ROWS, (k) => [0, gap[k] * 0.45], seal);
-    lips(LOWER_ROWS, (k) => [0, -gap[k] * 0.55], seal);
-    corners(seal, () => [0, 0]);
-    seal.set(CHIN, [0, -(gap[4] ?? 0) * 0.2]);
-
-    // e, i: burchaklar 1 piksel tashqariga
-    const wide = fixed(upperFace, outer, [CHIN]);
-    lips(UPPER_ROWS, (k) => [side[k], 0], wide);
-    lips(LOWER_ROWS, (k) => [side[k], 0], wide);
-    corners(wide, (s) => [s, -0.12]);
-
-    // o, u: burchaklar 1 piksel ichkariga, lablar qalinlashib oldinga chiqadi
-    const round = fixed(upperFace, outer, [CHIN]);
-    const puff = [0, 0.14, 0.28, 0.42];
-    lips(UPPER_ROWS, (k, r) => [-side[k], -puff[r] * (0.45 + 0.55 * profile[k])], round);
-    lips(LOWER_ROWS, (k, r) => [-side[k], puff[r] * (0.45 + 0.55 * profile[k])], round);
-    corners(round, (s) => [-s, 0]);
-
-    // tabassum: burchaklar 1 piksel tepaga, markazga qarab yumshab boradi
-    const smile = fixed(upperFace, outer, [CHIN]);
-    lips(UPPER_ROWS, (k) => [0.4 * side[k] * Math.abs(side[k]), -side[k] * side[k]], smile);
-    lips(LOWER_ROWS, (k) => [0.4 * side[k] * Math.abs(side[k]), -side[k] * side[k]], smile);
-    corners(smile, (s) => [0.45 * s, -1]);
-
-    // qoshlar 1 piksel tepaga; qovoq va pastki yuz joyida
     const lids = EYES.flatMap((e) => [...e.upper, ...e.lower]);
-    const brow = fixed(outer, lids, all.filter((i) => b(i) > 0.18 * this.eyeDistance));
-    for (const i of BROWS) brow.set(i, [0, -1]);
-
-    // ko‘z yumilishi: yuqori qovoq pastkisiga tushadi
-    const blink = fixed(outer, BROWS, all.filter((i) => b(i) > 0.4 * this.eyeDistance), OVAL as number[]);
-    for (const e of EYES) {
-      e.upper.forEach((i, k) => {
-        const to = e.lower[k];
-        const end = k === 0 || k === e.upper.length - 1;
-        blink.set(i, end ? [0, 0] : [(a(to) - a(i)) * 0.96, (b(to) - b(i)) * 0.96]);
-      });
-      for (const i of e.lower.slice(1, -1)) blink.set(i, [0, 0]);
-    }
-
-    return {
-      jaw: relax(around, jaw), upper: relax(around, upper), seal: relax(around, seal), wide: relax(around, wide),
-      round: relax(around, round), smile: relax(around, smile), brow: relax(around, brow), blink: relax(around, blink),
+    const below = (limit: number) => all.filter((i) => b(i) > limit * this.eyeDistance);
+    const lipPoints = [...UPPER_ROWS.flat(), ...LOWER_ROWS.flat(), ...CORNERS.flat()];
+    /** ko‘zning shu ustundagi ochiqligi */
+    const height = (e: number, k: number) => Math.max(0, b(EYES[e].lower[k]) - b(EYES[e].upper[k]));
+    const brows = (weights: number[], value: (side: number, weight: number) => [number, number], sides = [0, 1]) => {
+      const into = fixed(outer, lids, below(0.18));
+      BROW_ROWS.forEach((rows, side) => rows.forEach((row) => row.forEach((i, k) =>
+        into.set(i, sides.includes(side) ? value(side, weights[k]) : [0, 0]))));
+      return into;
     };
+    /** bitta og‘iz burchagi: s = −1 chap, 1 o‘ng */
+    const half_smile = (s: number) => {
+      const into = fixed(upperFace, outer, [CHIN]);
+      const pull = (k: number): [number, number] => {
+        const w = side[k] * s > 0 ? side[k] * side[k] : 0;
+        return [0.45 * s * w, -w];
+      };
+      lips(UPPER_ROWS, (k) => pull(k), into);
+      lips(LOWER_ROWS, (k) => pull(k), into);
+      corners(into, (c) => (c === s ? [0.45 * s, -1] : [0, 0]));
+      return into;
+    };
+
+    switch (name) {
+      // jag‘: pastki lab va iyak 1 piksel pastga
+      case 'jaw': {
+        const jaw = fixed(upperFace, outer);
+        for (const [i, w] of JAW) jaw.set(i, [0, w]);
+        lips(LOWER_ROWS, (k) => [0, profile[k]], jaw);
+        lips(UPPER_ROWS, () => [0, 0], jaw);
+        corners(jaw, () => [0, 0.16]);
+        return jaw;
+      }
+      // yuqori lab 1 piksel tepaga
+      case 'upper': {
+        const upper = fixed(upperFace, outer, JAW.map(([i]) => i));
+        lips(UPPER_ROWS, (k, r) => [0, -profile[k] * [1, 1, 0.85, 0.65][r]], upper);
+        lips(LOWER_ROWS, () => [0, 0], upper);
+        corners(upper, () => [0, 0]);
+        return upper;
+      }
+      // rasmda ochiq og‘izni yopish (M, B, P va pauza)
+      case 'seal': {
+        const gap = UPPER_ROWS[0].map((i, k) => Math.max(0, b(LOWER_ROWS[0][k]) - b(i)));
+        const seal = fixed(upperFace, outer, [234, 454, 93, 323, 132, 361]);
+        lips(UPPER_ROWS, (k) => [0, gap[k] * 0.45], seal);
+        lips(LOWER_ROWS, (k) => [0, -gap[k] * 0.55], seal);
+        corners(seal, () => [0, 0]);
+        seal.set(CHIN, [0, -(gap[4] ?? 0) * 0.2]);
+        return seal;
+      }
+      // e, i: burchaklar 1 piksel tashqariga
+      case 'wide': {
+        const wide = fixed(upperFace, outer, [CHIN]);
+        lips(UPPER_ROWS, (k) => [side[k], 0], wide);
+        lips(LOWER_ROWS, (k) => [side[k], 0], wide);
+        corners(wide, (s) => [s, -0.12]);
+        return wide;
+      }
+      // o, u: burchaklar 1 piksel ichkariga, lablar qalinlashib oldinga chiqadi
+      case 'round': {
+        const round = fixed(upperFace, outer, [CHIN]);
+        const puff = [0, 0.14, 0.28, 0.42];
+        lips(UPPER_ROWS, (k, r) => [-side[k], -puff[r] * (0.45 + 0.55 * profile[k])], round);
+        lips(LOWER_ROWS, (k, r) => [-side[k], puff[r] * (0.45 + 0.55 * profile[k])], round);
+        corners(round, (s) => [-s, 0]);
+        return round;
+      }
+      // tabassum: burchaklar 1 piksel tepaga, markazga qarab yumshab boradi
+      case 'smile': {
+        const smile = fixed(upperFace, outer, [CHIN]);
+        lips(UPPER_ROWS, (k) => [0.4 * side[k] * Math.abs(side[k]), -side[k] * side[k]], smile);
+        lips(LOWER_ROWS, (k) => [0.4 * side[k] * Math.abs(side[k]), -side[k] * side[k]], smile);
+        corners(smile, (s) => [0.45 * s, -1]);
+        return smile;
+      }
+      case 'smirkL':
+        return half_smile(-1);
+      case 'smirkR':
+        return half_smile(1);
+      // lablar qisiladi: tashqi qatorlar ichki chiziqqa yaqinlashadi
+      case 'press': {
+        const press = fixed(upperFace, outer, [CHIN]);
+        lips(UPPER_ROWS, (k, r) => [0, [0, 0.35, 0.75, 1][r] * profile[k]], press);
+        lips(LOWER_ROWS, (k, r) => [0, -[0, 0.35, 0.75, 1][r] * profile[k]], press);
+        corners(press, () => [0, 0]);
+        return press;
+      }
+      // iyak va pastki lab 1 piksel tepaga
+      case 'pout': {
+        const pout = fixed(upperFace, outer);
+        for (const [i, w] of JAW) pout.set(i, [0, -w * 0.8]);
+        lips(LOWER_ROWS, (k) => [0, -profile[k]], pout);
+        lips(UPPER_ROWS, (k) => [0, -profile[k] * 0.35], pout);
+        corners(pout, () => [0, 0]);
+        return pout;
+      }
+      // qoshlar 1 piksel tepaga; qovoq va pastki yuz joyida
+      case 'brow': return brows([1, 1, 1, 1, 1], () => [0, -1]);
+      case 'browL': return brows([1, 1, 1, 1, 1], () => [0, -1], [0]);
+      case 'browR': return brows([1, 1, 1, 1, 1], () => [0, -1], [1]);
+      case 'browInner': return brows(INNER, (_, w) => [0, -w]);
+      case 'browOuter': return brows(OUTER, (_, w) => [0, -w]);
+      // chimirilish: ichki uchlar pastga va markazga
+      case 'knit': return brows(INNER, (s, w) => [(s ? -1 : 1) * w * 0.8, w]);
+      // ko‘z yumilishi: yuqori qovoq pastkisiga tushadi
+      case 'blinkL':
+      case 'blinkR': {
+        const e = EYES[name === 'blinkL' ? 0 : 1];
+        const blink = fixed(outer, BROWS, below(0.4), OVAL as number[], lids);
+        e.upper.forEach((i, k) => {
+          const to = e.lower[k];
+          const end = k === 0 || k === e.upper.length - 1;
+          blink.set(i, end ? [0, 0] : [(a(to) - a(i)) * 0.96, (b(to) - b(i)) * 0.96]);
+        });
+        return blink;
+      }
+      // yuqori qovoq ko‘z ochiqligi qadar tepaga (Motion kattaligi ulushni beradi)
+      case 'eyeWide': {
+        const wide = fixed(outer, BROWS, below(0.4), lids);
+        EYES.forEach((eye, e) => eye.upper.forEach((i, k) => wide.set(i, [0, -height(e, k)])));
+        return wide;
+      }
+      // pastki qovoq tepaga
+      case 'squint': {
+        const squint = fixed(outer, BROWS, lids, lipPoints);
+        EYES.forEach((eye, e) => eye.lower.forEach((i, k) => squint.set(i, [0, -height(e, k)])));
+        return squint;
+      }
+      case 'cheek': {
+        const cheek = fixed(outer, BROWS, lids, lipPoints, [CHIN, NOSE_BASE]);
+        for (const i of CHEEKS) cheek.set(i, [0, -1]);
+        return cheek;
+      }
+      case 'nose': {
+        const nose = fixed(outer, BROWS, lids, lipPoints, [CHIN]);
+        for (const [i, w] of NOSE) nose.set(i, [0, -w]);
+        return nose;
+      }
+    }
   }
 
   /** Bosh harakati: tinch nuqtaga qo‘shiladigan siljish (mahalliy o‘qlarda). */
@@ -297,20 +427,31 @@ export class Warp {
   /** Harakatlangan tugunlar, rasm pikselida. */
   apply(m: Motion, out = new Float32Array(VERTICES * 2)) {
     const mw = this.mouthWidth;
-    const f = this.fields;
+    const iod = this.eyeDistance;
     const gap = Math.max(0, Math.min(0.36, m.gap)) * mw;
-    // har maydonning piksel kattaligi
-    const parts: [Float32Array, number][] = [
-      [f.jaw, gap * 0.87], [f.upper, gap * 0.13], [f.seal, m.seal],
-      [f.wide, m.wide * 0.085 * mw], [f.round, m.round * 0.15 * mw], [f.smile, m.smile * 0.04 * mw],
-      [f.brow, m.brow * 0.11 * this.eyeDistance], [f.blink, m.blink],
+    const blinkL = Math.max(0, Math.min(1, Math.max(m.blink, m.wink)));
+    const blinkR = Math.max(0, Math.min(1, m.blink));
+    // har maydonning piksel kattaligi (kattaligi nol bo‘lsa, maydon hisoblanmaydi)
+    const wanted: [FieldName, number][] = [
+      ['jaw', gap * 0.87], ['upper', gap * 0.13 + m.sneer * 0.075 * mw], ['seal', m.seal],
+      ['wide', m.wide * 0.085 * mw], ['round', m.round * 0.15 * mw], ['smile', m.smile * 0.04 * mw],
+      ['smirkR', Math.max(0, m.smirk) * 0.11 * mw], ['smirkL', Math.max(0, -m.smirk) * 0.11 * mw],
+      ['press', m.press * 0.05 * mw], ['pout', m.pout * 0.08 * mw],
+      ['brow', m.brow * 0.11 * iod], ['browInner', m.browInner * 0.13 * iod], ['browOuter', m.browOuter * 0.12 * iod],
+      ['knit', m.knit * 0.085 * iod],
+      ['browL', (m.skew > 0 ? m.skew : m.skew * 0.35) * 0.11 * iod],
+      ['browR', (m.skew < 0 ? -m.skew : -m.skew * 0.35) * 0.11 * iod],
+      // yumilgan ko‘zda pastki qovoq ko‘tarilmaydi: qovoqlar kesishib qolmasin
+      ['eyeWide', m.eyeWide * 0.32 * (1 - blinkR)], ['squint', m.squint * 0.34 * (1 - blinkR)],
+      ['blinkL', blinkL], ['blinkR', blinkR],
+      ['cheek', m.cheek * 0.055 * iod], ['nose', m.nose * 0.05 * iod],
     ];
+    const parts = wanted.filter(([, k]) => Math.abs(k) > 1e-4).map(([name, k]): [Float32Array, number] => [this.field(name), k]);
     for (let i = 0; i < VERTICES; i++) {
       let a = this.local[i * 2];
       let b = this.local[i * 2 + 1];
       const [hx, hy] = this.head(a, b, this.depth[i], this.weight[i], m);
       for (const [field, k] of parts) {
-        if (!k) continue;
         a += field[i * 2] * k;
         b += field[i * 2 + 1] * k;
       }
@@ -337,17 +478,20 @@ export class Warp {
     const rows = [upper, lower].map((row) => row.map((i): [number, number] => [
       ca + (this.local[i * 2] - ca) * 1.2, cb + (this.local[i * 2 + 1] - cb) * 1.5,
     ]));
+    // kattalashgan ko‘zda soqqa biroz cho‘ziladi, aks holda ochilgan joyda qovoq terisi ko‘rinadi
+    const stretch = 1 + 0.24 * m.eyeWide;
+    const [gx, gy] = [m.gazeX * 0.055 * this.eyeDistance, m.gazeY * 0.035 * this.eyeDistance];
     return {
       rest: rows.map((row) => row.map(([a, b]) => {
         const p = new Float32Array(2);
-        this.image(a, b, p, 0);
+        this.image(a, cb + (b - cb) / stretch, p, 0);
         return [p[0], p[1]];
       })),
       now: rows.map((row) => {
         const p = new Float32Array(row.length * 2);
         row.forEach(([a, b], k) => {
           const [hx, hy] = this.head(a, b, cz, 1, m);
-          this.image(a + hx, b + hy, p, k * 2);
+          this.image(a + hx + gx, b + hy + gy, p, k * 2);
         });
         return p;
       }),

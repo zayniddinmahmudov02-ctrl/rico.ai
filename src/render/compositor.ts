@@ -4,6 +4,7 @@
  * Ko‘rish va eksport shu bitta koddan foydalanadi.
  */
 import type { ColorSettings, TransitionType } from '../core/types';
+import type { Fx } from '../motion/camera';
 import { FILTERS } from './color';
 import type { Lut } from './lut';
 
@@ -26,6 +27,8 @@ export interface FramePlan {
   overlay: TexImageSource | null;
   /** overlay o‘zgargandagina qayta yuklanadi */
   overlayKey: string;
+  /** motion kamera effektlari: videoga qo‘llanadi, subtitr va grafikaga emas */
+  fx?: Fx | null;
 }
 
 const VERTEX = `#version 300 es
@@ -139,6 +142,42 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
+// tayyor kadr ustidagi motion effektlari; tekstura chetida aks ettirib takrorlanadi
+const FX = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTex;
+uniform float uAspect, uZoom, uAngle, uRgb, uSlice, uBlur, uGrain, uScan, uVignette, uSeed;
+uniform vec2 uOffset;
+uniform vec4 uFlash;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+  p = mat2(cos(uAngle), sin(uAngle), -sin(uAngle), cos(uAngle)) * p;
+  vec2 uv = p / vec2(uAspect, 1.0) / uZoom + 0.5 + vec2(uOffset.x, -uOffset.y);
+  if (uSlice > 0.0) {
+    float band = floor(vUv.y * 22.0);
+    if (hash(vec2(band, uSeed)) > 1.0 - 0.6 * uSlice) uv.x += (hash(vec2(uSeed, band)) - 0.5) * 0.3 * uSlice;
+  }
+  vec3 c = vec3(0.0);
+  int taps = uBlur > 0.0005 ? 9 : 1;
+  for (int i = 0; i < taps; i++) {
+    vec2 at = uv + vec2(taps > 1 ? (float(i) / 8.0 - 0.5) * uBlur : 0.0, 0.0);
+    c += vec3(texture(uTex, at + vec2(uRgb, 0.0)).r, texture(uTex, at).g, texture(uTex, at - vec2(uRgb, 0.0)).b);
+  }
+  c /= float(taps);
+  // donador shovqin va chiziqlar kadr o‘lchamiga bog‘liq emas: ko‘rish va eksport bir xil
+  c += (hash(floor(vUv * vec2(uAspect, 1.0) * 540.0) + uSeed) - 0.5) * uGrain;
+  c *= 1.0 - uScan * (0.5 + 0.5 * sin(vUv.y * 1250.0));
+  c *= 1.0 - uVignette * smoothstep(0.3, 0.78, distance(vUv, vec2(0.5)));
+  outColor = vec4(mix(clamp(c, 0.0, 1.0), uFlash.rgb, uFlash.a), 1.0);
+}`;
+
 const OVERLAY = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -168,6 +207,9 @@ export class Compositor {
   private blur: Program;
   private mix: Program;
   private overlay: Program;
+  private effects: Program;
+  /** motion effektlari qo‘llanadigan yig‘ilgan kadr */
+  private composed: Target | null = null;
   private sourceTex: WebGLTexture;
   private overlayTex: WebGLTexture;
   private overlayKey = '';
@@ -184,6 +226,7 @@ export class Compositor {
     this.blur = this.build(BLUR);
     this.mix = this.build(MIX);
     this.overlay = this.build(OVERLAY);
+    this.effects = this.build(FX);
     this.sourceTex = this.texture();
     this.overlayTex = this.texture();
     this.identity = this.lutTexture({
@@ -206,6 +249,11 @@ export class Compositor {
     const w = Math.max(16, Math.round(width / 16));
     const h = Math.max(16, Math.round(height / 16));
     this.small = [this.target(w, h), this.target(w, h)];
+    if (this.composed) {
+      gl.deleteFramebuffer(this.composed.fbo);
+      gl.deleteTexture(this.composed.texture);
+      this.composed = null;
+    }
     this.overlayKey = '';
   }
 
@@ -215,7 +263,13 @@ export class Compositor {
     this.drawLayer(plan.from, this.targets[0]);
     if (plan.to) this.drawLayer(plan.to, this.targets[1]);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // effekt bo‘lsa, kadr avval oraliq teksturaga yig‘iladi
+    if (plan.fx && !this.composed) {
+      this.composed = this.target(width, height);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, plan.fx ? this.composed!.fbo : null);
     gl.viewport(0, 0, width, height);
     gl.useProgram(this.mix.program);
     this.bind(0, this.targets[0].texture);
@@ -226,6 +280,7 @@ export class Compositor {
     gl.uniform1f(this.mix.uniform('uProgress'), plan.progress);
     gl.uniform1f(this.mix.uniform('uAspect'), width / height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (plan.fx) this.drawEffects(plan.fx);
 
     if (!plan.overlay) return;
     this.bind(0, this.overlayTex);
@@ -245,6 +300,28 @@ export class Compositor {
 
   dispose() {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
+  private drawEffects(fx: Fx) {
+    const gl = this.gl;
+    const u = this.effects.uniform;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(this.effects.program);
+    this.bind(0, this.composed!.texture);
+    gl.uniform1i(u('uTex'), 0);
+    gl.uniform1f(u('uAspect'), this.canvas.width / this.canvas.height);
+    gl.uniform1f(u('uZoom'), fx.zoom);
+    gl.uniform1f(u('uAngle'), fx.angle);
+    gl.uniform2f(u('uOffset'), fx.x, fx.y);
+    gl.uniform1f(u('uRgb'), fx.rgb);
+    gl.uniform1f(u('uSlice'), fx.slice);
+    gl.uniform1f(u('uBlur'), fx.blur);
+    gl.uniform1f(u('uGrain'), fx.grain);
+    gl.uniform1f(u('uScan'), fx.scan);
+    gl.uniform1f(u('uVignette'), fx.vignette);
+    gl.uniform1f(u('uSeed'), fx.seed);
+    gl.uniform4f(u('uFlash'), ...fx.flash);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   private drawLayer(layer: Layer | null, target: Target) {

@@ -16,6 +16,8 @@ export interface MixItem {
   fadeOut: number;
   loop: boolean;
   music: boolean;
+  /** motion ovoz effekti: musiqani pasaytirishga ta’sir qilmaydi */
+  sfx?: boolean;
 }
 
 export interface Mix {
@@ -66,7 +68,7 @@ export function buildDuck(items: MixItem[], length: number, duckDb: number): Flo
   const windows = Math.ceil(length / HOP) + 1;
   const energy = new Float32Array(windows);
   for (const item of items) {
-    if (item.music || !item.gain) continue;
+    if (item.music || item.sfx || !item.gain) continue;
     const end = Math.min(item.length, length - item.start);
     for (let i = 0; i < end; i += 4) {
       const s = sourceIndex(item, i);

@@ -27,6 +27,8 @@
 
   #stage { padding: 6px; }
   #empty { padding: 8px; font-size: 12px; }
+  #empty img { width: 52px; }
+  #empty b { font-size: inherit; }
   #empty button { margin-top: 10px; min-height: 40px; }
   .transport { gap: 4px; padding: 4px 6px; }
   .transport button { min-width: 38px; min-height: 38px; padding-inline: 8px; }
@@ -53,11 +55,10 @@
   /* display: none emas — surilgan joyi saqlanib qoladi */
   body[data-sheet] #timeline { visibility: hidden; overflow: hidden; border: 0; }
 
-  .tabs { padding: 0 2px; border-bottom: 0; border-top: 1px solid var(--line); }
-  .tabs button { border-bottom: 0; border-top: 2px solid transparent; }
-  .tabs button.on { border-top-color: var(--accent); }
+  .tabs { padding: 4px 2px; border-bottom: 0; border-top: 1px solid var(--line); }
+  .tabs button { min-height: 40px; }
   body:not([data-sheet="left"]) #left > .tabs button.on,
-  body:not([data-sheet="right"]) #right > .tabs button.on { color: var(--muted); border-top-color: transparent; }
+  body:not([data-sheet="right"]) #right > .tabs button.on { color: var(--muted); background: none; }
   .panel-body { border-top: 1px solid var(--line); }
   body:not([data-sheet="left"]) #left > .panel-body,
   body:not([data-sheet="right"]) #right > .panel-body { display: none; }
@@ -81,6 +82,10 @@
   #zoomIn, #zoomOut, .transport .label { display: none; }
   .tabs button { padding-inline: 4px; font-size: 12px; }
 }
+/* oltita chap bo‘lim telefonda ham to‘liq ko‘rinsin */
+@media (max-width: 440px) {
+  .tabs button { padding-inline: 1px; font-size: 11px; }
+}
 @media (max-width: 399px) {
   .logo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -102,14 +107,16 @@
   /* yon panel doim ochiq — yopish tugmasi kerak emas */
   #sheetClose, #zoomIn, #zoomOut, .transport .label { display: none; }
   #toast { left: calc((100vw - var(--side)) / 2); max-width: calc(100vw - var(--side) - 20px); }
-  .tabs { padding: 0; }
-  .tabs button { min-height: 38px; padding-inline: 4px; font-size: 12px; }
+  .tabs { padding: 3px 1px; }
+  .tabs button { min-height: 34px; padding-inline: 2px; font-size: 11px; }
+  #empty img { display: none; }
+  #empty { outline-offset: -3px; }
   #left > .tabs, .panel-body { border-left: 1px solid var(--line); }
   /* hech biri tanlanmagan bo‘lsa — o‘ng tomondagi bo‘lim */
   body[data-sheet="left"] #right > .panel-body,
   body:not([data-sheet="left"]) #left > .panel-body { display: none; }
   body[data-sheet="left"] #right > .tabs button.on,
-  body:not([data-sheet="left"]) #left > .tabs button.on { color: var(--muted); border-bottom-color: transparent; }
+  body:not([data-sheet="left"]) #left > .tabs button.on { color: var(--muted); background: none; }
 
   .tl-ruler-space, .tl-ruler { height: 20px; }
   .tl-ruler span { height: 17px; top: 2px; }

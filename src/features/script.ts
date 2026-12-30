@@ -1,7 +1,7 @@
 /** Ssenariyni sahnalarga bo‘lish va sahnalardan vaqt chizig‘ini qurish. Toza funksiyalar. */
 import { hasFace } from '../face/face';
 import { speechRanges } from '../audio/analyze';
-import { defaultColor, uid, type Asset, type Project, type Word } from '../core/types';
+import { defaultColor, uid, type Asset, type Mood, type Project, type Word } from '../core/types';
 import { distribute, groupWords } from './captions';
 import { normalizeForSpeech } from './uznum';
 
@@ -54,6 +54,8 @@ export interface Narration {
   samples: Float32Array;
   /** vaqtlar `samples` boshidan */
   words: Word[];
+  /** har gapning boshlanishi, soniya */
+  starts: number[];
 }
 
 /** Sahna gaplarining ovozini birlashtiradi va so‘z vaqtlarini hisoblaydi. */
@@ -62,13 +64,15 @@ export function assemble(sentences: { text: string; audio: Float32Array }[], rat
   const gap = Math.round(GAP * rate);
   const samples = new Float32Array(parts.reduce((n, p) => n + p.audio.length, 0) + gap * Math.max(0, parts.length - 1));
   const words: Word[] = [];
+  const starts: number[] = [];
   let at = 0;
   for (const part of parts) {
+    starts.push(at / rate);
     samples.set(part.audio, at);
     words.push(...distribute(part.text, at / rate, (at + part.audio.length) / rate, weight));
     at += part.audio.length + gap;
   }
-  return { samples, words };
+  return { samples, words, starts };
 }
 
 export interface BuiltScene {
@@ -76,6 +80,8 @@ export interface BuiltScene {
   media: Asset;
   voice: Asset;
   words: Word[];
+  /** yuz ifodasi; `at` — ovoz boshidan, soniya */
+  mood?: Mood[];
 }
 
 /** AI yaratgan fayllar: almashtirilganda kutubxonada to‘planib qolmasin */
@@ -95,7 +101,7 @@ export function applyScenes(project: Project, scenes: BuiltScene[], replace: boo
     project.assets = project.assets.filter((a) => used.has(a.id) || !GENERATED.test(a.name));
   }
 
-  scenes.forEach(({ media, voice, words }, i) => {
+  scenes.forEach(({ media, voice, words, mood }, i) => {
     const id = uid();
     project.clips.push({
       id, assetId: media.id, in: 0,
@@ -107,6 +113,8 @@ export function applyScenes(project: Project, scenes: BuiltScene[], replace: boo
       color: defaultColor(),
       // yuzi belgilangan rasm darhol gapiradi
       ...(hasFace(media.face) ? { talk: true } : {}),
+      // birinchi ifoda sahna boshidan, keyingilari o‘z gapi bilan birga
+      ...(mood?.length ? { mood: mood.map((m) => ({ at: m.at ? m.at + LEAD : 0, emotion: m.emotion })) } : {}),
     });
     project.audio.push({
       id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: LEAD, in: 0, duration: voice.duration,

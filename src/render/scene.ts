@@ -2,7 +2,10 @@
 import { clipsAt, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
 import type { Asset, Aspect, Clip, Project } from '../core/types';
 import type { Media } from '../media/library';
+import { expressionAt } from '../face/emotions';
 import { talks, voicedClips } from '../face/face';
+import { cameraAt } from '../motion/camera';
+import { motionFrame, type MotionFrame } from '../motion/plan';
 import { buildSpeech, type Speech } from '../talk/speech';
 import type { Talker } from '../talk/talker';
 import type { Compositor, FramePlan, Layer } from './compositor';
@@ -35,6 +38,8 @@ export interface Picture {
 export class Scene {
   readonly placed: Placed[];
   readonly cues: PlacedCue[];
+  /** «Motion» yoqilgan bo‘lsa — animatsiya rejasi */
+  readonly motion: MotionFrame | null;
   private assets: Map<string, Asset>;
   private overlay = new OffscreenCanvas(2, 2);
   private overlayState = { key: '', drawn: false };
@@ -44,6 +49,7 @@ export class Scene {
   constructor(readonly project: Project, private media: Media, private talker: Talker) {
     this.placed = place(project.clips);
     this.cues = placeCues(project, this.placed);
+    this.motion = motionFrame(project, this.placed, this.cues);
     this.assets = new Map(project.assets.map((a) => [a.id, a]));
   }
 
@@ -67,7 +73,10 @@ export class Scene {
     if (!this.speech || this.speech.pending) {
       this.speech = buildSpeech(this.project, (id) => this.media.get(id)?.decoded, this.placed, this.cues);
     }
-    return this.talker.draw({ ...asset, face: asset.face }, bitmap, this.speech, t);
+    // ifoda vaqtlari klipning manba vaqtida: bo‘lish va qisqartirishda joyida qoladi
+    const host = this.placed.find((p) => p.clip.id === clip.id);
+    const face = expressionAt(clip.mood, clip.in + t - (host?.start ?? 0));
+    return this.talker.draw({ ...asset, face: asset.face }, bitmap, this.speech, t, face);
   }
 
   /** `picture` — video kadrini beradi; rasm kutubxonadan olinadi. */
@@ -98,6 +107,7 @@ export class Scene {
       progress: second ? Math.max(0, Math.min(1, (t - second.start) / (second.overlap || 1))) : 0,
       overlay: null,
       overlayKey: '',
+      fx: this.motion ? cameraAt(this.motion, t) : null,
     };
 
     if (this.overlay.width !== width || this.overlay.height !== height) {
@@ -106,11 +116,11 @@ export class Scene {
       this.overlayState.key = '';
     }
     const logoImage = project.logo ? (this.media.get(project.logo.assetId)?.bitmap ?? null) : null;
-    const key = overlayKey(this.cues, t, project.subtitle, logoImage ? project.logo : null, width, height, project.titles);
+    const key = overlayKey(this.cues, t, project.subtitle, logoImage ? project.logo : null, width, height, project.titles, this.motion);
     if (key !== this.overlayState.key) {
       this.overlayState = {
         key,
-        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, project.subtitle, project.logo, logoImage, project.titles),
+        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, project.subtitle, project.logo, logoImage, project.titles, this.motion),
       };
     }
     if (this.overlayState.drawn) {

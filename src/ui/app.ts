@@ -1,10 +1,14 @@
 /** Ilova: holat, saqlash, panellar, klavishlar. */
-import { dbClear, dbGet, dbPut } from '../core/db';
+import { dbPut } from '../core/db';
 import { setupGuides } from './guides';
 import { packProject, unpackProject } from '../core/projectFile';
+import {
+  activeId, deleteProjects, getProject, hasContent, holdProject, listProjects, migrateLegacy, nextName,
+  openElsewhere, putProject, setActive, usedFiles, type SavedProject,
+} from '../core/projects';
 import { Store } from '../core/store';
 import { clipsAt, duration, place } from '../core/timeline';
-import { emptyProject, type Asset, type Project } from '../core/types';
+import { emptyProject, uid, type Asset, type Project } from '../core/types';
 import { addAsset } from '../features/edit';
 import { autoFace, faceWarnings } from '../face/face';
 import { Media } from '../media/library';
@@ -17,6 +21,7 @@ import { aboutDialog, exportDialog, runJob } from './dialogs';
 import { button, clock, download } from './dom';
 import { MediaPanel } from './mediaPanel';
 import { ProjectPanel } from './projectPanel';
+import { projectsDialog } from './projectsDialog';
 import { TimelineView } from './timelineView';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -27,6 +32,9 @@ export interface PanelDef {
   side: 'left' | 'right';
   create: (ctx: Ctx) => Panel;
 }
+
+/** Ochiq loyiha; `saved` — oxirgi yozilgan holati (bo‘sh — hali yozilmagan). */
+const freshMeta = () => ({ id: uid(), name: '', saved: '' });
 
 export class App implements Ctx {
   store = new Store();
@@ -39,6 +47,10 @@ export class App implements Ctx {
   private timeline: TimelineView;
   private saveTimer = 0;
   private saving = false;
+  private meta = freshMeta();
+  /** loyiha almashayotgan payt: fayllar yangisiga qo‘shiladi */
+  private switching: Promise<unknown> | null = null;
+  private importing = 0;
   private audioKey = '';
   private toastTimer = 0;
   private refreshQueued = false;
@@ -87,7 +99,8 @@ export class App implements Ctx {
       el.hidden = !info;
     };
     this.bind();
-    this.ready = this.load();
+    this.switching = this.load();
+    this.ready = this.switching.then(() => void (this.switching = null));
   }
 
   // ---------- Panellar ----------
@@ -166,8 +179,10 @@ export class App implements Ctx {
 
   private changed(committed: boolean) {
     // ovozga ta’sir qiladigan narsa o‘zgarsagina miks qayta tuziladi
-    const { clips, audio, mix } = this.store.project;
-    const key = committed ? JSON.stringify([clips.map((c) => [c.assetId, c.in, c.duration, c.volume, c.transition]), audio, mix]) : this.audioKey;
+    const { clips, audio, mix, motionEdit, cues, titles } = this.store.project;
+    // motion ovoz effektlari subtitr va yozuv vaqtlariga ham bog‘liq
+    const effects = motionEdit ? [motionEdit.style, cues, titles.map((t) => [t.start, !t.text.trim()])] : null;
+    const key = committed ? JSON.stringify([clips.map((c) => [c.assetId, c.in, c.duration, c.volume, c.transition]), audio, mix, effects]) : this.audioKey;
     this.player.invalidate(key !== this.audioKey);
     this.audioKey = key;
     this.pruneSelection();
@@ -208,25 +223,31 @@ export class App implements Ctx {
   // ---------- Fayllar ----------
 
   async importFiles(files: File[], place: boolean, options: { faces?: boolean } = {}): Promise<Asset[]> {
+    while (this.switching) await this.switching;
     const added: Asset[] = [];
-    for (const file of files) {
-      try {
-        this.toast(`Yuklanmoqda: ${file.name}`);
-        added.push(await this.media.import(file, options));
-      } catch (e) {
-        this.fail(e);
-      }
-    }
-    if (added.length) {
-      this.store.update((p) => {
-        for (const asset of added) {
-          p.assets.push(asset);
-          if (!place) continue;
-          if (asset.kind === 'lut') this.applyLut(p, asset.id);
-          else addAsset(p, asset);
+    this.importing++;
+    try {
+      for (const file of files) {
+        try {
+          this.toast(`Yuklanmoqda: ${file.name}`);
+          added.push(await this.media.import(file, options));
+        } catch (e) {
+          this.fail(e);
         }
-      });
-      this.report(added);
+      }
+      if (added.length) {
+        this.store.update((p) => {
+          for (const asset of added) {
+            p.assets.push(asset);
+            if (!place) continue;
+            if (asset.kind === 'lut') this.applyLut(p, asset.id);
+            else addAsset(p, asset);
+          }
+        });
+        this.report(added);
+      }
+    } finally {
+      this.importing--;
     }
     return added;
   }
@@ -268,17 +289,12 @@ export class App implements Ctx {
 
   private async load() {
     try {
-      const saved = await dbGet<Project>('project', 'current');
-      if (saved?.version === 1) {
-        const missing = await this.media.restore(saved);
-        saved.assets = saved.assets.filter((a) => this.media.get(a.id));
-        const has = new Set(saved.assets.map((a) => a.id));
-        saved.clips = saved.clips.filter((c) => has.has(c.assetId));
-        saved.audio = saved.audio.filter((a) => has.has(a.assetId));
-        this.store.reset({ ...emptyProject(), ...saved });
-        await this.media.prune(has);
-        if (missing.length) this.toast(`Fayllar topilmadi: ${missing.join(', ')}`, true);
-      }
+      await migrateLegacy();
+      const id = await activeId();
+      const saved = id ? await getProject(id) : undefined;
+      if (saved) await this.apply(saved);
+      else holdProject(this.meta.id);
+      await this.media.prune(await usedFiles());
     } catch (e) {
       this.fail(e);
     }
@@ -291,59 +307,178 @@ export class App implements Ctx {
     $('#saved').textContent = 'Saqlanmoqda…';
   }
 
-  async save() {
+  /** Joriy loyihani «Loyihalarim»ga yozadi; yozib bo‘lmasa false. */
+  async save(): Promise<boolean> {
     clearTimeout(this.saveTimer);
+    const { meta } = this;
+    const { project } = this.store;
+    const json = JSON.stringify(project);
+    // o‘zgarmagan bo‘lsa vaqti yangilanmaydi; bo‘sh yangi loyiha ro‘yxatga tushmaydi
+    if (json === meta.saved || (!meta.saved && !hasContent(project))) {
+      $('#saved').textContent = meta.saved ? '✓ Saqlandi' : '';
+      return true;
+    }
+    const thumbnail = this.thumbnail(project);
     this.saving = true;
     try {
-      await dbPut('project', 'current', this.store.project);
+      meta.name ||= nextName(await listProjects());
+      await putProject({ id: meta.id, name: meta.name, updated: Date.now(), thumbnail, project: JSON.parse(json) as Project });
+      meta.saved = json;
+      if (meta === this.meta) await setActive(meta.id);
       $('#saved').textContent = '✓ Saqlandi';
+      return true;
     } catch (e) {
       $('#saved').textContent = '⚠ Saqlanmadi';
       this.fail(e);
+      return false;
     } finally {
       this.saving = false;
     }
   }
+
+  /** birinchi klip, u bo‘lmasa birinchi rasm yoki video kadri */
+  private thumbnail(project: Project): string | undefined {
+    const ids = [...project.clips.map((c) => c.assetId), ...project.assets.map((a) => a.id)];
+    return ids.map((id) => this.media.get(id)?.thumbnail).find(Boolean);
+  }
+
+  // ---------- Loyihalar ----------
+
+  /** Ochiq loyihani va uning fayllarini almashtiradi. */
+  private swap(meta: ReturnType<typeof freshMeta>, project: Project) {
+    clearTimeout(this.saveTimer);
+    this.player.reset();
+    this.selection = null;
+    this.meta = meta;
+    holdProject(meta.id);
+    this.store.reset(project);
+    this.media.retain(new Set(project.assets.map((a) => a.id)));
+  }
+
+  /** Saqlangan loyihani ochadi. Fayllari o‘qib bo‘lingunicha joriy loyiha joyida turadi. */
+  private async apply(record: SavedProject, stored = true): Promise<boolean> {
+    const project: Project = { ...emptyProject(), ...record.project };
+    const before = JSON.stringify(project);
+    const missing = await this.media.restore(project);
+    project.assets = project.assets.filter((a) => this.media.get(a.id));
+    const has = new Set(project.assets.map((a) => a.id));
+    project.clips = project.clips.filter((c) => has.has(c.assetId));
+    project.audio = project.audio.filter((a) => has.has(a.assetId));
+    if (!(await this.save())) return false;
+    // ochishning o‘zi yozuvni qayta yozmaydi; fayli topilmagan loyiha tahrirlanmaguncha butun turadi
+    let saved = '';
+    if (stored && missing.length) saved = JSON.stringify(project);
+    else if (stored && !!record.thumbnail === !!this.thumbnail(project)) saved = before;
+    await setActive(record.id);
+    this.swap({ id: record.id, name: record.name, saved }, project);
+    // yangi yozuv yoki qayta hisoblangan narsa bo‘lsa, kechiktirmay yoziladi
+    await this.save();
+    if (missing.length) this.toast(`Fayllar topilmadi: ${missing.join(', ')}`, true);
+    return true;
+  }
+
+  /** Loyiha almashtirish ishlari bittadan; fayl yuklanayotganda kutiladi. */
+  private async exclusive(work: () => Promise<boolean>): Promise<boolean> {
+    if (this.importing) {
+      this.toast('Fayllar hali yuklanmoqda — biroz kuting.', true);
+      return false;
+    }
+    if (this.switching) return false;
+    const job = work().catch((e: unknown) => {
+      this.fail(e);
+      return false;
+    });
+    this.switching = job;
+    try {
+      return await job;
+    } finally {
+      this.switching = null;
+    }
+  }
+
+  private newProject() {
+    return this.exclusive(async () => {
+      if (!(await this.save())) return false;
+      const kept = !!this.meta.saved;
+      this.swap(freshMeta(), emptyProject());
+      await setActive(this.meta.id);
+      if (kept) this.toast('Yangi loyiha. Oldingisi «Loyihalarim»da turibdi.');
+      return true;
+    });
+  }
+
+  private async openSaved(id: string): Promise<boolean> {
+    if (id === this.meta.id) return true;
+    return this.exclusive(async () => {
+      const record = await getProject(id);
+      if (!record) throw new Error('Loyiha topilmadi.');
+      return this.apply(record);
+    });
+  }
+
+  private removeProjects(ids: string[]) {
+    return this.exclusive(async () => {
+      for (const id of ids) {
+        if (!(await openElsewhere(id, id === this.meta.id))) continue;
+        this.toast('Tanlangan loyiha boshqa oynada ochiq — avval o‘sha oynani yoping.', true);
+        return false;
+      }
+      if (ids.includes(this.meta.id)) {
+        this.swap(freshMeta(), emptyProject());
+        await setActive(this.meta.id);
+      }
+      await deleteProjects(ids, this.store.project.assets.map((a) => a.id));
+      return true;
+    });
+  }
+
+  private async renameProject(id: string, name: string) {
+    if (id === this.meta.id) this.meta.name = name;
+    try {
+      const record = await getProject(id);
+      if (record) await putProject({ ...record, name });
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  private async showProjects() {
+    await this.ready;
+    this.player.pause();
+    await this.save();
+    await projectsDialog({
+      current: () => this.meta.id,
+      open: (id) => this.openSaved(id),
+      create: () => this.newProject(),
+      remove: (ids) => this.removeProjects(ids),
+      rename: (id, name) => this.renameProject(id, name),
+    }).catch((e: unknown) => this.fail(e));
+  }
+
+  // ---------- Loyiha fayli ----------
 
   /** Loyiha va barcha fayllari bitta `.rico` faylga. */
   private saveFile() {
     const { project } = this.store;
     if (!project.assets.length) return this.toast('Loyiha bo‘sh — saqlaydigan narsa yo‘q.', true);
     const blob = packProject(project, (id) => this.media.get(id)?.blob);
-    download(blob, `loyiha-${new Date().toLocaleDateString('sv')}.rico`);
+    const name = this.meta.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || `loyiha-${new Date().toLocaleDateString('sv')}`;
+    download(blob, `${name}.rico`);
     this.toast('Loyiha faylga saqlandi.');
   }
 
-  private async openFile(file: File) {
-    try {
-      // fayl buzuq bo‘lsa, joriy loyihaga tegilmaydi
+  /** Fayldagi loyiha ro‘yxatga yangi bo‘lib qo‘shiladi; joriysi o‘zgarmaydi. */
+  private openFile(file: File) {
+    return this.exclusive(async () => {
+      // fayl buzuq bo‘lsa, hech narsaga tegilmaydi
       const { project, files } = await unpackProject(file);
-      if (this.store.project.assets.length && !confirm('Joriy loyiha o‘rniga tanlangan fayldagi loyiha ochiladi. Davom etilsinmi?')) return;
-      this.player.pause();
-      this.player.time = 0;
-      clearTimeout(this.saveTimer);
       this.toast(`Ochilmoqda: ${file.name}`);
       for (const [id, blob] of files) await dbPut('files', id, blob);
-      await dbPut('project', 'current', project);
-      this.media.clear();
-      this.selection = null;
-      await this.load();
+      const name = file.name.replace(/\.rico$/i, '');
+      if (!(await this.apply({ id: uid(), name, updated: Date.now(), project }, false))) return false;
       this.toast(`Ochildi: ${file.name}`);
-    } catch (e) {
-      this.fail(e);
-    }
-  }
-
-  private async newProject() {
-    if (!confirm('Joriy loyiha va yuklangan fayllar brauzer xotirasidan o‘chiriladi. Faylga saqlamagan bo‘lsangiz, qaytarib bo‘lmaydi. Davom etilsinmi?')) return;
-    this.player.pause();
-    this.player.time = 0;
-    clearTimeout(this.saveTimer);
-    await dbClear('project');
-    await dbClear('files');
-    this.media.clear();
-    this.selection = null;
-    this.store.reset(emptyProject());
+      return true;
+    });
   }
 
   // ---------- Xabarlar ----------
@@ -376,6 +511,7 @@ export class App implements Ctx {
     $('#undo').addEventListener('click', () => this.store.undo());
     $('#redo').addEventListener('click', () => this.store.redo());
     $('#export').addEventListener('click', () => exportDialog(this));
+    $('#projects').addEventListener('click', () => void this.showProjects());
     $('#about').addEventListener('click', aboutDialog);
     $<HTMLSelectElement>('#aspectQuick').addEventListener('change', (e) => {
       const value = (e.target as HTMLSelectElement).value as Project['aspect'];
@@ -425,6 +561,10 @@ export class App implements Ctx {
       if (this.saving) e.preventDefault();
     });
     window.addEventListener('pagehide', () => void this.save());
+    // telefonda ilova ogohlantirmasdan yopilishi mumkin
+    document.addEventListener('visibilitychange', () => document.hidden && void this.save());
+    // matn yozilayotganda ham saqlanadi (tarixga maydondan chiqqanda yoziladi)
+    document.addEventListener('input', () => this.scheduleSave());
   }
 
   private key(e: KeyboardEvent) {

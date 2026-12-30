@@ -47,10 +47,10 @@ export class ProjectPanel implements Panel {
         }),
       ] : []),
       h('h3', {}, 'Loyiha'),
-      h('p', { class: 'hint' }, 'O‘zgarishlar brauzer xotirasida avtomatik saqlanadi. Zaxira yoki boshqa kompyuter uchun faylga saqlang.'),
+      h('p', { class: 'hint' }, 'Loyiha o‘zi saqlanadi va yuqoridagi «Loyihalarim» bo‘limida turadi. Zaxira yoki boshqa kompyuter uchun faylga saqlang.'),
       button('💾 Faylga saqlash', this.actions.save, { class: 'wide', id: 'saveProject', title: 'Ctrl+S' }),
       button('📂 Fayldan ochish', () => void pickFiles('.rico').then(([file]) => file && this.actions.open(file)), { class: 'wide', id: 'openProject' }),
-      button('Yangi loyiha', this.actions.create, { class: 'wide danger', id: 'newProject' }),
+      button('Yangi loyiha', this.actions.create, { class: 'wide', id: 'newProject' }),
     );
   }
 
