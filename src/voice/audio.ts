@@ -49,14 +49,39 @@ export function speechOnly(audio: Float32Array, rate = VC_RATE): Float32Array {
   return out;
 }
 
-/** Nutq balandligini model kutgan darajaga keltiradi. */
-export function leveled(audio: Float32Array, rate = VC_RATE): Float32Array {
+/** Pauzalarsiz nutqning o‘rtacha (RMS) balandligi. */
+export function loudness(audio: Float32Array, rate = VC_RATE): number {
   const speech = speechOnly(audio, rate);
   let energy = 0;
   for (const v of speech) energy += v * v;
-  if (!energy) return audio;
-  const gain = LEVEL / Math.sqrt(energy / speech.length);
+  return speech.length ? Math.sqrt(energy / speech.length) : 0;
+}
+
+/** Nutq balandligini `level` ga (odatda model kutgan darajaga) keltiradi. */
+export function leveled(audio: Float32Array, rate = VC_RATE, level = LEVEL): Float32Array {
+  const current = loudness(audio, rate);
+  if (!current) return audio;
+  const gain = level / current;
   return audio.map((v) => Math.max(-1, Math.min(1, v * gain)));
+}
+
+/**
+ * Asl AI ovozi jim bo‘lgan joyda o‘tkazilgan ovoz ham jim bo‘ladi: model u yerga yozuvdagi
+ * shovqinni qo‘yadi, natijada gap chetidagi jimlik kesilmay, video cho‘zilib ketadi.
+ */
+export function hush(audio: Float32Array, source: Float32Array, rate = VC_RATE): Float32Array {
+  const size = Math.round(rate * FRAME);
+  const db = levels(source, rate);
+  if (!db.length) return audio;
+  // so‘z boshi va oxiri uchun bir kadr zaxira
+  const open = db.map((_, i) => (db.slice(Math.max(0, i - 1), i + 2).some((v) => v > -50) ? 1 : 0));
+  const last = open.length - 1;
+  return audio.map((v, i) => {
+    // kadr o‘rtalari orasida ravon o‘tish: chertki eshitilmaydi
+    const x = Math.min(last, Math.max(0, i / size - 0.5));
+    const a = Math.floor(x);
+    return v * (open[a] + (open[Math.min(last, a + 1)] - open[a]) * (x - a));
+  });
 }
 
 export interface Quality {

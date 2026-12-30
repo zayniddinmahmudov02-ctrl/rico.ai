@@ -73,9 +73,11 @@ aniq chiqadi, so‘z ichidagi alohida tovushlar taxminiy.
 
 - Matnni avval AI ovoz o‘qiydi, keyin har 20 ms bo‘lagi yozuvingizdagi eng o‘xshash tovushga
   almashtiriladi (kNN-VC). Tembr sizniki, ohang va urg‘u esa AI ovozniki bo‘lib qoladi.
-- Bu to‘liq nusxa emas. Mustaqil ovoz tanish modelida (WeSpeaker, 1 — bir xil odam) ikki kishida
-  o‘xshashlik 0.06 → 0.63 va 0.41 → 0.70 bo‘ldi, o‘sha odamlarning o‘z yozuvlari orasida 0.96 va 0.89.
+- Bu to‘liq nusxa emas. Mustaqil ovoz tanish modelida (WeSpeaker, 1 — bir xil odam) brauzerda
+  chiqqan videoning o‘xshashligi: ayol ovozida (o‘zbekcha yozuv) 0.46 → 0.75, erkak ovozida
+  (inglizcha yozuv) 0.00 → 0.59. O‘sha odamlarning o‘z yozuvlari orasida 0.88 va 0.96.
 - Yozuv qancha to‘liq va toza bo‘lsa, talaffuz shuncha aniq: yozuvda yo‘q tovush boshqasiga almashadi.
+  Tinch joyda yozing: brauzerning shovqin bostirishi o‘chirilgan, chunki u tembrni o‘zgartiradi.
 - Ovozlar brauzerda, loyihalardan alohida saqlanadi. `.rico` fayliga qo‘shilmaydi: boshqa
   kompyuterda ovozni qayta yozish kerak, tayyor videolardagi ovoz esa saqlanib qoladi.
 - Faqat o‘z ovozingizni yoki egasi ruxsat bergan ovozni kiriting.

@@ -4,15 +4,14 @@
  * (berilmasa, personaj ovozidan yasaladi). Birinchi marta ~490 MB model yuklanadi.
  * Natija: tests/out/ovoz-*.wav — quloq bilan solishtirish uchun.
  */
-import { copyFileSync, existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { check, failures, fixture, out, shot, start, NOISE } from './browser.mjs';
 
-const mic = fixture('mikrofon.wav');
 const own = process.env.VOICE_WAV;
-if (own) copyFileSync(own, mic);
+const mic = own ? resolve(own) : fixture('mikrofon.wav');
 const { page, base, errors, close } = await start({
-  profile: 'myvoice', port: 5331,
+  profile: process.env.PROFILE || 'myvoice', port: Number(process.env.PORT || 5331),
   args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${mic}`],
 });
 const rico = (fn, arg) => page.evaluate(fn, arg);
@@ -34,6 +33,15 @@ const toggleRecord = async (seconds) => {
 
 try {
   page.on('dialog', (d) => d.accept());
+  // toza holat: oldingi sinovdan qolgan ovoz va loyiha o‘chiriladi, model keshi qoladi
+  // bo‘sh sahifa: belgi so‘rovi ham ketmaydi, konsol toza qoladi
+  await page.route(`${base}bosh`, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><link rel="icon" href="data:,">' }));
+  await page.goto(`${base}bosh`);
+  await rico(() => Promise.all(['rico-ai-voices', 'rico-ai-muharrir'].map((name) => new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = resolve;
+    request.onerror = request.onblocked = () => reject(new Error(`${name} o‘chmadi`));
+  }))));
   await page.goto(base);
   await page.waitForFunction(() => window.rico);
   await rico(() => window.rico.ready);
@@ -102,13 +110,20 @@ try {
     for (const [i, a] of p.audio.entries()) {
       await saveBlob(`ovoz-${voice.startsWith('my-') ? 'meniki' : 'asl'}-${i + 1}.wav`, (asset) => window.toBase64(window.rico.media.get(asset).blob), a.assetId);
     }
-    return { p, seconds: (Date.now() - t) / 1000, length: p.audio.reduce((s, a) => s + a.duration, 0) };
+    const seconds = (Date.now() - t) / 1000;
+    const loud = await rico(async (ids) => {
+      const [{ loudness }, { readRecording }] = await Promise.all([import('/src/voice/audio.ts'), import('/src/voice/apply.ts')]);
+      const all = await Promise.all(ids.map(async (asset) => loudness(await readRecording(window.rico.media.get(asset).blob))));
+      return all.reduce((a, b) => a + b, 0) / all.length;
+    }, p.audio.map((a) => a.assetId));
+    return { p, seconds, loud, length: p.audio.reduce((s, a) => s + a.duration, 0) };
   };
   const plain = await make((await rico(async (v) => (await import('/src/voice/profiles.ts')).getVoice(v), id)).base);
   const mine = await make(id);
   check(mine.p.clips.length === 2, 'video o‘z ovozida yaratildi', `${mine.length.toFixed(1)} s nutq ${mine.seconds.toFixed(0)} s da (AI ovozning o‘zi ${plain.seconds.toFixed(0)} s)`);
   check(Math.abs(mine.length - plain.length) < 0.5, 'nutq uzunligi saqlangan', `${plain.length.toFixed(2)} → ${mine.length.toFixed(2)} s`);
   check(mine.p.cues.length > 0 && mine.p.cues.length === plain.p.cues.length, 'subtitrlar joyida');
+  check(Math.abs(20 * Math.log10(mine.loud / plain.loud)) < 1.5, 'balandlik AI ovozidagidek', `${plain.loud.toFixed(3)} → ${mine.loud.toFixed(3)}`);
 
   section('So‘zlar tushunarli');
   await page.click('#left [data-tab="subtitles"]');

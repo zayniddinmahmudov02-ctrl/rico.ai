@@ -17,9 +17,9 @@ const REASONS: Record<string, string> = {
 };
 
 export async function startRecording(tick: (seconds: number, level: number) => void): Promise<Recording> {
-  // aks-sado bostirish ovozni buzadi; shovqinni kamaytirish esa namunani tozalaydi
+  // brauzerning ovozga ishlov berishi tembrni o‘zgartiradi (sinovda o‘xshashlik pasaydi), balandlikni ilova o‘zi tenglaydi
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   }).catch((e: DOMException) => {
     throw new Error(REASONS[e.name] ?? `Mikrofon ishlamadi: ${e.message}`);
   });

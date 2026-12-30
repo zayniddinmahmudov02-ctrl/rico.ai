@@ -6,7 +6,7 @@ import { uid } from '../core/types';
 import { VOICE_RATE } from '../features/script';
 import { decodeAudio, resample, SR } from '../media/decode';
 import type { Report } from '../ui/context';
-import { baseFor, checkRecording, chunks, leveled, MAX_SPEECH, medianPitch, speechOnly, VC_RATE } from './audio';
+import { baseFor, checkRecording, chunks, hush, leveled, loudness, MAX_SPEECH, medianPitch, speechOnly, VC_RATE } from './audio';
 import { converter } from './client';
 import { getSounds, getVoice, isMyVoice, saveVoice, type MyVoice } from './profiles';
 
@@ -43,5 +43,9 @@ export async function speak(items: TtsRequest['items'], voiceId: string, report:
   const audio = await tts.call({ items, voice: voiceProfile(voice.base) }, report, signal);
   const parts = await Promise.all(audio.map(async (a) => leveled(await change(a, VOICE_RATE, VC_RATE))));
   const mine = await converter.call({ op: 'convert', parts, sounds }, report, signal);
-  return Promise.all(mine.map((a) => change(a, VC_RATE, VOICE_RATE)));
+  // jimlik va balandlik asl AI ovozidagidek qoladi: tekislash o‘chirilgan bo‘lsa ham video past chiqmasin
+  return Promise.all(mine.map(async (a, i) => {
+    const quiet = hush(await change(a, VC_RATE, VOICE_RATE), audio[i], VOICE_RATE);
+    return leveled(quiet, VOICE_RATE, loudness(audio[i], VOICE_RATE));
+  }));
 }

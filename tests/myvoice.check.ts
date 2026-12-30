@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { periods } from '../src/audio/voice';
-import { baseFor, checkRecording, chunks, leveled, medianPitch, speechOnly, VC_RATE } from '../src/voice/audio';
+import { baseFor, checkRecording, chunks, hush, leveled, loudness, medianPitch, speechOnly, VC_RATE } from '../src/voice/audio';
 import { READING } from '../src/voice/text';
 
 /** `f0` Hz li «nutq»: 0,8 s ovoz va 0,2 s pauza */
@@ -28,6 +28,19 @@ describe('ovoz yozuvi', () => {
     expect(low).toBeCloseTo(0.08, 2);
     expect(high).toBeCloseTo(low, 2);
     expect(leveled(new Float32Array(1000)).every((v) => v === 0)).toBe(true);
+    expect(loudness(leveled(speech(3), VC_RATE, 0.03))).toBeCloseTo(0.03, 3);
+  });
+
+  it('asl ovoz jim joyda o‘tkazilgan ovoz ham jim bo‘ladi', () => {
+    const source = Float32Array.from([...new Float32Array(VC_RATE), ...speech(2, 0.2, 120, 0), ...new Float32Array(VC_RATE)]);
+    // o‘tkazilgan ovozda hamma joyda shovqin bor
+    const noisy = source.map((v) => v + 0.02);
+    const out = hush(noisy, source);
+    expect(out.length).toBe(noisy.length);
+    expect(rms(out.subarray(0, VC_RATE - 1600))).toBe(0);
+    expect(rms(out.subarray(out.length - VC_RATE + 1600))).toBe(0);
+    expect(out.subarray(VC_RATE, 1.8 * VC_RATE)).toEqual(noisy.subarray(VC_RATE, 1.8 * VC_RATE));
+    expect(hush(new Float32Array(10), new Float32Array(10))).toHaveLength(10);
   });
 
   it('yaroqsiz yozuvni sababi bilan qaytaradi', () => {
