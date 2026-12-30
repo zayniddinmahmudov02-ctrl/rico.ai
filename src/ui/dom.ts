@@ -86,6 +86,13 @@ export function clock(t: number, tenths = true): string {
   return `${m}:${(tenths ? s.toFixed(1) : String(Math.floor(s))).padStart(tenths ? 4 : 2, '0')}`;
 }
 
+/** kadrgacha aniq vaqt: `daqiqa:soniya:kadr` */
+export function timecode(t: number, fps = 30): string {
+  const frames = Math.round(Math.max(0, t) * fps);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${Math.floor(frames / (fps * 60))}:${pad(Math.floor(frames / fps) % 60)}:${pad(frames % fps)}`;
+}
+
 /** Fayl tanlash oynasi. */
 export function pickFiles(accept: string, multiple = false): Promise<File[]> {
   return new Promise((resolve) => {

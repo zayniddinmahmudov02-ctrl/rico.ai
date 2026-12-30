@@ -1,6 +1,6 @@
 /** Loyiha ma’lumotlari. Hammasi oddiy JSON: undo va saqlash shu nusxalarga tayanadi. */
 
-export type Aspect = '9:16' | '16:9' | '1:1';
+export type Aspect = '9:16' | '16:9' | '1:1' | '4:5';
 export type AssetKind = 'video' | 'image' | 'audio' | 'lut';
 
 export interface Asset {
@@ -105,6 +105,61 @@ export interface Clip {
   talk?: boolean;
   /** yuz ifodasi, vaqt bo‘yicha tartiblangan; yo‘q bo‘lsa — xotirjam */
   mood?: Mood[];
+  /** qirqish, burish, ko‘zgu, o‘lcham va joy; yo‘q bo‘lsa — kadrga o‘zicha joylashadi */
+  transform?: Transform;
+}
+
+/** Tasvirning kadrdagi ko‘rinishi. */
+export interface Transform {
+  /** markazning kadr markazidan siljishi, kadr kengligi / balandligi ulushida */
+  x: number;
+  y: number;
+  /** asosiy klipda — kadrga moslangan o‘lchamga nisbatan; ustki qatlamda — kenglik, kadr kengligi ulushida */
+  scale: number;
+  /** soat strelkasi bo‘yicha, gradus */
+  rotation: number;
+  flipH: boolean;
+  flipV: boolean;
+  /** qirqiladigan chetlar, manba o‘lchami ulushida: chap, yuqori, o‘ng, past */
+  crop: { l: number; t: number; r: number; b: number };
+}
+
+/** Asosiy yo‘lak ustidagi qatlam. Ro‘yxatda birinchisi eng pastda. */
+export interface LayerTrack extends TrackFlags {
+  id: string;
+}
+
+/** Ustki qatlamdagi video, rasm yoki stiker. Vaqti — vaqt chizig‘i vaqti: asosiy klip surilsa, joyida qoladi. */
+export interface Overlay {
+  id: string;
+  layerId: string;
+  /** yuklangan fayl; tayyor stikerda null */
+  assetId: string | null;
+  /** tayyor stiker id si (src/render/stickers.ts) */
+  sticker?: string;
+  start: number;
+  duration: number;
+  /** video ichidagi boshlanish */
+  in: number;
+  volume: number;
+  opacity: number;
+  transform: Transform;
+}
+
+export interface TrackFlags {
+  /** yashirilgan yo‘lak videoda ham, ovozda ham qatnashmaydi */
+  hidden?: boolean;
+  /** qulflangan yo‘lakdagi elementlarni tanlab yoki surib bo‘lmaydi */
+  locked?: boolean;
+}
+
+/** doimiy yo‘laklar; ustki qatlamlar o‘z bayroqlarini `LayerTrack` da saqlaydi */
+export type FixedTrack = 'main' | 'title' | 'cue' | 'voice' | 'music';
+
+/** kadrni to‘ldirmagan tasvir atrofidagi fon */
+export interface Canvas {
+  fill: 'blur' | 'color';
+  color: string;
 }
 
 /** Musiqa yoki AI ovoz. */
@@ -239,6 +294,12 @@ export interface Project {
   motionEdit?: MotionEdit | null;
   /** «Fon» bo‘limi; yo‘q bo‘lsa — rasm o‘z foni bilan */
   backdrop?: Backdrop | null;
+  /** ustki qatlamlar, pastdan yuqoriga */
+  layers: LayerTrack[];
+  overlays: Overlay[];
+  /** doimiy yo‘laklarning yashirish va qulflash holati */
+  tracks: Partial<Record<FixedTrack, TrackFlags>>;
+  canvas: Canvas;
   /** `voice` — personaj id si, oddiy ovoz («f1», «m1») yoki foydalanuvchining o‘z ovozi («my-…») */
   script: {
     text: string; voice: string; manner: string; dress?: Dress;
@@ -261,6 +322,10 @@ export const defaultColor = (): ColorSettings => ({
   filter: 'none', filterStrength: 1, lut: null, lutStrength: 1,
 });
 
+export const defaultTransform = (scale = 1): Transform => ({
+  x: 0, y: 0, scale, rotation: 0, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 },
+});
+
 export const emptyProject = (): Project => ({
   version: 1,
   aspect: '9:16',
@@ -272,5 +337,9 @@ export const emptyProject = (): Project => ({
   logo: null,
   titles: [],
   mix: { duck: true, duckDb: 14, normalize: true, voiceVolume: 1, musicVolume: 1, sfxVolume: 0.5 },
+  layers: [],
+  overlays: [],
+  tracks: {},
+  canvas: { fill: 'blur', color: '#000000' },
   script: { text: '', voice: 'f1', manner: 'narrator/book' },
 });

@@ -7,12 +7,14 @@ import { renderMix } from '../audio/mix';
 import { buildMix, prepareAudio } from '../audio/plan';
 import { prepareBackdrop } from '../backdrop/library';
 import { loadTeeth } from '../../portret/src/mouth/teeth';
+import { overlaysAt } from '../core/layers';
 import { clipsAt, duration } from '../core/timeline';
-import type { Asset, Project } from '../core/types';
+import type { Asset, Project, Transform } from '../core/types';
 import { SR } from '../media/decode';
 import type { Media } from '../media/library';
 import { Compositor } from '../render/compositor';
-import { FPS, outputSize, Scene, sourceTime, type Picture } from '../render/scene';
+import { FPS, outputSize, overlayTime, Scene, sourceTime, type Picture } from '../render/scene';
+import { cropOf } from '../render/transform';
 import { talks, voicedClips } from '../face/face';
 import { Talker } from '../talk/talker';
 
@@ -51,13 +53,12 @@ class ClipFrames {
 
   private constructor(private input: Input, private frames: AsyncGenerator<WrappedCanvas | null, void, unknown>) {}
 
-  static async create(media: Media, asset: Asset, times: number[], width: number, height: number) {
+  /** `scale` — manbaga nisbatan dekodlash o‘lchami, 0…1 */
+  static async create(media: Media, asset: Asset, times: number[], scale: number) {
     const input = new Input({ source: new BlobSource(media.get(asset.id)!.blob), formats: ALL_FORMATS });
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new Error(`«${asset.name}» ichida video yo‘q.`);
     const first = await track.getFirstTimestamp();
-    // katta manbani chiqishdan ancha katta o‘lchamda dekodlash shart emas
-    const scale = Math.min(1, Math.max(width / asset.width, height / asset.height) * 1.2);
     const sink = new CanvasSink(track, { width: Math.max(2, Math.round((asset.width * scale) / 2) * 2), poolSize: 2 });
     return new ClipFrames(input, sink.canvasesAtTimestamps(times.map((t) => Math.max(first, t))));
   }
@@ -72,6 +73,17 @@ class ClipFrames {
     await this.frames.return();
     this.input.dispose();
   }
+}
+
+/**
+ * Katta manbani chiqishdan ancha katta o‘lchamda dekodlash shart emas. Qirqilgan
+ * yoki kattalashtirilgan tasvirga mos ravishda ko‘proq piksel olinadi.
+ */
+function decodeScale(asset: Asset, width: number, height: number, transform: Transform | undefined, item: boolean): number {
+  const [, , w, h] = transform ? cropOf(transform) : [0, 0, 1, 1];
+  const zoom = transform?.scale ?? 1;
+  const need = item ? (width * zoom) / (asset.width * w) : Math.max(width / (asset.width * w), height / (asset.height * h)) * Math.max(1, zoom);
+  return Math.min(1, need * 1.2);
 }
 
 export async function exportVideo(o: ExportOptions): Promise<Blob> {
@@ -106,14 +118,28 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   }
   const talker = new Talker();
   const scene = new Scene(project, o.media, talker);
-  const times = new Map<string, number[]>();
+  /** har video manba (klip yoki ustki element) uchun kerakli kadr vaqtlari */
+  const sources = new Map<string, { asset: Asset; scale: number; times: number[] }>();
+  /** t kadridagi video manbalar va ularning manba vaqti */
+  const active = (t: number) => {
+    const out: { id: string; asset: Asset; time: number; transform?: Transform; item: boolean }[] = [];
+    if (!project.tracks.main?.hidden) {
+      for (const p of clipsAt(scene.placed, t)) {
+        const asset = scene.asset(p.clip.assetId);
+        if (asset?.kind === 'video') out.push({ id: p.clip.id, asset, time: sourceTime(p, asset, t), transform: p.clip.transform, item: false });
+      }
+    }
+    for (const item of overlaysAt(project, t)) {
+      const asset = item.assetId ? scene.asset(item.assetId) : undefined;
+      if (asset?.kind === 'video') out.push({ id: item.id, asset, time: overlayTime(item, asset, t), transform: item.transform, item: true });
+    }
+    return out;
+  };
   for (let i = 0; i < total; i++) {
-    for (const p of clipsAt(scene.placed, i / FPS)) {
-      const asset = scene.asset(p.clip.assetId);
-      if (asset?.kind !== 'video') continue;
-      let list = times.get(p.clip.id);
-      if (!list) times.set(p.clip.id, (list = []));
-      list.push(sourceTime(p, asset, i / FPS));
+    for (const { id, asset, time, transform, item } of active(i / FPS)) {
+      let source = sources.get(id);
+      if (!source) sources.set(id, (source = { asset, scale: decodeScale(asset, width, height, transform, item), times: [] }));
+      source.times.push(time);
     }
   }
 
@@ -154,24 +180,22 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
       check();
       const t = i / FPS;
       const pictures = new Map<string, Picture | null>();
-      for (const p of clipsAt(scene.placed, t)) {
-        const list = times.get(p.clip.id);
-        if (!list) continue;
-        let reader = readers.get(p.clip.id);
+      for (const { id, asset } of active(t)) {
+        let reader = readers.get(id);
         if (!reader) {
-          reader = await ClipFrames.create(o.media, scene.asset(p.clip.assetId)!, list, width, height);
-          readers.set(p.clip.id, reader);
+          const source = sources.get(id)!;
+          reader = await ClipFrames.create(o.media, asset, source.times, source.scale);
+          readers.set(id, reader);
         }
-        pictures.set(p.clip.id, await reader.next());
-        const count = (used.get(p.clip.id) ?? 0) + 1;
-        used.set(p.clip.id, count);
+        pictures.set(id, await reader.next());
+        used.set(id, (used.get(id) ?? 0) + 1);
       }
-      scene.draw(compositor, t, (p) => pictures.get(p.clip.id) ?? null);
+      scene.draw(compositor, t, (id) => pictures.get(id) ?? null);
       await video.add(t, 1 / FPS);
       await writeAudio(Math.round((t + 0.5) * SR));
 
       for (const [id, reader] of readers) {
-        if (used.get(id) === times.get(id)!.length) {
+        if (used.get(id) === sources.get(id)!.times.length) {
           await reader.close();
           readers.delete(id);
         }

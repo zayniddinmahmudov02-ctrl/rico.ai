@@ -2,8 +2,9 @@
 import { subtitleStyle } from '../backdrop/layout';
 import { plateOf } from '../backdrop/library';
 import { BackdropPainter } from '../backdrop/paint';
-import { clipsAt, duration, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
-import type { Asset, Aspect, Clip, Project } from '../core/types';
+import { overlaysAt } from '../core/layers';
+import { clipsAt, duration, FPS, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
+import { defaultColor, defaultTransform, type Asset, type Aspect, type Clip, type Overlay, type Project, type Title } from '../core/types';
 import type { Media } from '../media/library';
 import { expressionAt } from '../face/emotions';
 import { autoFace, calmVideo, faceBox, manualFace, talkingClips, videoZoom } from '../face/face';
@@ -12,15 +13,33 @@ import { cameraAt } from '../motion/camera';
 import { motionFrame, type MotionFrame } from '../motion/plan';
 import { buildSpeech, type Speech } from '../talk/speech';
 import type { Talker } from '../talk/talker';
-import type { Compositor, FramePlan, Layer } from './compositor';
+import type { Compositor, FramePlan, Item, Layer } from './compositor';
 import { drawOverlay, overlayKey } from './overlay';
+import { stickerImage } from './stickers';
+import { covers, fitView, itemView, type Size, type View } from './transform';
 
-export const FPS = 30;
+export { FPS };
+
+const PLAIN = defaultColor();
+
+/** `#rrggbb` → 0…1 */
+const rgb = (hex: string): [number, number, number] => {
+  const v = parseInt(hex.slice(1), 16) || 0;
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+};
 
 export function outputSize(aspect: Aspect, short: number): { width: number; height: number } {
   const long = Math.round((short * 16) / 9 / 2) * 2;
   if (aspect === '1:1') return { width: short, height: short };
+  if (aspect === '4:5') return { width: short, height: Math.round((short * 5) / 8) * 2 };
   return aspect === '9:16' ? { width: short, height: long } : { width: long, height: short };
+}
+
+/** Ustki video elementning t vaqtdagi manba vaqti. */
+export function overlayTime(o: Overlay, asset: Asset, t: number): number {
+  const local = Math.max(0, Math.min(o.duration - 1 / FPS / 2, t - o.start));
+  const span = Math.max(0.05, asset.duration - o.in);
+  return Math.min(o.in + (local % span), asset.duration - 0.001);
 }
 
 /** Klipning t vaqtdagi manba vaqti. Manbadan uzun klip boshidan takrorlanadi. */
@@ -52,6 +71,11 @@ export class Scene {
   /** gapiruvchi video: bitta sekin zoom, klip harakati va urg‘u zoomlarisiz */
   private calm: boolean;
   private length: number;
+  /** yashirilmagan yo‘laklardagi subtitr va yozuvlar */
+  private shownCues: PlacedCue[];
+  private shownTitles: Title[];
+  /** oxirgi chizilgan kadrdagi asosiy kliplar joylashuvi (ko‘rish oynasidagi ramka uchun) */
+  private views = new Map<string, View>();
 
   constructor(readonly project: Project, private media: Media, private talker: Talker, private painter = new BackdropPainter()) {
     this.placed = place(project.clips);
@@ -61,6 +85,8 @@ export class Scene {
     this.talking = talkingClips(project, this.placed);
     this.calm = calmVideo(project, this.talking);
     this.length = duration(project);
+    this.shownCues = project.tracks.cue?.hidden ? [] : this.cues;
+    this.shownTitles = project.tracks.title?.hidden ? [] : project.titles;
   }
 
   asset(id: string): Asset | undefined {
@@ -111,18 +137,46 @@ export class Scene {
     return this.painter.compose(slot, backdrop, aspect, width, height, plate, person);
   }
 
-  /** `picture` — video kadrini beradi; rasm kutubxonadan olinadi. */
-  draw(compositor: Compositor, t: number, picture: (p: Placed, asset: Asset) => Picture | null) {
+  clipView(id: string): View | null {
+    return this.views.get(id) ?? null;
+  }
+
+  /** Ustki qatlam elementining manba tasviri va joylashuvi; tayyor bo‘lmasa null. */
+  itemLayout(o: Overlay, out: Size, picture: (id: string, asset: Asset) => Picture | null): { found: Picture; view: View; still: boolean } | null {
+    let found: Picture | null = null;
+    let still = true;
+    if (o.sticker) {
+      const image = stickerImage(o.sticker);
+      if (image) found = { source: image, width: image.width, height: image.height };
+    } else {
+      const asset = o.assetId ? this.assets.get(o.assetId) : undefined;
+      if (asset?.kind === 'image') {
+        const bitmap = this.media.get(asset.id)?.bitmap;
+        if (bitmap) found = { source: bitmap, width: bitmap.width, height: bitmap.height };
+      } else if (asset?.kind === 'video') {
+        found = picture(o.id, asset);
+        still = false;
+      }
+    }
+    return found ? { found, view: itemView(out, found, o.transform), still } : null;
+  }
+
+  /** `picture` — video kadrini beradi (klip yoki ustki element id si bo‘yicha); rasm kutubxonadan olinadi. */
+  draw(compositor: Compositor, t: number, picture: (id: string, asset: Asset) => Picture | null) {
     const { project } = this;
     const { width, height } = compositor.canvas;
+    const out = { width, height };
+    this.views.clear();
+    const blurred = project.canvas.fill === 'blur';
+    const background = blurred ? ([0, 0, 0] as [number, number, number]) : rgb(project.canvas.color);
     const layer = (p: Placed, slot: number): Layer | null => {
       const asset = this.assets.get(p.clip.assetId);
-      if (!asset) return null;
+      if (!asset || project.tracks.main?.hidden) return null;
       const bitmap = asset.kind === 'image' ? this.media.get(asset.id)?.bitmap : undefined;
       const composed = this.backdropFrame(p.clip, asset, t, slot, width, height);
       // zoom, rang va o‘tishlar asl rasm o‘rniga harakatlangan nusxani oladi
       const found = composed ? { source: composed, width, height }
-        : bitmap ? { source: this.animatedImage(p.clip, t) ?? bitmap, width: bitmap.width, height: bitmap.height } : picture(p, asset);
+        : bitmap ? { source: this.animatedImage(p.clip, t) ?? bitmap, width: bitmap.width, height: bitmap.height } : picture(p.clip.id, asset);
       if (!found) return null;
       const progress = Math.max(0, Math.min(1, (t - p.start) / p.clip.duration));
       // gapirayotgan rasm faqat butun video zoomi bilan yaqinlashadi
@@ -130,21 +184,32 @@ export class Scene {
       const own = motion === 'zoomIn' ? 1 + 0.14 * progress : motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
       const zoom = this.calm ? own * videoZoom(t, this.length) : own;
       const lut = p.clip.color.lut ? (this.media.get(p.clip.color.lut)?.lut ?? null) : null;
-      // yotiq video tik kadrda (yoki aksincha) kesib yuborilmaydi
-      const difference = Math.abs(Math.log((found.width / found.height) / (width / height)));
-      const fit = p.clip.fit === 'auto' ? (difference > 0.6 ? 'contain' : 'cover') : p.clip.fit;
-      return { ...found, fit, zoom, color: p.clip.color, lut };
+      const transform = p.clip.transform ?? defaultTransform();
+      const view = fitView(out, found, transform, p.clip.fit, zoom);
+      this.views.set(p.clip.id, view);
+      // xira fon: o‘sha qirqilgan va burilgan tasvirning kadrni to‘ldirgan nusxasi
+      const back = blurred && !covers(view) ? fitView(out, found, { ...transform, x: 0, y: 0, scale: 1 }, 'cover') : null;
+      return { source: found.source, view, back, color: p.clip.color, lut };
     };
 
+    const items = overlaysAt(project, t).flatMap((o): Item[] => {
+      const item = this.itemLayout(o, out, picture);
+      return item ? [{ source: item.found.source, view: item.view, color: PLAIN, opacity: o.opacity, still: item.still }] : [];
+    });
+
     const [first, second] = clipsAt(this.placed, t);
+    // ustki qatlam asosiy yo‘lakdan uzun bo‘lsa, undan keyin fon ko‘rinadi
+    const ended = !!first && t >= this.placed.at(-1)!.end - 1e-6 && this.length > this.placed.at(-1)!.end + 1 / FPS;
     const plan: FramePlan = {
-      from: first ? layer(first, 0) : null,
+      from: first && !ended ? layer(first, 0) : null,
       to: second ? layer(second, 1) : null,
       transition: second?.clip.transition.type ?? 'none',
       progress: second ? Math.max(0, Math.min(1, (t - second.start) / (second.overlap || 1))) : 0,
       overlay: null,
       overlayKey: '',
       fx: this.motion ? cameraAt(this.motion, t, this.calm) : null,
+      background,
+      items,
     };
 
     if (this.overlay.width !== width || this.overlay.height !== height) {
@@ -154,11 +219,11 @@ export class Scene {
     }
     const logoImage = project.logo ? (this.media.get(project.logo.assetId)?.bitmap ?? null) : null;
     const subtitle = subtitleStyle(project);
-    const key = overlayKey(this.cues, t, subtitle, logoImage ? project.logo : null, width, height, project.titles, this.motion);
+    const key = overlayKey(this.shownCues, t, subtitle, logoImage ? project.logo : null, width, height, this.shownTitles, this.motion);
     if (key !== this.overlayState.key) {
       this.overlayState = {
         key,
-        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, subtitle, project.logo, logoImage, project.titles, this.motion),
+        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.shownCues, subtitle, project.logo, logoImage, this.shownTitles, this.motion),
       };
     }
     if (this.overlayState.drawn) {

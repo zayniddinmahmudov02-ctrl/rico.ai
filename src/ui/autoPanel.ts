@@ -41,6 +41,7 @@ export class AutoPanel implements Panel {
   private async cut() {
     const { store, media, player } = this.ctx;
     const { auto, thresholdDb, minSilence, padding } = this.options;
+    if (store.project.tracks.main?.locked) return this.ctx.toast('Video yo‘lagi qulflangan — avval qulfni oching.', true);
     const options = { thresholdDb: auto ? null : thresholdDb, minSilence, padding };
     const plans = await this.ctx.job('Jimliklarni kesish', (report, signal) => planCuts(store.project, media, options, report, signal));
     if (!plans) return;

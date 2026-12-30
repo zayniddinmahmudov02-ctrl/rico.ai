@@ -42,6 +42,8 @@ export function faceWarnings(face: DetectedFace): string[] {
 
 /** Ovozi (nutq) bor kliplar. */
 export function voicedClips(project: Project, placed: Placed[] = place(project.clips)): Set<string> {
+  // yashirilgan nutq eshitilmaydi — og‘iz ham qimirlamaydi
+  if (project.tracks.voice?.hidden) return new Set();
   const voices = placeAudio(project, placed).filter((a) => a.item.role === 'voice' && a.item.volume);
   return new Set(placed
     .filter((p) => voices.some((a) => a.start < p.end - 0.05 && a.end > p.start + 0.05))

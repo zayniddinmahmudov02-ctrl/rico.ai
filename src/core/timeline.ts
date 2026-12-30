@@ -48,17 +48,27 @@ export interface PlacedCue {
   words: Word[];
 }
 
-/** Video uzunligi: asosiy yo‘lak yoki undan oshib ketgan AI ovoz. Musiqa uzaytirmaydi. */
+/** kadr tezligi: ko‘rish, tahrir va eksport bir xil to‘rda */
+export const FPS = 30;
+
+/** vaqtni eng yaqin kadr boshiga keltiradi */
+export const toFrame = (t: number) => Math.round(t * FPS) / FPS;
+
+/** ustki qatlamlar tugaydigan vaqt */
+export const overlayEnd = (project: Project): number =>
+  project.overlays.reduce((end, o) => Math.max(end, o.start + o.duration), 0);
+
+/** Video uzunligi: asosiy yo‘lak, ustki qatlamlar yoki AI ovoz — qaysi uzun bo‘lsa. Musiqa uzaytirmaydi. */
 export function duration(project: Project): number {
   const placed = place(project.clips);
-  let end = placed.at(-1)?.end ?? 0;
+  let end = Math.max(placed.at(-1)?.end ?? 0, overlayEnd(project));
   for (const a of placeAudio(project, placed)) if (a.item.role === 'voice') end = Math.max(end, a.end);
   return end;
 }
 
 export function placeAudio(project: Project, placed = place(project.clips)): PlacedAudio[] {
   const byId = new Map(placed.map((p) => [p.clip.id, p]));
-  const mainEnd = placed.at(-1)?.end ?? 0;
+  const mainEnd = Math.max(placed.at(-1)?.end ?? 0, overlayEnd(project));
   const out: PlacedAudio[] = [];
   for (const item of project.audio) {
     let start = item.start;
@@ -272,6 +282,8 @@ export function removeAsset(project: Project, assetId: string): void {
   for (const c of project.clips.filter((c) => c.assetId === assetId)) removeClip(project, c.id);
   project.audio = project.audio.filter((a) => a.assetId !== assetId);
   project.assets = project.assets.filter((a) => a.id !== assetId);
+  project.overlays = project.overlays.filter((o) => o.assetId !== assetId);
+  project.layers = project.layers.filter((l) => project.overlays.some((o) => o.layerId === l.id));
   if (project.logo?.assetId === assetId) project.logo = null;
   if (project.backdrop?.id === `asset:${assetId}`) project.backdrop = null;
   for (const c of project.clips) if (c.color.lut === assetId) c.color.lut = null;

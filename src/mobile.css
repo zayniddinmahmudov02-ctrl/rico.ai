@@ -32,12 +32,17 @@
   #empty button { margin-top: 10px; min-height: 40px; }
   .transport { gap: 4px; padding: 4px 6px; }
   .transport button { min-width: 38px; min-height: 38px; padding-inline: 8px; }
-  .transport .sep { display: none; }
+  /* tor ekranda bu amallar «Klip» bo‘limida */
+  .transport .sep, .transport .extra { display: none; }
   #clock { font-size: 12px; }
 
   #timeline { -webkit-touch-callout: none; }
-  .tl-labels { width: 46px; font-size: 9.5px; line-height: 1.1; }
-  .tl-label { padding-left: 4px; }
+  /* tor ekranda yo‘lak nomi o‘rnida belgisi turadi */
+  .tl-labels { width: 58px; font-size: 9.5px; line-height: 1.1; }
+  .tl-label { padding: 0 1px; gap: 0; }
+  .tl-label .text { display: none; }
+  .tl-label .icon { width: 14px; font-size: 9.5px; }
+  .tl-label button { width: 20px; height: 20px; font-size: 10px; }
 
   #toast { top: 58px; bottom: auto; width: max-content; max-width: calc(100vw - 20px); }
   dialog { max-height: 90dvh; padding: 14px; }
@@ -47,7 +52,7 @@
 @media (max-width: 500px), (max-width: 860px) and (min-height: 501px) {
   body {
     grid-template-columns: minmax(0, var(--left-tabs, 1fr)) minmax(0, var(--right-tabs, 1fr)) auto;
-    grid-template-rows: 52px minmax(0, 1fr) 177px 0px auto;
+    grid-template-rows: 52px minmax(0, 1fr) min(calc(177px + var(--tl-layers, 0) * 30px), max(177px, 30dvh)) 0px auto;
     grid-template-areas: "header header header" "center center center" "timeline timeline timeline" "sheet sheet sheet" "ltabs rtabs close";
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -68,6 +73,7 @@
   .tl-ruler-space, .tl-ruler { height: 26px; }
   .tl-ruler span { height: 23px; }
   .tl-label.cue, .tl-track.cue { height: 28px; }
+  .tl-label.layer, .tl-track.layer { height: 30px; }
   .tl-label.main, .tl-track.main { height: 54px; }
   .tl-label.voice, .tl-track.voice, .tl-label.music, .tl-track.music { height: 34px; }
   .with-titles .tl-label.title, .with-titles .tl-track.title { height: 20px; }
@@ -101,7 +107,7 @@
     --side: min(350px, 52vw);
     --side-n: calc(var(--left-n, 1) + var(--right-n, 1));
     grid-template-columns: minmax(0, 1fr) calc(var(--side) * var(--left-n, 1) / var(--side-n)) calc(var(--side) * var(--right-n, 1) / var(--side-n));
-    grid-template-rows: 44px auto minmax(0, 1fr) 141px;
+    grid-template-rows: 44px auto minmax(0, 1fr) min(calc(141px + var(--tl-layers, 0) * 24px), max(141px, 45dvh));
     grid-template-areas: "header header header" "center ltabs rtabs" "center sheet sheet" "timeline sheet sheet";
     padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
@@ -122,6 +128,7 @@
   .tl-ruler-space, .tl-ruler { height: 20px; }
   .tl-ruler span { height: 17px; top: 2px; }
   .tl-label.cue, .tl-track.cue { height: 22px; }
+  .tl-label.layer, .tl-track.layer { height: 24px; }
   .tl-label.main, .tl-track.main { height: 44px; }
   .tl-label.voice, .tl-track.voice, .tl-label.music, .tl-track.music { height: 27px; }
   .tl-transition { top: 10px; }
@@ -140,6 +147,7 @@
   /* barmoqda «ustiga olib borish» yo‘q — o‘chirish tugmasi doim ko‘rinadi */
   .thumb button, .panel-body .thumb button { width: 30px; height: 30px; min-height: 0; font-size: 17px; }
   .thumb .remove { opacity: 1; }
+  .thumb .over { right: 38px; }
 
   .tl-item .handle { width: min(22px, 30%); }
   .tl-item.selected .handle.start { background: linear-gradient(90deg, #fff 0 7px, transparent 7px); }

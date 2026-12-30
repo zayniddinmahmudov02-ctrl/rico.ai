@@ -20,7 +20,7 @@ export function timelineTouch(host: TouchHost): (e: PointerEvent) => void {
   const { scroll } = host;
   const points = new Map<number, { x: number; y: number }>();
   let mode: 'idle' | 'wait' | 'pan' | 'scrub' | 'edit' | 'pinch' | 'done' = 'idle';
-  let first = { id: 0, x: 0, y: 0, left: 0 };
+  let first = { id: 0, x: 0, y: 0, left: 0, top: 0 };
   let target: HTMLElement;
   let abort = () => {};
   let edited = false;
@@ -74,6 +74,7 @@ export function timelineTouch(host: TouchHost): (e: PointerEvent) => void {
     }
     if (mode === 'pan') {
       scroll.scrollLeft = first.left - dx;
+      scroll.scrollTop = first.top - (e.clientY - first.y);
       const dt = e.timeStamp - last.t;
       if (dt > 0) last = { x: e.clientX, t: e.timeStamp, speed: (e.clientX - last.x) / dt };
     } else if (mode === 'scrub') host.scrub(e.clientX);
@@ -107,7 +108,7 @@ export function timelineTouch(host: TouchHost): (e: PointerEvent) => void {
     }
     if (points.size > 2) return;
 
-    first = { id: e.pointerId, x: e.clientX, y: e.clientY, left: scroll.scrollLeft };
+    first = { id: e.pointerId, x: e.clientX, y: e.clientY, left: scroll.scrollLeft, top: scroll.scrollTop };
     last = { x: e.clientX, t: e.timeStamp, speed: 0 };
     target = e.target as HTMLElement;
     edited = false;

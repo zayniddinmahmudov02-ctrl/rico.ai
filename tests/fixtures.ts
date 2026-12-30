@@ -60,6 +60,37 @@ export async function video(width: number, height: number, seconds: number, hue:
   return base64(new Blob([target.buffer!], { type: 'video/mp4' }));
 }
 
+/**
+ * Ovoz va tasvir mosligini o‘lchash uchun: har `at` soniyada bir kadr oq chaqnaydi
+ * va xuddi shu paytda qisqa signal eshitiladi.
+ */
+export async function flashes(width: number, height: number, seconds: number, at: number[]) {
+  await ensureAac();
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const g = canvas.getContext('2d')!;
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+  const picture = new CanvasSource(canvas, { codec: 'avc', bitrate: 1_000_000, keyFrameInterval: 1 });
+  const sound = new AudioSampleSource({ codec: 'aac', bitrate: 160_000 });
+  output.addVideoTrack(picture, { frameRate: 30 });
+  output.addAudioTrack(sound);
+  await output.start();
+  const data = tones(seconds, at.map((t) => [t, t + 0.1]), 1000, 0.5);
+  const sample = new AudioSample({ data: data as Float32Array<ArrayBuffer>, format: 'f32-planar', numberOfChannels: 1, sampleRate: SR, timestamp: 0 });
+  await sound.add(sample);
+  sample.close();
+  const lit = new Set(at.flatMap((t) => [0, 1, 2].map((i) => Math.round(t * 30) + i)));
+  for (let i = 0; i < seconds * 30; i++) {
+    g.fillStyle = lit.has(i) ? '#fff' : '#101820';
+    g.fillRect(0, 0, width, height);
+    await picture.add(i / 30, 1 / 30);
+  }
+  await output.finalize();
+  return base64(new Blob([target.buffer!], { type: 'video/mp4' }));
+}
+
 export async function image(width: number, height: number, colors: [string, string], label: string) {
   const canvas = document.createElement('canvas');
   canvas.width = width;

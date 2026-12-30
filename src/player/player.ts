@@ -6,12 +6,14 @@ import { buildMix, prepareAudio } from '../audio/plan';
 import { renderMix, type Mix } from '../audio/mix';
 import { prepareBackdrop } from '../backdrop/library';
 import { BackdropPainter } from '../backdrop/paint';
-import { clipsAt, duration, type Placed } from '../core/timeline';
+import { overlaysAt } from '../core/layers';
+import { clipsAt, duration } from '../core/timeline';
 import type { Asset, Project } from '../core/types';
 import { SR } from '../media/decode';
 import type { Media } from '../media/library';
 import { Compositor } from '../render/compositor';
-import { outputSize, Scene, sourceTime } from '../render/scene';
+import { outputSize, overlayTime, Scene, sourceTime, type Picture } from '../render/scene';
+import { hits, type Size, type View } from '../render/transform';
 import { Talker } from '../talk/talker';
 
 const CHUNK = 9600;          // 0,2 s
@@ -24,6 +26,8 @@ export class Player {
   onState: () => void = () => {};
   /** sinov rejimi qiymatlari o‘zgarganda */
   onDebug: (info: string) => void = () => {};
+  /** kadr chizilgach */
+  onFrame: () => void = () => {};
   readonly talker = new Talker();
 
   private compositor: Compositor;
@@ -221,13 +225,12 @@ export class Player {
   private syncVideos() {
     this.tick++;
     const placed = this.scene.placed;
+    const project = this.getProject();
     const active = clipsAt(placed, this.time);
     const next = placed.find((p) => p.start > this.time && p.start - this.time < 1.5);
-    const sync = (p: Placed, live: boolean) => {
-      const asset = this.scene.asset(p.clip.assetId);
+    const sync = (id: string, asset: Asset | undefined, want: number, live: boolean) => {
       if (asset?.kind !== 'video' || !this.media.get(asset.id)) return;
-      const el = this.video(p.clip.id, asset);
-      const want = sourceTime(p, asset, Math.max(this.time, p.start));
+      const el = this.video(id, asset);
       if (live && this.playing) {
         if (el.paused) {
           if (Math.abs(el.currentTime - want) > 0.05) el.currentTime = want;
@@ -238,8 +241,22 @@ export class Player {
         if (Math.abs(el.currentTime - want) > 0.02 && !el.seeking) el.currentTime = want;
       }
     };
-    for (const p of active) sync(p, true);
-    if (next && !active.includes(next)) sync(next, false);
+    const clip = (p: (typeof placed)[number], live: boolean) => {
+      const asset = this.scene.asset(p.clip.assetId);
+      if (asset) sync(p.clip.id, asset, sourceTime(p, asset, Math.max(this.time, p.start)), live);
+    };
+    for (const p of active) clip(p, true);
+    if (next && !active.includes(next)) clip(next, false);
+
+    // ustki qatlamlar: hozir ko‘rinadiganlari va tez orada boshlanadiganlari
+    const shown = overlaysAt(project, this.time);
+    const soon = project.overlays.filter((o) => o.start > this.time && o.start - this.time < 1.5);
+    for (const [list, live] of [[shown, true], [soon, false]] as const) {
+      for (const o of list) {
+        const asset = o.assetId ? this.scene.asset(o.assetId) : undefined;
+        if (asset) sync(o.id, asset, overlayTime(o, asset, Math.max(this.time, o.start)), live);
+      }
+    }
 
     for (const [id, v] of this.videos) {
       if (v.used === this.tick) continue;
@@ -252,21 +269,53 @@ export class Player {
     }
   }
 
+  private picture = (id: string): Picture | null => {
+    const el = this.videos.get(id)?.el;
+    return el && el.readyState >= 2 && el.videoWidth ? { source: el, width: el.videoWidth, height: el.videoHeight } : null;
+  };
+
+  /** ko‘rish kanvasi o‘lchami */
+  get size(): Size {
+    const { width, height } = this.compositor.canvas;
+    return { width, height };
+  }
+
+  /** asosiy klip ko‘rish kadrida qayerda */
+  clipView(id: string): View | null {
+    return this.scene.clipView(id);
+  }
+
+  /** ustki element hozir ko‘rish kadrida qayerda (kanvas pikselida) */
+  itemView(id: string): View | null {
+    const item = overlaysAt(this.getProject(), this.time).find((o) => o.id === id);
+    return item ? (this.scene.itemLayout(item, this.size, this.picture)?.view ?? null) : null;
+  }
+
+  /** kanvas nuqtasidagi eng ustki element (qulflanmagan qatlamlardan) */
+  itemAt(x: number, y: number): string | null {
+    const project = this.getProject();
+    const locked = new Set(project.layers.filter((l) => l.locked).map((l) => l.id));
+    return overlaysAt(project, this.time).findLast((o) => {
+      if (locked.has(o.layerId)) return false;
+      const layout = this.scene.itemLayout(o, this.size, this.picture);
+      return !!layout && hits(this.size, layout.view, x, y);
+    })?.id ?? null;
+  }
+
   private render(force: boolean) {
     // video hali tayyor bo‘lmasa, oldingi kadr ekranda qoladi
-    const waiting = clipsAt(this.scene.placed, this.time).some((p) => {
-      const asset = this.scene.asset(p.clip.assetId);
-      if (asset?.kind !== 'video') return false;
-      const el = this.videos.get(p.clip.id)?.el;
+    const loading = (id: string, assetId: string | null) => {
+      if (!assetId || this.scene.asset(assetId)?.kind !== 'video') return false;
+      const el = this.videos.get(id)?.el;
       return !!el && !el.error && (el.readyState < 2 || (!this.playing && el.seeking));
-    });
+    };
+    const waiting = clipsAt(this.scene.placed, this.time).some((p) => loading(p.clip.id, p.clip.assetId))
+      || overlaysAt(this.getProject(), this.time).some((o) => loading(o.id, o.assetId));
     if (waiting && !force) return;
     this.dirty = false;
     this.talker.info = '';
-    this.scene.draw(this.compositor, this.time, (p) => {
-      const el = this.videos.get(p.clip.id)?.el;
-      return el && el.readyState >= 2 && el.videoWidth ? { source: el, width: el.videoWidth, height: el.videoHeight } : null;
-    });
+    this.scene.draw(this.compositor, this.time, this.picture);
+    this.onFrame();
     this.onDebug(this.talker.debug ? this.talker.info || 'Kursor ostida gapiradigan rasm yo‘q' : '');
   }
 }

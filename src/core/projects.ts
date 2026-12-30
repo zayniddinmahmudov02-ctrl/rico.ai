@@ -20,7 +20,7 @@ const ACTIVE = 'active';
 const LEGACY = 'current';
 
 /** Hech narsa qo‘shilmagan loyiha ro‘yxatga tushmaydi. */
-export const hasContent = (p: Project) => !!(p.assets.length || p.titles.length || p.cues.length || p.script.text.trim());
+export const hasContent = (p: Project) => !!(p.assets.length || p.overlays?.length || p.titles.length || p.cues.length || p.script.text.trim());
 
 /** yangilari oldinda */
 export async function listProjects(): Promise<SavedProject[]> {

@@ -7,18 +7,23 @@ import {
   openElsewhere, putProject, setActive, usedFiles, type SavedProject,
 } from '../core/projects';
 import { Store } from '../core/store';
-import { clipsAt, duration, place } from '../core/timeline';
+import { edgesOf } from '../core/ops';
+import { pruneLayers } from '../core/layers';
+import { clipsAt, duration, place, toFrame } from '../core/timeline';
 import { emptyProject, uid, type Asset, type Project } from '../core/types';
 import { addAsset } from '../features/edit';
 import { autoFace, faceWarnings } from '../face/face';
 import { Media } from '../media/library';
 import { Player } from '../player/player';
 import { FPS, outputSize } from '../render/scene';
-import { deleteSelected, splitSelected } from './actions';
+import {
+  copySelected, deleteSelected, duplicateSelected, mergeSelected, paste, splitSelected, trimSelected,
+} from './actions';
 import { ClipPanel } from './clipPanel';
 import type { Ctx, Panel, Report, Selection } from './context';
 import { aboutDialog, exportDialog, runJob } from './dialogs';
 import { button, clock, download } from './dom';
+import { setupGizmo } from './gizmo';
 import { MediaPanel } from './mediaPanel';
 import { ProjectPanel } from './projectPanel';
 import { projectsDialog } from './projectsDialog';
@@ -56,6 +61,8 @@ export class App implements Ctx {
   private refreshQueued = false;
   private shownClip = '';
   private guides = setupGuides();
+  /** ko‘rish oynasidagi element ramkasi */
+  private gizmo: () => void = () => {};
   /** saqlangan loyiha o‘qib bo‘lingach */
   readonly ready: Promise<void>;
 
@@ -86,6 +93,8 @@ export class App implements Ctx {
       this.followPlayhead();
     };
     this.player.onState = () => ($('#play').textContent = this.player.playing ? '❚❚' : '▶');
+    this.gizmo = setupGizmo(this, $('#screen'), $<HTMLCanvasElement>('#preview'));
+    this.player.onFrame = () => this.gizmo();
     this.media.onDecoded = () => {
       this.queueRefresh();
       // og‘iz harakati dekodlangan ovozdan hisoblanadi
@@ -140,6 +149,7 @@ export class App implements Ctx {
     this.timeline.update();
     this.updateHeader();
     this.updateClock();
+    this.gizmo();
   }
 
   private queueRefresh() {
@@ -156,7 +166,8 @@ export class App implements Ctx {
     $<HTMLButtonElement>('#undo').disabled = !this.store.canUndo;
     $<HTMLButtonElement>('#redo').disabled = !this.store.canRedo;
     $<HTMLSelectElement>('#aspectQuick').value = project.aspect;
-    $('#empty').hidden = project.clips.length > 0;
+    $('#empty').hidden = project.clips.length > 0 || project.overlays.length > 0;
+    $('#snap').setAttribute('aria-pressed', String(this.timeline.snapping));
     const { width, height } = outputSize(project.aspect, 540);
     $('#screen').style.aspectRatio = `${width} / ${height}`;
     this.guides(project.aspect === '9:16');
@@ -175,14 +186,31 @@ export class App implements Ctx {
     $('#clock').textContent = `${clock(this.player.time)} / ${clock(this.player.duration)}`;
   }
 
+  private toggleSnap() {
+    this.timeline.toggleSnap();
+    this.updateHeader();
+    this.toast(this.timeline.snapping ? 'Magnit yoqildi' : 'Magnit o‘chirildi');
+  }
+
+  /** kursorni oldingi (−1) yoki keyingi (+1) element chegarasiga o‘tkazadi */
+  private jump(direction: 1 | -1) {
+    const now = this.player.time;
+    const edges = edgesOf(this.store.project).sort((a, b) => a - b);
+    const next = direction > 0 ? edges.find((t) => t > now + 0.5 / FPS) : edges.findLast((t) => t < now - 0.5 / FPS);
+    this.player.seek(next ?? (direction > 0 ? duration(this.store.project) : 0));
+  }
+
   // ---------- Holat ----------
 
   private changed(committed: boolean) {
     // ovozga ta’sir qiladigan narsa o‘zgarsagina miks qayta tuziladi
-    const { clips, audio, mix, motionEdit, cues, titles } = this.store.project;
+    const { clips, audio, mix, motionEdit, cues, titles, overlays, layers, tracks } = this.store.project;
     // motion ovoz effektlari subtitr va yozuv vaqtlariga ham bog‘liq
     const effects = motionEdit ? [motionEdit.style, cues, titles.map((t) => [t.start, !t.text.trim()])] : null;
-    const key = committed ? JSON.stringify([clips.map((c) => [c.assetId, c.in, c.duration, c.volume, c.transition]), audio, mix, effects]) : this.audioKey;
+    const stacked = [overlays.map((o) => [o.assetId, o.layerId, o.start, o.duration, o.in, o.volume]), layers.map((l) => [l.id, !!l.hidden]),
+      [tracks.main?.hidden, tracks.voice?.hidden, tracks.music?.hidden]];
+    const key = committed
+      ? JSON.stringify([clips.map((c) => [c.assetId, c.in, c.duration, c.volume, c.transition]), audio, mix, effects, stacked]) : this.audioKey;
     this.player.invalidate(key !== this.audioKey);
     this.audioKey = key;
     this.pruneSelection();
@@ -199,8 +227,8 @@ export class App implements Ctx {
   private pruneSelection() {
     const s = this.selection;
     if (!s) return;
-    const { clips, audio, cues, titles } = this.store.project;
-    const list = { clip: clips, audio, cue: cues, title: titles }[s.kind];
+    const { clips, audio, cues, titles, overlays } = this.store.project;
+    const list = { clip: clips, audio, cue: cues, title: titles, overlay: overlays }[s.kind];
     if (!list.some((x) => x.id === s.id)) this.selection = null;
   }
 
@@ -212,6 +240,7 @@ export class App implements Ctx {
   select(selection: Selection | null) {
     const same = selection?.id === this.selection?.id;
     this.selection = selection;
+    this.gizmo();
     if (selection && !same) {
       const target = this.open.right;
       if (selection.kind === 'title') this.show('titles');
@@ -366,6 +395,9 @@ export class App implements Ctx {
     const has = new Set(project.assets.map((a) => a.id));
     project.clips = project.clips.filter((c) => has.has(c.assetId));
     project.audio = project.audio.filter((a) => has.has(a.assetId));
+    project.overlays = project.overlays.filter((o) => !o.assetId || has.has(o.assetId));
+    pruneLayers(project);
+    project.canvas = { ...emptyProject().canvas, ...project.canvas };
     if (!(await this.save())) return false;
     // ochishning o‘zi yozuvni qayta yozmaydi; fayli topilmagan loyiha tahrirlanmaguncha butun turadi
     let saved = '';
@@ -524,6 +556,11 @@ export class App implements Ctx {
     $('#toStart').addEventListener('click', () => this.player.seek(0));
     $('#split').addEventListener('click', () => splitSelected(this));
     $('#delete').addEventListener('click', () => deleteSelected(this));
+    $('#trimStart').addEventListener('click', () => trimSelected(this, 'start'));
+    $('#trimEnd').addEventListener('click', () => trimSelected(this, 'end'));
+    $('#duplicate').addEventListener('click', () => duplicateSelected(this));
+    $('#merge').addEventListener('click', () => mergeSelected(this));
+    $('#snap').addEventListener('click', () => this.toggleSnap());
     $('#zoomIn').addEventListener('click', () => this.timeline.zoom(1.4));
     $('#zoomOut').addEventListener('click', () => this.timeline.zoom(1 / 1.4));
     $('#zoomFit').addEventListener('click', () => this.timeline.fit());
@@ -576,17 +613,31 @@ export class App implements Ctx {
     // ro‘yxatda fokus bo‘lsa, faqat Ctrl birikmalari ushlanadi
     if (target.matches('select') && !mod) return;
     const step = e.shiftKey ? 1 : 1 / FPS;
+    // kursor doim kadr chegarasiga tushadi
+    const move = (by: number) => this.player.seek(toFrame(this.player.time) + by);
     let action: (() => void) | null = null;
     if (mod && e.code === 'KeyZ') action = () => (e.shiftKey ? this.store.redo() : this.store.undo());
     else if (mod && e.code === 'KeyY') action = () => this.store.redo();
     else if (mod && e.code === 'KeyS') action = () => this.saveFile();
+    // belgilangan matn bo‘lsa, brauzerning o‘z nusxalashi ishlaydi
+    else if (mod && e.code === 'KeyC' && this.selection && !window.getSelection()?.toString()) action = () => void copySelected(this);
+    else if (mod && e.code === 'KeyV') action = () => void paste(this);
+    else if (mod && e.code === 'KeyD') action = () => duplicateSelected(this);
     else if (mod) return;
     else if (e.code === 'Space') action = () => void this.player.toggle();
     else if (e.code === 'KeyS') action = () => splitSelected(this);
+    else if (e.code === 'BracketLeft') action = () => trimSelected(this, 'start');
+    else if (e.code === 'BracketRight') action = () => trimSelected(this, 'end');
+    else if (e.code === 'KeyJ') action = () => mergeSelected(this);
+    else if (e.code === 'KeyN') action = () => this.toggleSnap();
+    else if (e.code === 'Equal' || e.code === 'NumpadAdd') action = () => this.timeline.zoom(1.4);
+    else if (e.code === 'Minus' || e.code === 'NumpadSubtract') action = () => this.timeline.zoom(1 / 1.4);
     else if (e.code === 'Delete' || e.code === 'Backspace') action = () => deleteSelected(this);
     else if (target.matches('input[type="range"]')) return;
-    else if (e.code === 'ArrowLeft') action = () => this.player.seek(this.player.time - step);
-    else if (e.code === 'ArrowRight') action = () => this.player.seek(this.player.time + step);
+    else if (e.code === 'ArrowLeft') action = () => move(-step);
+    else if (e.code === 'ArrowRight') action = () => move(step);
+    else if (e.code === 'ArrowUp') action = () => this.jump(-1);
+    else if (e.code === 'ArrowDown') action = () => this.jump(1);
     else if (e.code === 'Home') action = () => this.player.seek(0);
     else if (e.code === 'End') action = () => this.player.seek(duration(this.store.project));
     else if (e.code === 'Escape') action = () => this.select(null);

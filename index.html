@@ -31,6 +31,7 @@
         <option value="9:16">9:16</option>
         <option value="16:9">16:9</option>
         <option value="1:1">1:1</option>
+        <option value="4:5">4:5</option>
       </select>
       <button type="button" id="install" hidden title="Kompyuterga ilova sifatida o‘rnatish" aria-label="O‘rnatish">⊕<span class="label"> O‘rnatish</span></button>
       <button type="button" id="about" aria-label="Haqida"><span class="label">Haqida</span><span class="narrow-only">ⓘ</span></button>
@@ -60,8 +61,13 @@
         <span id="clock">0:00.0 / 0:00.0</span>
         <span class="grow"></span>
         <button type="button" id="split" title="Bo‘lish (S)" aria-label="Bo‘lish">✂<span class="label"> Bo‘lish</span></button>
+        <button type="button" id="trimStart" class="extra" title="Kursordan oldingisini kesish ([)" aria-label="Kursordan oldingisini kesish">⇥</button>
+        <button type="button" id="trimEnd" class="extra" title="Kursordan keyingisini kesish (])" aria-label="Kursordan keyingisini kesish">⇤</button>
+        <button type="button" id="duplicate" class="extra" title="Nusxalash (Ctrl+D)" aria-label="Nusxalash">⧉</button>
+        <button type="button" id="merge" class="extra" title="Bo‘laklarni birlashtirish (J)" aria-label="Birlashtirish">⛓</button>
         <button type="button" id="delete" title="O‘chirish (Delete)">🗑</button>
         <span class="sep"></span>
+        <button type="button" id="snap" title="Magnit: chetlar bir-biriga yopishadi (N)" aria-label="Magnit" aria-pressed="true">🧲</button>
         <button type="button" id="zoomOut" title="Uzoqlashtirish">−</button>
         <button type="button" id="zoomFit" title="Hammasi ko‘rinsin">↔</button>
         <button type="button" id="zoomIn" title="Yaqinlashtirish">+</button>

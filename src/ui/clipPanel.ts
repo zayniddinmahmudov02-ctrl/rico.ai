@@ -1,13 +1,20 @@
-/** «Klip» bo‘limi: tanlangan klip, ovoz yoki subtitr sozlamalari. */
+/** «Klip» bo‘limi: tanlangan klip, ustki element, ovoz yoki subtitr sozlamalari. */
+import { removeOverlay, shiftLayer } from '../core/layers';
 import { moveClip, place, placeCues, removeClip, setAudioRole } from '../core/timeline';
-import type { Asset, AudioClip, Clip, EmotionId, Mood, MotionType, TransitionType } from '../core/types';
+import {
+  defaultTransform, type Asset, type AudioClip, type Clip, type EmotionId, type Mood, type MotionType,
+  type Overlay, type TransitionType, type Transform,
+} from '../core/types';
 import { EMOTIONS } from '../face/emotions';
 import { timelineMoods, type TimedMood } from '../talk/mood';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
-import { splitSelected } from './actions';
+import { duplicateSelected, mergeSelected, splitSelected } from './actions';
 import { retimeCue } from '../features/captions';
 import { autoFace, faceWarnings, hasFace, manualFace, talkingClips, talks, voicedClips } from '../face/face';
+import { outputSize } from '../render/scene';
+import { sticker, STICKER_WIDTH } from '../render/stickers';
+import { CROP_MAX, type Size } from '../render/transform';
 import { faceThumb, markFace } from './faces';
 
 export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] = [
@@ -17,9 +24,18 @@ export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] 
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const seconds = (v: number) => `${v.toFixed(1)} s`;
+const degrees = (v: number) => `${Math.round(v)}°`;
+/** −180…180 oralig‘iga keltiradi */
+const wrapAngle = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
+
+const CROPS: readonly (readonly [string, string])[] = [
+  ['', 'Tanlang…'], ['0', 'Qirqilmagan'], ['1', '1:1'], ['0.8', '4:5'], ['0.5625', '9:16'], ['1.7778', '16:9'],
+];
 
 export class ClipPanel implements Panel {
   element = h('div', { class: 'panel-body' });
+  /** «Kadr» bo‘limi qayta chizilganda ham ochiq qoladi */
+  private frameOpen = false;
 
   constructor(private ctx: Ctx) {}
 
@@ -34,13 +50,18 @@ export class ClipPanel implements Panel {
     } else if (s?.kind === 'audio') {
       const item = project.audio.find((a) => a.id === s.id);
       if (item) content = this.audio(item);
+    } else if (s?.kind === 'overlay') {
+      const item = project.overlays.find((o) => o.id === s.id);
+      if (item) content = this.overlay(item);
     } else if (s?.kind === 'cue') content = this.cue(s.id);
     else if (s?.kind === 'title') content = [h('p', { class: 'hint' }, 'Yozuv chapdagi «Yozuv» bo‘limida tahrirlanadi.')];
     this.element.replaceChildren(...(content ?? [
-      h('p', { class: 'hint' }, 'Vaqt chizig‘ida klip, musiqa yoki subtitrni tanlang.'),
+      h('p', { class: 'hint' }, 'Vaqt chizig‘ida klip, stiker, musiqa yoki subtitrni tanlang.'),
       h('dl', { class: 'keys' },
-        ...[['Probel', 'ijro / to‘xtatish'], ['S', 'klipni bo‘lish'], ['Delete', 'o‘chirish'],
-          ['← →', 'bitta kadr (Shift — 1 s)'], ['Ctrl+Z / Ctrl+Y', 'bekor qilish / qaytarish']]
+        ...[['Probel', 'ijro / to‘xtatish'], ['S', 'bo‘lish'], ['[ / ]', 'kursorgacha kesish (oldi / keti)'], ['J', 'birlashtirish'],
+          ['Ctrl+C / V / D', 'nusxa olish / qo‘yish / nusxalash'], ['Delete', 'o‘chirish'], ['N', 'magnit'],
+          ['← →', 'bitta kadr (Shift — 1 s)'], ['↑ ↓', 'oldingi / keyingi chegara'], ['+ / −', 'yaqinlashtirish'],
+          ['Ctrl+Z / Ctrl+Y', 'bekor qilish / qaytarish']]
           .flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     ]).filter((n): n is Node => !!n));
   }
@@ -76,6 +97,7 @@ export class ClipPanel implements Panel {
       }) : null,
       field('Kadrga moslash', select([['auto', 'Avtomatik'], ['cover', 'Kadrni to‘ldirish'], ['contain', 'To‘liq, xira fon']], clip.fit,
         (v) => set(() => (clip.fit = v)), { id: 'fit' })),
+      this.frameSection(clip, asset),
       field('Harakat', select<MotionType>([['none', 'Yo‘q'], ['zoomIn', 'Sekin yaqinlashish'], ['zoomOut', 'Sekin uzoqlashish']], clip.motion,
         (v) => set(() => (clip.motion = v)), { id: 'motion', disabled: talking })),
       talking ? h('p', { class: 'hint' }, 'Gapiruvchi rasmda butun video bo‘ylab bitta sekin zoom (1,00 → 1,05) ishlaydi.') : null,
@@ -92,9 +114,128 @@ export class ClipPanel implements Panel {
         button('✂ Bo‘lish', () => splitSelected(this.ctx), { title: 'S' }),
         button('◀ Oldinga', () => set(() => moveClip(project, clip.id, index - 1)), { disabled: index === 0 }),
         button('Keyinga ▶', () => set(() => moveClip(project, clip.id, index + 1)), { disabled: index === project.clips.length - 1 })),
+      this.copies(),
       button('🗑 Klipni o‘chirish', () => {
         this.ctx.select(null);
         store.update((p) => removeClip(p, clip.id));
+      }, { class: 'wide danger' }),
+    ];
+  }
+
+  private copies(): Node {
+    return h('div', { class: 'row' },
+      button('⧉ Nusxalash', () => duplicateSelected(this.ctx), { title: 'Ctrl+D', id: 'clipDuplicate' }),
+      button('⛓ Birlashtirish', () => mergeSelected(this.ctx), { title: 'J — bo‘lingan bo‘laklarni qo‘shish', id: 'clipMerge' }));
+  }
+
+  private frameSection(clip: Clip, asset: Asset): Node {
+    const { project } = this.ctx.store;
+    // foni almashtirilgan rasm kadr o‘lchamida chiziladi
+    const composed = !!project.backdrop && !!this.ctx.media.get(asset.id)?.cut;
+    const size = composed ? outputSize(project.aspect, 540) : asset;
+    const details = h('details', { class: 'frame', open: this.frameOpen },
+      h('summary', {}, 'Kadr: o‘lcham, burish, qirqish'), ...this.frame(clip, size, false));
+    details.addEventListener('toggle', () => (this.frameOpen = details.open));
+    return details;
+  }
+
+  /** joylashuv, o‘lcham, burish, ko‘zgu va qirqish — asosiy klip va ustki element uchun */
+  private frame(owner: { transform?: Transform }, size: Size, item: boolean): Node[] {
+    const { store } = this.ctx;
+    const base = item ? 0.5 : 1;
+    const now = owner.transform ?? defaultTransform(base);
+    // asosiy klipda sozlama faqat o‘zgartirilganda yoziladi
+    const own = () => (owner.transform ??= defaultTransform(base));
+    const set = (change: (t: Transform) => void) => {
+      change(own());
+      store.commit();
+    };
+    const num = (
+      id: string, label: string, value: number, min: number, max: number, step: number,
+      format: (v: number) => string, apply: (t: Transform, v: number) => void, reset: number,
+    ) => {
+      const node = slider(label, value, {
+        min, max, step, format, reset,
+        input: (v) => { apply(own(), v); this.live(); }, change: this.done,
+      });
+      node.querySelector('input')!.id = id;
+      return node;
+    };
+    const toggle = (label: string, key: 'flipH' | 'flipV', title: string) => button(label, () => set((t) => (t[key] = !t[key])), {
+      class: now[key] ? 'on' : '', title, 'aria-pressed': String(now[key]), id: key,
+    });
+    const cropTo = (value: string) => set((t) => {
+      const target = Number(value);
+      if (!value) return;
+      if (!target) return void (t.crop = { l: 0, t: 0, r: 0, b: 0 });
+      // qirqish manbada bajariladi: yonboshlagan tasvirda nisbat teskari olinadi
+      const sideways = Math.abs(wrapAngle(t.rotation)) === 90;
+      const ratio = (sideways ? 1 / target : target) / (size.width / size.height);
+      const side = ratio < 1 ? (1 - ratio) / 2 : 0;
+      const top = ratio > 1 ? (1 - 1 / ratio) / 2 : 0;
+      t.crop = { l: Math.min(CROP_MAX, side), r: Math.min(CROP_MAX, side), t: Math.min(CROP_MAX, top), b: Math.min(CROP_MAX, top) };
+    });
+    const edge = (key: keyof Transform['crop'], label: string) =>
+      num(`crop-${key}`, label, now.crop[key], 0, CROP_MAX, 0.005, percent, (t, v) => (t.crop = { ...t.crop, [key]: v }), 0);
+
+    return [
+      num('scale', item ? 'Kengligi' : 'O‘lcham', now.scale, item ? 0.05 : 0.2, item ? 2 : 4, 0.01, percent, (t, v) => (t.scale = v), base),
+      num('posX', 'Chapga — o‘ngga', now.x, -1, 1, 0.005, percent, (t, v) => (t.x = v), 0),
+      num('posY', 'Yuqoriga — pastga', now.y, -1, 1, 0.005, percent, (t, v) => (t.y = v), 0),
+      num('rotation', 'Burish', now.rotation, -180, 180, 1, degrees, (t, v) => (t.rotation = v), 0),
+      h('div', { class: 'row' },
+        button('⟳ 90°', () => set((t) => (t.rotation = wrapAngle(t.rotation + 90))), { id: 'rotate90' }),
+        toggle('⇋ Ko‘zgu', 'flipH', 'Chap va o‘ng almashadi'),
+        toggle('⇅ Ag‘darish', 'flipV', 'Ust va past almashadi')),
+      field('Qirqish nisbati', select(CROPS, '', cropTo, { id: 'cropRatio' })),
+      edge('l', 'Chapdan qirqish'),
+      edge('r', 'O‘ngdan qirqish'),
+      edge('t', 'Yuqoridan qirqish'),
+      edge('b', 'Pastdan qirqish'),
+      button('↺ Kadrni asliga qaytarish', () => {
+        owner.transform = item ? defaultTransform(base) : undefined;
+        store.commit();
+      }, { class: 'wide', id: 'resetFrame' }),
+    ];
+  }
+
+  private overlay(item: Overlay): (Node | null)[] {
+    const { store } = this.ctx;
+    const { project } = store;
+    const asset = item.assetId ? project.assets.find((a) => a.id === item.assetId) : undefined;
+    const mark = item.sticker ? sticker(item.sticker) : undefined;
+    const video = asset?.kind === 'video';
+    const level = project.layers.findIndex((l) => l.id === item.layerId);
+    const next = Math.min(...project.overlays
+      .filter((o) => o !== item && o.layerId === item.layerId && o.start >= item.start)
+      .map((o) => o.start), Infinity);
+    const size = asset ?? { width: STICKER_WIDTH, height: mark?.height ?? STICKER_WIDTH };
+    const shift = (delta: 1 | -1) => store.update((p) => shiftLayer(p, item.layerId, delta));
+    return [
+      h('h3', {}, mark ? `Stiker: ${mark.label}` : (asset?.name ?? '—')),
+      h('p', { class: 'hint' }, `${level + 1}-qatlam. Ko‘rish oynasida sudrab joylashtiring, burchagidan kattalashtiring.`),
+      video ? h('p', { class: 'hint' }, `${item.start.toFixed(2)} – ${(item.start + item.duration).toFixed(2)} s`)
+        : slider('Davomiylik', item.duration, {
+          min: 0.2, max: Math.max(0.2, Math.min(next - item.start, Math.max(15, Math.ceil(item.duration)))), step: 0.1, format: seconds,
+          input: (v) => { item.duration = v; this.live(); }, change: this.done,
+        }),
+      slider('Shaffofmaslik', item.opacity, {
+        min: 0.05, max: 1, step: 0.05, format: percent, reset: 1,
+        input: (v) => { item.opacity = v; this.live(); }, change: this.done,
+      }),
+      video && asset.hasAudio ? slider('Ovoz balandligi', item.volume, {
+        min: 0, max: 2, step: 0.05, format: percent, reset: 1,
+        input: (v) => { item.volume = v; this.live(); }, change: this.done,
+      }) : null,
+      ...this.frame(item, size, true),
+      h('div', { class: 'row' },
+        button('▲ Ustga', () => shift(1), { id: 'layerUp', title: 'Qatlamni yuqoriga', disabled: level >= project.layers.length - 1 }),
+        button('▼ Pastga', () => shift(-1), { id: 'layerDown', title: 'Qatlamni pastga', disabled: level <= 0 }),
+        button('✂ Bo‘lish', () => splitSelected(this.ctx), { title: 'S' })),
+      this.copies(),
+      button('🗑 O‘chirish', () => {
+        this.ctx.select(null);
+        store.update((p) => removeOverlay(p, item.id));
       }, { class: 'wide danger' }),
     ];
   }
@@ -212,6 +353,7 @@ export class ClipPanel implements Panel {
         store.commit();
       }) : null,
       button('✂ Bo‘lish', () => splitSelected(this.ctx), { class: 'wide', title: 'S' }),
+      this.copies(),
       button('🗑 O‘chirish', () => {
         this.ctx.select(null);
         store.update((p) => (p.audio = p.audio.filter((a) => a.id !== item.id)));

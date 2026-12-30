@@ -35,7 +35,7 @@ export function buildSpeech(
   placed: Placed[] = place(project.clips),
   cues: PlacedCue[] = placeCues(project, placed),
 ): Speech {
-  const items = placeAudio(project, placed).filter((a) => a.item.role === 'voice' && a.item.volume);
+  const items = project.tracks.voice?.hidden ? [] : placeAudio(project, placed).filter((a) => a.item.role === 'voice' && a.item.volume);
   const words = cues.flatMap((c) => c.words);
   const align = new Map(project.assets.map((a) => [a.id, a.align]));
   const track: Segment[] = [];

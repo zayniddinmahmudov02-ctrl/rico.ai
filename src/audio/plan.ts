@@ -1,4 +1,5 @@
 /** Loyihadan miks rejasi: qaysi ovoz qayerda, qanday balandlikda. */
+import { visibleOverlays } from '../core/layers';
 import { duration, place, placeAudio, placeCues } from '../core/timeline';
 import type { Project } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
@@ -21,8 +22,8 @@ const level = (pcm: Pcm) => {
 export async function prepareAudio(project: Project, media: Media): Promise<string[]> {
   const ids = new Set<string>();
   const assets = new Map(project.assets.map((a) => [a.id, a]));
-  for (const id of [...project.clips.map((c) => c.assetId), ...project.audio.map((a) => a.assetId)]) {
-    if (assets.get(id)?.hasAudio) ids.add(id);
+  for (const id of [...project.clips.map((c) => c.assetId), ...project.audio.map((a) => a.assetId), ...project.overlays.map((o) => o.assetId)]) {
+    if (id && assets.get(id)?.hasAudio) ids.add(id);
   }
   const failed: string[] = [];
   await Promise.all([...ids].map((id) => media.pcm(id).catch(() => failed.push(assets.get(id)!.name))));
@@ -39,7 +40,7 @@ export function buildMix(project: Project, media: Media): Mix {
 
   placed.forEach((p, i) => {
     const pcm = media.get(p.clip.assetId)?.decoded;
-    if (!pcm || !p.clip.volume) return;
+    if (!pcm || !p.clip.volume || project.tracks.main?.hidden) return;
     items.push({
       left: pcm.left, right: pcm.right,
       start: at(p.start), length: at(p.end - p.start), offset: at(p.clip.in),
@@ -53,8 +54,8 @@ export function buildMix(project: Project, media: Media): Mix {
 
   for (const a of placeAudio(project, placed)) {
     const pcm = media.get(a.item.assetId)?.decoded;
-    if (!pcm || !a.item.volume) continue;
     const music = a.item.role === 'music';
+    if (!pcm || !a.item.volume || project.tracks[music ? 'music' : 'voice']?.hidden) continue;
     items.push({
       left: pcm.left, right: pcm.right,
       start: at(a.start), length: at(a.end - a.start), offset: at(a.item.in),
@@ -62,6 +63,18 @@ export function buildMix(project: Project, media: Media): Mix {
       fadeIn: Math.max(at(a.item.fadeIn), at(0.008)),
       fadeOut: Math.max(at(a.item.fadeOut), at(0.008)),
       loop: a.item.loop, music,
+    });
+  }
+
+  // ustki qatlamdagi videolarning o‘z ovozi
+  for (const o of visibleOverlays(project)) {
+    const pcm = o.assetId ? media.get(o.assetId)?.decoded : null;
+    if (!pcm || !o.volume) continue;
+    items.push({
+      left: pcm.left, right: pcm.right,
+      start: at(o.start), length: at(o.duration), offset: at(o.in),
+      gain: o.volume * gainFor(pcm, SPEECH_DB),
+      fadeIn: at(0.008), fadeOut: at(0.008), loop: false, music: false,
     });
   }
 

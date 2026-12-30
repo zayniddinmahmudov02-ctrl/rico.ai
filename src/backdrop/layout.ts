@@ -48,6 +48,7 @@ export function coverCrop(width: number, height: number, outWidth: number, outHe
 /** personaj bo‘yi (kadr balandligi ulushida) va eng katta kengligi (kadr kengligi ulushida) */
 const FIT: Record<Aspect, { height: number; width: number }> = {
   '9:16': { height: 0.74, width: 1.1 },
+  '4:5': { height: 0.8, width: 1.02 },
   '16:9': { height: 0.86, width: 0.7 },
   '1:1': { height: 0.84, width: 0.96 },
 };

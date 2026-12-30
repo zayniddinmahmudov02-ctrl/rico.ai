@@ -16,6 +16,7 @@
     "e2e:talk": "node tests/talk.mjs",
     "e2e:features": "node tests/features.mjs",
     "e2e:motion": "node tests/motion.mjs",
+    "e2e:montaj": "node tests/montaj.mjs",
     "e2e:projects": "node tests/projects.mjs",
     "e2e:photo": "node tests/photo.mjs",
     "e2e:voice": "node tests/myvoice.mjs",

@@ -1,7 +1,32 @@
 /** Vaqt chizig‘iga fayl qo‘shish qoidalari. */
-import { defaultColor, uid, type Asset, type Clip, type Project } from '../core/types';
+import { addOverlay } from '../core/layers';
+import { duration } from '../core/timeline';
+import { defaultColor, defaultTransform, uid, type Asset, type Clip, type Project } from '../core/types';
 
 export const IMAGE_SECONDS = 4;
+/** ustki qatlamdagi rasm va stikerning dastlabki davomiyligi */
+export const ITEM_SECONDS = 3;
+
+/**
+ * Faylni yoki stikerni ustki qatlamga t vaqtidan qo‘shadi. Rasm va stiker video
+ * oxiridan oshmaydi (kamida yarim soniya joy bo‘lsa).
+ */
+export function addOverlayItem(
+  project: Project, source: { assetId: string } | { sticker: string }, t: number,
+): { kind: 'overlay'; id: string } | null {
+  const asset = 'assetId' in source ? project.assets.find((a) => a.id === source.assetId) : undefined;
+  if ('assetId' in source && asset?.kind !== 'video' && asset?.kind !== 'image') return null;
+  const video = asset?.kind === 'video';
+  const rest = duration(project) - t;
+  const length = video ? asset.duration : rest >= 0.5 ? Math.min(ITEM_SECONDS, rest) : ITEM_SECONDS;
+  const { id } = addOverlay(project, {
+    assetId: asset?.id ?? null,
+    ...('sticker' in source ? { sticker: source.sticker } : {}),
+    start: t, duration: length, in: 0, volume: 1, opacity: 1,
+    transform: defaultTransform(asset ? 0.5 : 0.3),
+  });
+  return { kind: 'overlay', id };
+}
 
 export function newClip(asset: Asset, duration?: number): Clip {
   return {

@@ -55,6 +55,34 @@ export function squawk(ctx: BaseAudioContext, out: AudioNode, at: number, length
   }
 }
 
+/**
+ * Bitta qanot qoqishi (`period` soniya): pastga zarbda havoning «pof» etishi va patlar
+ * shitiri, tepaga qaytishda sekinroq shitir. `pan`: −1 chapda … 1 o‘ngda.
+ */
+export function flap(ctx: BaseAudioContext, out: AudioNode, at: number, period: number, level: number, pan: number) {
+  const place = new StereoPannerNode(ctx, { pan });
+  place.connect(out);
+  // har bir qoqish biroz boshqacha, aks holda mashinadek eshitiladi
+  const vary = () => 0.85 + Math.random() * 0.3;
+
+  const puff = (from: number, length: number, filter: BiquadFilterNode, volume: number) => {
+    const envelope = gain(ctx, 0);
+    envelope.gain.setValueAtTime(0, from);
+    envelope.gain.linearRampToValueAtTime(volume * level * vary(), from + length * 0.3);
+    envelope.gain.exponentialRampToValueAtTime(0.001, from + length);
+    const source = noise(ctx, length);
+    source.connect(filter).connect(envelope).connect(place);
+    source.start(from);
+  };
+
+  const air = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1100 * vary(), Q: 1.2 });
+  air.frequency.setValueAtTime(air.frequency.value, at);
+  air.frequency.exponentialRampToValueAtTime(220, at + period * 0.5);
+  puff(at, period * 0.55, air, 2.4);
+  puff(at + period * 0.06, period * 0.4, bandpass(ctx, 2600 * vary(), 0.9), 1.1);
+  puff(at + period * 0.55, period * 0.35, bandpass(ctx, 4200 * vary(), 1.4), 0.5);
+}
+
 /** Shisha parchalanishi: qisqa shovqin va turli balandlikdagi jaranglar. */
 export function crash(ctx: BaseAudioContext, out: AudioNode, at: number) {
   const hiss = noise(ctx, 0.5);
@@ -101,6 +129,7 @@ export function createSound() {
       return !!ctx && ctx.state !== 'running';
     },
     unlock,
+    flap: (period: number, level: number, pan: number) => play((c, o) => flap(c, o, c.currentTime + 0.01, period, level, pan)),
     squawk: (length: number, pitch: number) => play((c, o) => squawk(c, o, c.currentTime + 0.01, length, pitch)),
     crash: () => play((c, o) => crash(c, o, c.currentTime + 0.01)),
     close: () => void setTimeout(() => void ctx?.close().catch(() => {}), 1200),

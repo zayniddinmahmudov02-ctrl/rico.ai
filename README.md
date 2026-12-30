@@ -10,8 +10,8 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 
 | Bo‘lim | Nima qiladi |
 | --- | --- |
-| Media, Klip | Video, rasm va musiqa qo‘shish. Vaqt chizig‘ida kesish, bo‘lish (`S`), sudrab tartiblash, 7 xil o‘tish, rasmga sekin yaqinlashish, ovoz balandligi. Ovozni «Nutq» yoki «Musiqa» deb belgilash va bo‘lish |
-| Loyiha | 9:16, 16:9 va 1:1 kadr, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
+| Media, Klip | Video, rasm, musiqa va stiker qo‘shish. Ko‘p qatlamli montaj (pastda batafsil), qirqish, burish, ko‘zgu, 7 xil o‘tish, rasmga sekin yaqinlashish, ovoz balandligi. Ovozni «Nutq» yoki «Musiqa» deb belgilash va bo‘lish |
+| Loyiha | 9:16, 16:9, 1:1 va 4:5 kadr, bo‘sh joyni xira nusxa yoki rang bilan to‘ldirish, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
 | Yozuv | Katta yozuv yoki narx: matn, ranglar, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
 | Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
@@ -26,6 +26,33 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
 
 Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor (`Ctrl+Z`, `Ctrl+Y`).
+
+## Montaj
+
+- **Yo‘laklar:** yozuv, subtitr, ustki qatlamlar, asosiy video, nutq va musiqa. Har yo‘lakni yashirish
+  (👁 yoki 🔊) va qulflash (🔒) mumkin. Yashirilgan yo‘lak eksportga ham tushmaydi.
+- **Qatlamlar:** Media’da fayl ustidagi **⧉** videoni yoki rasmni asosiy video ustiga qo‘yadi,
+  «Stikerlar» bo‘limi esa o‘zimiz chizgan 17 ta stikerni. Element vaqt chizig‘ida suriladi,
+  chetidan kesiladi va boshqa qatlamga sudraladi; ko‘rish oynasida sudrab joylashtiriladi,
+  burchagidan kattalashtiriladi, yashil tutqichdan buriladi.
+- **Tahrir:** bo‘lish, kursorgacha kesish, qayta birlashtirish, nusxalash, o‘chirish. Asosiy video
+  bo‘shliqsiz turadi: bo‘lak olib tashlansa, qolganlari suriladi.
+- **Kadr** («Klip» bo‘limi): o‘lcham, joy, burish, ko‘zgu va qirqish (1:1, 4:5, 9:16, 16:9 yoki har chetdan).
+- **Aniqlik:** `+` / `−` bilan kadrgacha yaqinlashadi, 🧲 magnit chetlarni bir-biriga va kursorga yopishtiradi.
+
+| Klavish | Amal |
+| --- | --- |
+| `Probel` | ijro / to‘xtatish |
+| `S` | kursorda bo‘lish |
+| `[` / `]` | kursordan oldingi / keyingi qismni kesish |
+| `J` | bo‘lingan bo‘laklarni birlashtirish |
+| `Ctrl+C`, `Ctrl+V`, `Ctrl+D` | nusxa olish, qo‘yish, nusxalash |
+| `Delete` | o‘chirish |
+| `←` `→` | bir kadr (`Shift` — 1 s) |
+| `↑` `↓` | oldingi / keyingi chegara |
+| `N` | magnit |
+| `+` `−` | yaqinlashtirish |
+| `Ctrl+Z`, `Ctrl+Y` | bekor qilish, qaytarish |
 
 ## Loyihalarim
 
@@ -180,6 +207,7 @@ npm test             # unit testlar (vitest)
 npm run e2e:talk     # gapirtirish: ko‘rish va MP4 kadrlarini tekshiradi
 node tests/tabiiy.mjs # 30 s reklama: AI ovoz, alignment, emotsiya, zoom (≈290 MB model)
 npm run e2e          # haqiqiy Chrome’da to‘liq sinov
+npm run e2e:montaj   # qatlamlar, kadr, eksport va ovoz-tasvir mosligi (REAL=video.mp4 bilan — o‘z videongizda)
 npm run e2e:features # yozuv, logo, xavfsiz zona, loyiha fayli
 npm run e2e:motion   # motion: 10 tur, ovoz effektlari, eksport
 npm run e2e:projects # «Loyihalarim»: avto saqlash, almashish, tanlab o‘chirish
@@ -222,13 +250,13 @@ chegarasi 25 MiB, bu fayl unga sig‘adi.
 
 ```
 src/
-  core/      loyiha turlari, vaqt chizig‘i hisobi, undo/redo, IndexedDB
+  core/      loyiha turlari, vaqt chizig‘i va qatlamlar hisobi, tahrir amallari, undo/redo, IndexedDB
   media/     fayllarni o‘qish (Mediabunny), ovozni dekodlash
   face/      yuzni avtomatik topish, 468 nuqtali to‘r va uni harakatlantirish, mimika
   characters/ tayyor personajlar ro‘yxati: ism, yosh, ovoz
   voice/     o‘z ovozingiz: yozish, o‘rganish, AI nutqini shu ovozga o‘tkazish
   talk/      gapirtirish: alignment, og‘iz shakllari, avtomatik emotsiya, ko‘z/bosh/qosh rejasi
-  render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr, yozuv va logo chizish
+  render/    WebGL2 kompozitor (qatlamlar, o‘tishlar, rang, LUT), joylashtirish hisobi, subtitr, yozuv, logo va stiker chizish
   audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
   motion/    «Motion»: turlar, reja, kamera, grafika, animatsiyali subtitr, ovoz effektlari
   backdrop/  «Fon»: personajni ajratish, kesish va joylashtirish, fon rasmlari

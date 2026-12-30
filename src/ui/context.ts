@@ -1,13 +1,11 @@
 /** Panellar ilovadan foydalanadigan qism. */
+import type { ItemRef } from '../core/ops';
 import type { Store } from '../core/store';
 import type { Asset } from '../core/types';
 import type { Media } from '../media/library';
 import type { Player } from '../player/player';
 
-export interface Selection {
-  kind: 'clip' | 'audio' | 'cue' | 'title';
-  id: string;
-}
+export type Selection = ItemRef;
 
 export type Report = (ratio: number | null, text: string) => void;
 

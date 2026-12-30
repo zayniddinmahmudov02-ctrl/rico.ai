@@ -3,7 +3,7 @@ import type { Aspect, Logo } from '../core/types';
 import type { Ctx, Panel } from './context';
 import { button, field, h, pickFiles, select, slider } from './dom';
 
-const ASPECTS: readonly (readonly [Aspect, string])[] = [['9:16', '9:16 — Reels, Shorts'], ['16:9', '16:9 — YouTube'], ['1:1', '1:1 — kvadrat']];
+const ASPECTS: readonly (readonly [Aspect, string])[] = [['9:16', '9:16 — Reels, Shorts'], ['16:9', '16:9 — YouTube'], ['1:1', '1:1 — kvadrat'], ['4:5', '4:5 — Instagram post']];
 
 export interface ProjectActions {
   create: () => void;
@@ -28,6 +28,9 @@ export class ProjectPanel implements Panel {
     this.element.replaceChildren(
       h('h3', {}, 'Kadr'),
       field('Nisbat', select(ASPECTS, project.aspect, (v) => store.update((p) => (p.aspect = v)), { id: 'aspect' })),
+      field('Kadrning bo‘sh joyi', select([['blur', 'Xira nusxa bilan'], ['color', 'Bitta rang bilan']], project.canvas.fill,
+        (v) => store.update((p) => (p.canvas.fill = v)), { id: 'canvasFill' })),
+      project.canvas.fill === 'color' ? field('Fon rangi', this.color()) : h('span'),
       h('h3', {}, 'Logo'),
       images.length ? field('Rasm', select(
         [['', 'Logosiz'], ...images.map((a) => [a.id, a.name] as const)], logo?.assetId ?? '',
@@ -52,6 +55,20 @@ export class ProjectPanel implements Panel {
       button('📂 Fayldan ochish', () => void pickFiles('.rico').then(([file]) => file && this.actions.open(file)), { class: 'wide', id: 'openProject' }),
       button('Yangi loyiha', this.actions.create, { class: 'wide', id: 'newProject' }),
     );
+  }
+
+  private color(): HTMLInputElement {
+    const { store } = this.ctx;
+    const input = h('input', {
+      type: 'color', id: 'canvasColor',
+      onInput: () => {
+        store.project.canvas.color = input.value;
+        store.preview();
+      },
+      onChange: () => store.commit(),
+    });
+    input.value = store.project.canvas.color;
+    return input;
   }
 
   private choose(assetId: string) {
