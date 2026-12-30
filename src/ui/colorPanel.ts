@@ -26,7 +26,7 @@ const TONE = [
 
 const BAND_COLORS = ['#e5383b', '#f77f00', '#f9c74f', '#43aa8b', '#22b8cf', '#3a6ff7', '#8b5cf6', '#e64980'];
 const CHANNELS: readonly (readonly [CurveChannel, string, string])[] = [
-  ['m', 'Umumiy', '#38d9a9'], ['r', 'Qizil', '#d6336c'], ['g', 'Yashil', '#2b8a3e'], ['b', 'Ko‘k', '#1c7ed6'],
+  ['m', 'Umumiy', '#12b886'], ['r', 'Qizil', '#d6336c'], ['g', 'Yashil', '#2b8a3e'], ['b', 'Ko‘k', '#1c7ed6'],
 ];
 const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
 

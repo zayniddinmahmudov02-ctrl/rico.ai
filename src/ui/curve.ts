@@ -42,14 +42,14 @@ export function curveEditor(o: CurveOptions): HTMLCanvasElement {
     }
     if (o.guide !== undefined) {
       g.setLineDash([4, 4]);
-      g.strokeStyle = 'rgba(56,217,169,0.6)';
+      g.strokeStyle = 'rgba(18,184,134,0.7)';
       g.beginPath();
       g.moveTo(pad, pad + (1 - o.guide) * span);
       g.lineTo(pad + span, pad + (1 - o.guide) * span);
       g.stroke();
       g.setLineDash([]);
     }
-    g.strokeStyle = o.color ?? '#38d9a9';
+    g.strokeStyle = o.color ?? '#12b886';
     g.lineWidth = 2;
     g.beginPath();
     if (o.sample) {

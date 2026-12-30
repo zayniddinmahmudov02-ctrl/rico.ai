@@ -38,7 +38,7 @@
   /* video ostida faqat kattalashtirish tugmasi, o‘ng burchakda */
   .under { position: absolute; right: 6px; bottom: 6px; z-index: 3; padding: 0; }
   .under .grow, #clockSlot { display: none; }
-  #fullscreen { width: 38px; height: 38px; padding: 0; background: rgba(14, 16, 20, 0.72); border-color: var(--line); }
+  #fullscreen { width: 38px; height: 38px; padding: 0; background: var(--float); border-color: var(--line); }
 
   #controls { display: flex; justify-content: space-between; gap: 2px; padding: 0 6px; }
   #controls .playback { order: 1; flex: 1; justify-content: space-between; gap: 2px; min-width: 0; }
@@ -56,7 +56,7 @@
   #timeline { -webkit-touch-callout: none; border-top: 1px solid var(--line); }
   .tl-labels { display: none; }
   /* kursor o‘rtada turadi, chiziq uning ostida suriladi */
-  #timeline.centered::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px rgba(0, 0, 0, 0.7); pointer-events: none; z-index: 7; }
+  #timeline.centered::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--playhead); box-shadow: var(--playhead-shadow); pointer-events: none; z-index: 7; }
   #timeline.centered .tl-playhead { display: none; }
   .tl-scroll { scrollbar-width: none; }
   .tl-ruler-space, .tl-ruler { height: 22px; }
@@ -78,11 +78,15 @@
 /* nisbat tugmasi sig‘sa, aniq o‘rtada */
 @media (min-width: 380px) and (max-width: 1023px) {
   #aspectSlot { position: absolute; left: 50%; transform: translateX(-50%); }
-  #help { margin-right: auto; }
+  #theme { margin-right: auto; }
+}
+
+/* tor ekranda nisbat tugmasi («Original») sig‘ishi uchun eksport faqat ikonka */
+@media (max-width: 389px) {
+  #export .word { display: none; }
 }
 
 @media (max-width: 359px) {
-  #export .word { display: none; }
   #top button { min-width: 36px; padding-inline: 6px; }
   #controls button { min-width: 32px; padding-inline: 3px; }
   #clockPhone #clock { font-size: 10px; }

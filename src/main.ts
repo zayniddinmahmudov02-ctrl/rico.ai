@@ -3,6 +3,7 @@ import './styles.css';
 import { setupPwa } from './pwa';
 import { runSplash } from './splash/splash';
 import { setupMobile } from './ui/mobile';
+import { setupTheme } from './ui/theme';
 import { App } from './ui/app';
 import { AudioPanel } from './ui/audioPanel';
 import { AutoPanel } from './ui/autoPanel';
@@ -19,6 +20,7 @@ import { TemplatePanel } from './ui/templatePanel';
 import { TitlePanel } from './ui/titlePanel';
 
 try {
+  setupTheme();
   /** «Ovoz tanlash»dan boshqa bo‘limlarga o‘tish */
   const voice = {
     characters: () => app.panels.reveal('script'),
