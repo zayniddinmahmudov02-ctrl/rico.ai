@@ -197,7 +197,7 @@ export interface Project {
   mix: MixSettings;
   /** «Motion» bo‘limi; yo‘q bo‘lsa — oddiy montaj */
   motionEdit?: MotionEdit | null;
-  /** `voice` — personaj id si yoki oddiy ovoz («f1», «m1») */
+  /** `voice` — personaj id si, oddiy ovoz («f1», «m1») yoki foydalanuvchining o‘z ovozi («my-…») */
   script: {
     text: string; voice: string; manner: string; dress?: Dress;
     /**

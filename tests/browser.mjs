@@ -22,7 +22,7 @@ export const fixture = (name) => join(fixtures, name);
 export const NOISE = /GPU stall|Automatic fallback to software WebGL|willReadFrequently|Created TensorFlow Lite XNNPACK|^\[warning\] [WI]\d{4} [\d:.]+ +\d+ \w+\.cc:\d+\]/;
 
 /** CHANNEL=msedge bilan Edge’da sinaladi. Doimiy profil: modellar keshi saqlanib qoladi. */
-export async function start({ port = 5299, profile = 'profile', headless = true, viewport = { width: 1366, height: 657 }, built = false } = {}) {
+export async function start({ port = 5299, profile = 'profile', headless = true, viewport = { width: 1366, height: 657 }, built = false, args = [] } = {}) {
   const server = built
     ? await preview({ root, preview: { port, strictPort: true }, logLevel: 'error' })
     // sinov paytida fayl saqlansa sahifa o‘zi qayta yuklanib ketmasin
@@ -32,7 +32,7 @@ export async function start({ port = 5299, profile = 'profile', headless = true,
   const channel = process.env.CHANNEL || 'chrome';
   const context = await chromium.launchPersistentContext(join(out, `${profile}-${channel}`), {
     channel, headless, viewport, acceptDownloads: true,
-    args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...args],
   });
   // kirish animatsiyasi sinovni sekinlatmasin
   await context.addInitScript(() => localStorage.setItem('rico.splash', 'off'));

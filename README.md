@@ -18,6 +18,8 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
 | Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutq hamda subtitrga qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh harakati |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
+| O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
+| Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 29 xil mimika |
 | Rang | Yorug‘lik, kontrast, to‘yinganlik, harorat, 7 filtr, `.cube` LUT, «Avto rang», hamma klipga qo‘llash |
 | Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
 
@@ -60,6 +62,51 @@ Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo
 
 So‘z vaqtlari ovoz balandligi va harflar soniga qarab taqsimlanadi. Gap va pauza chegaralari
 aniq chiqadi, so‘z ichidagi alohida tovushlar taxminiy.
+
+## O‘z ovozingiz bilan
+
+1. «Matn» bo‘limida **🎙 O‘z ovozim bilan** tugmasini bosing.
+2. Ekrandagi matnni oxirigacha o‘qib yozing (yoki tayyor yozuvni yuklang), ruxsat belgisini qo‘ying
+   va **Ovozimni o‘rganish** ni bosing. Birinchi safar ≈193 MB model yuklanadi.
+3. Ovoz saqlanadi va tanlanadi. **Video yaratish** endi matnni sizning ovozingizda o‘qiydi.
+   O‘z rasmingizni qo‘shsangiz, u shu ovozda gapiradi.
+
+- Matnni avval AI ovoz o‘qiydi, keyin har 20 ms bo‘lagi yozuvingizdagi eng o‘xshash tovushga
+  almashtiriladi (kNN-VC). Tembr sizniki, ohang va urg‘u esa AI ovozniki bo‘lib qoladi.
+- Bu to‘liq nusxa emas. Mustaqil ovoz tanish modelida (WeSpeaker, 1 — bir xil odam) ikki kishida
+  o‘xshashlik 0.06 → 0.63 va 0.41 → 0.70 bo‘ldi, o‘sha odamlarning o‘z yozuvlari orasida 0.96 va 0.89.
+- Yozuv qancha to‘liq va toza bo‘lsa, talaffuz shuncha aniq: yozuvda yo‘q tovush boshqasiga almashadi.
+- Ovozlar brauzerda, loyihalardan alohida saqlanadi. `.rico` fayliga qo‘shilmaydi: boshqa
+  kompyuterda ovozni qayta yozish kerak, tayyor videolardagi ovoz esa saqlanib qoladi.
+- Faqat o‘z ovozingizni yoki egasi ruxsat bergan ovozni kiriting.
+- Sinov: `npm run e2e:voice`.
+
+## Personajlar va mimika
+
+| Yosh | Ayol | Erkak |
+| --- | --- | --- |
+| 16 | Madina | Jasur |
+| 20 | Amara | Malik |
+| 25 | Dilnoza | Sardor |
+| 35 | Nigora | Bekzod |
+| 50 | Gulchehra | Rustam |
+
+1. «Matn» bo‘limida personajni tanlang va matn yozing. Video shu personajning ovozi va rasmi
+   bilan yaratiladi (sahnaga boshqa rasm tanlansa, rasm o‘sha, ovoz personajniki bo‘ladi).
+2. O‘z rasmingiz gapirsin desangiz, **O‘z rasmim** ni bosib rasm yuklang. Personajdan faqat ovoz
+   olinadi, lab harakati va mimikalar shu rasmga qo‘llanadi (sinov: `npm run e2e:photo`).
+3. **Norasmiy / Rasmiy** tugmasi kiyimni va nutq ohangini almashtiradi, vaqt chizig‘idagi
+   personaj kliplari ham yangilanadi.
+4. Mimika matn ichida beriladi: `[hayrat] Voy, qanday chiroyli!`. Yoki sahna yonidagi
+   ro‘yxatdan, yoki «Klip» → «Mimika» dan tanlanadi. Mimika ovoz ohangini ham o‘zgartiradi.
+
+- Rasmlar uydirma odamlarniki: shu kompyuterda FLUX.2 [klein] 4B (Apache-2.0) modeli bilan
+  yaratilgan, real odamlarning surati emas (`public/characters/`).
+- Ovoz modelida ikkita ovoz bor (ayol va erkak). 10 ta ovoz ulardan tovush balandligi, tembr va
+  tezlikni o‘zgartirib olinadi (`src/audio/voice.ts`), ya’ni bular 10 ta alohida odamning ovozi emas.
+- Mimika rasmni ikki o‘lchamda cho‘zib hosil qilinadi: yuz mayin o‘zgaradi, lekin ajin, chuqurcha
+  kabi yangi detallar paydo bo‘lmaydi.
+- Sinov: `node tests/characters.mjs`.
 
 ## Motion edit
 
@@ -133,7 +180,9 @@ chegarasi 25 MiB, bu fayl unga sig‘adi.
 src/
   core/      loyiha turlari, vaqt chizig‘i hisobi, undo/redo, IndexedDB
   media/     fayllarni o‘qish (Mediabunny), ovozni dekodlash
-  face/      yuzni avtomatik topish, 468 nuqtali to‘r va uni harakatlantirish
+  face/      yuzni avtomatik topish, 468 nuqtali to‘r va uni harakatlantirish, mimika
+  characters/ tayyor personajlar ro‘yxati: ism, yosh, ovoz
+  voice/     o‘z ovozingiz: yozish, o‘rganish, AI nutqini shu ovozga o‘tkazish
   talk/      gapirtirish: harflar → og‘iz shakli, ovoz tahlili; qo‘lda belgilangan yuz (portret/ dan)
   render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr, yozuv va logo chizish
   audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
@@ -154,6 +203,8 @@ portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z
   CC BY 4.0. NVIDIA `stt_uz_fastconformer_hybrid_large_pc` asosida (CC BY 4.0). Fayl versiyasi qotirilgan.
 - **Ovoz:** [islomov/gapi-uz-gapiring-v2](https://huggingface.co/islomov/gapi-uz-gapiring-v2), Edge modellari.
   “Gapiring by Gapi (https://gapi.uz), an adaptation of Kyutai Pocket TTS, CC BY 4.0”. Brauzer kodi MIT.
+- **O‘z ovozingiz:** [Failing9617/knn-vc-wavlm6-onnx](https://huggingface.co/Failing9617/knn-vc-wavlm6-onnx), MIT.
+  [kNN-VC](https://github.com/bshall/knn-vc) (Stellenbosch University) va WavLM (Microsoft) asosida. Versiya qotirilgan.
 - **Yuzni aniqlash:** MediaPipe Face Landmarker (Apache-2.0). Model va WASM `public/mediapipe/` da,
   tashqaridan yuklanmaydi. Paket 0.10.21 versiyasida qotirilgan: yangiroq versiyalar Google’ga
   foydalanish statistikasini yuboradi, yangilashdan oldin buni tekshiring.

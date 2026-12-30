@@ -1,12 +1,12 @@
-/** Ovoz o‘xshatish worker’i bilan bog‘lanish. */
+/** Ovoz almashtirish worker’i bilan bog‘lanish. Hamma ovozlar 16 kHz mono. */
 import { AiWorker } from '../ai/client';
 
-/** `parts` — 22,05 kHz mono; `source`/`target` — 256 o‘lchamli tembr vektorlari */
 export type VoiceRequest =
-  | { op: 'embed'; parts: Float32Array[] }
-  | { op: 'convert'; parts: Float32Array[]; source: Float32Array; target: Float32Array };
+  /** yozuv → tovush namunalari (kadr × 1024), bitta massivda */
+  | { op: 'learn'; parts: Float32Array[] }
+  /** har bo‘lak shu namunalar ovozida, o‘sha uzunlikda */
+  | { op: 'convert'; parts: Float32Array[]; sounds: Float32Array };
 
-/** embed: bitta vektor; convert: har bo‘lak uchun 22,05 kHz ovoz */
 export type VoiceResult = Float32Array[];
 
 export const converter = new AiWorker<VoiceRequest, VoiceResult>(

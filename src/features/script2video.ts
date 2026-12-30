@@ -1,12 +1,12 @@
 /** Matndan video: AI ovoz yozib, har sahnaga rasm yoki video tayyorlaydi. */
-import { tts } from '../ai/client';
-import { character, voiceProfile } from '../characters/catalog';
+import { character } from '../characters/catalog';
 import type { Asset, EmotionId, Mood, Project } from '../core/types';
 import { emotion, takeMoodTag } from '../face/emotions';
 import { encodeWav } from '../media/decode';
 import type { Media } from '../media/library';
 import { outputSize } from '../render/scene';
 import type { Report } from '../ui/context';
+import { speak } from '../voice/apply';
 import { characterAsset } from './characters';
 import { assemble, GENERATED, splitSentences, VOICE_RATE, type BuiltScene } from './script';
 import { normalizeForSpeech } from './uznum';
@@ -86,7 +86,7 @@ export async function createScenes(
   const find = (id: string | null | undefined) => project.assets.find((a) => a.id === id);
   const who = photo === undefined && scenes.some((s) => !find(s.assetId)) ? character(voice) : null;
   const portrait = who ? await characterAsset(project, media, who, dress) : find(photo);
-  const audio = await tts.call({ items, voice: voiceProfile(voice) }, report, signal);
+  const audio = await speak(items, voice, report, signal);
 
   const pool = sceneMedia(project);
   const backgrounds: Asset[] = [];

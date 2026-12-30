@@ -18,6 +18,7 @@
     "e2e:motion": "node tests/motion.mjs",
     "e2e:projects": "node tests/projects.mjs",
     "e2e:photo": "node tests/photo.mjs",
+    "e2e:voice": "node tests/myvoice.mjs",
     "check:prod": "node tests/prod.mjs"
   },
   "dependencies": {

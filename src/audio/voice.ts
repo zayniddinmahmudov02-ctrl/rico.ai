@@ -34,7 +34,7 @@ export function periods(x: Float32Array, rate: number): Float32Array {
   const out = new Float32Array(Math.ceil(x.length / hop));
   const score = new Float32Array(longest + 2);
   for (let f = 0; f < out.length; f++) {
-    const start = Math.max(0, Math.min(x.length - window - longest - 2, f * hop - window / 2));
+    const start = Math.max(0, Math.min(x.length - window - longest - 2, f * hop - (window >> 1)));
     let energy = 0;
     for (let i = 0; i < window; i++) energy += (x[start + i] ?? 0) ** 2;
     if (energy / window < 1e-5) continue;

@@ -1,58 +1,47 @@
-/** Yozuvdan ovozni o‘rganish va AI o‘qigan gaplarni shu ovozga o‘tkazish. */
+/** Yozuvdan ovozni o‘rganish va matnni shu ovozda o‘qish. */
+import { tts } from '../ai/client';
+import type { TtsRequest } from '../ai/protocol';
+import { voiceProfile } from '../characters/catalog';
 import { uid } from '../core/types';
 import { VOICE_RATE } from '../features/script';
 import { decodeAudio, resample, SR } from '../media/decode';
 import type { Report } from '../ui/context';
-import { baseFor, checkRecording, chunks, medianPitch, speechOnly, VC_RATE } from './audio';
+import { baseFor, checkRecording, chunks, leveled, MAX_SPEECH, medianPitch, speechOnly, VC_RATE } from './audio';
 import { converter } from './client';
-import { saveVoice, type MyVoice } from './profiles';
+import { getSounds, getVoice, isMyVoice, saveVoice, type MyVoice } from './profiles';
 
 const change = async (audio: Float32Array, from: number, to: number) => (await resample([audio], from, to))[0];
 
-/** Fayl yoki mikrofon yozuvi → 22,05 kHz mono. */
+/** Mikrofon yozuvi yoki fayl → 16 kHz mono. */
 export async function readRecording(blob: Blob): Promise<Float32Array> {
-  const pcm = await decodeAudio(blob).catch(() => {
-    throw new Error('Bu faylni o‘qib bo‘lmadi. Ovoz yozuvi (MP3, WAV, M4A, OGG) tanlang.');
+  const pcm = await decodeAudio(blob).catch((e) => {
+    console.warn(e);
+    throw new Error('Bu faylni o‘qib bo‘lmadi. Ovoz yozuvini tanlang (MP3, WAV, M4A, OGG).');
   });
-  if (!pcm) throw new Error('Faylda ovoz yo‘q.');
-  const mono = pcm.left.map((v, i) => (v + pcm.right[i]) / 2);
-  return change(mono, SR, VC_RATE);
+  if (!pcm) throw new Error('Bu faylda ovoz yo‘q.');
+  return change(pcm.left.map((v, i) => (v + pcm.right[i]) / 2), SR, VC_RATE);
 }
 
-const embed = async (audio: Float32Array, report: Report, signal: AbortSignal) =>
-  (await converter.call({ op: 'embed', parts: chunks(audio, VC_RATE, 10) }, report, signal))[0];
-
-/** `audio` — readRecording natijasi. Ovoz saqlanadi va qaytariladi. */
+/** `audio` — readRecording natijasi. O‘rganilgan ovoz saqlanadi. */
 export async function learnVoice(name: string, audio: Float32Array, report: Report, signal: AbortSignal): Promise<MyVoice> {
-  const { error } = checkRecording(audio, VC_RATE);
+  const { error } = checkRecording(audio);
   if (error) throw new Error(error);
-  report(null, 'Yozuv tahlil qilinmoqda…');
-  const speech = speechOnly(audio, VC_RATE);
-  const target = await embed(speech, report, signal);
-  signal.throwIfAborted();
-  const voice: MyVoice = { id: `my-${uid()}`, name, base: baseFor(medianPitch(speech, VC_RATE)), target, created: Date.now() };
-  await saveVoice(voice);
+  const speech = speechOnly(audio).slice(0, MAX_SPEECH * VC_RATE);
+  const [sounds] = await converter.call({ op: 'learn', parts: chunks(leveled(speech)) }, report, signal);
+  const voice: MyVoice = { id: `my-${uid()}`, name, base: baseFor(medianPitch(speech)), created: Date.now() };
+  await saveVoice(voice, sounds);
   return voice;
 }
 
-/** asosiy ovoz tembrini aniqlash uchun yetarli namuna, soniya */
-const SOURCE_SECONDS = 40;
-
-/** AI o‘qigan gaplar (24 kHz) → xuddi shu gaplar foydalanuvchi ovozida, o‘sha uzunlikda. */
-export async function toMyVoice(voice: MyVoice, sentences: Float32Array[], report: Report, signal: AbortSignal): Promise<Float32Array[]> {
-  report(null, 'Ovoz sizning ovozingizga o‘tkazilmoqda…');
-  const parts = await Promise.all(sentences.map((s) => change(s, VOICE_RATE, VC_RATE)));
-
-  // asl tembr aynan shu ishda aytilgan gaplardan olinadi: o‘qish uslubiga mos keladi
-  const sample = new Float32Array(Math.min(SOURCE_SECONDS * VC_RATE, parts.reduce((n, p) => n + p.length, 0)));
-  let at = 0;
-  for (const part of parts) {
-    sample.set(part.subarray(0, sample.length - at), at);
-    at += part.length;
-    if (at >= sample.length) break;
+/** Gaplarni tanlangan ovozda o‘qiydi: personaj, oddiy AI ovoz yoki foydalanuvchining o‘z ovozi. */
+export async function speak(items: TtsRequest['items'], voiceId: string, report: Report, signal: AbortSignal): Promise<Float32Array[]> {
+  if (!isMyVoice(voiceId)) return tts.call({ items, voice: voiceProfile(voiceId) }, report, signal);
+  const [voice, sounds] = await Promise.all([getVoice(voiceId), getSounds(voiceId)]);
+  if (!voice || !sounds) {
+    throw new Error('Tanlangan ovoz bu kompyuterda yo‘q. «Ovoz» ro‘yxatidan boshqasini tanlang yoki ovozingizni qayta yozing.');
   }
-  const source = await embed(speechOnly(sample, VC_RATE), report, signal);
-
-  const converted = await converter.call({ op: 'convert', parts, source, target: voice.target }, report, signal);
-  return Promise.all(converted.map((a) => change(a, VC_RATE, VOICE_RATE)));
+  const audio = await tts.call({ items, voice: voiceProfile(voice.base) }, report, signal);
+  const parts = await Promise.all(audio.map(async (a) => leveled(await change(a, VOICE_RATE, VC_RATE))));
+  const mine = await converter.call({ op: 'convert', parts, sounds }, report, signal);
+  return Promise.all(mine.map((a) => change(a, VC_RATE, VOICE_RATE)));
 }

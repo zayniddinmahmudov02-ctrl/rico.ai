@@ -1,91 +1,79 @@
 /**
- * OpenVoice V2 (MIT): ovoz tembrini o‘rganish va nutqni shu tembrga o‘tkazish.
- * Talaffuz va ohang asl ovozdan qoladi, faqat tembr almashadi — shuning uchun tilga bog‘liq emas.
+ * kNN-VC (MIT): nutqning har 20 ms bo‘lagi foydalanuvchi yozuvidagi eng o‘xshash
+ * tovushlar bilan almashtiriladi. So‘zlar, ohang va tezlik asl nutqdan qoladi.
  */
 import type { InferenceSession } from 'onnxruntime-web';
 import { cachedFetch, download, type ModelFile } from '../ai/models';
 import { ort } from '../ai/ort';
 import { megabytes, type WorkerMessage } from '../ai/protocol';
-import { BINS, chunks, spectrogram, VC_RATE } from './audio';
+import { chunks } from './audio';
 import type { VoiceRequest, VoiceResult } from './client';
 
-/** versiya qotirilgan: muallif faylni o‘zgartirsa ham saqlangan ovozlar buzilmaydi */
-const BASE = 'https://huggingface.co/Hinotsuba/OpenVoice-ONNX-v2/resolve/74104c72661cc678d7ef1b743f05321d1756a5b4/';
-const EXTRACT: ModelFile = { url: `${BASE}tone_extract.onnx`, size: 3_364_792 };
-const CONVERT: ModelFile = { url: `${BASE}tone_color.onnx`, size: 157_196_170 };
+/** versiya qotirilgan: saqlangan ovozlar boshqa versiya bilan mos kelmasligi mumkin */
+const BASE = 'https://huggingface.co/Failing9617/knn-vc-wavlm6-onnx/resolve/8643479f1d8cd421128a17d7a9a727c39aaca098/';
+const ENCODER: ModelFile = { url: `${BASE}wavlm6_int8.onnx`, size: 127_164_734 };
+const MATCHER: ModelFile = { url: `${BASE}knn.onnx`, size: 873 };
+const VOCODER: ModelFile = { url: `${BASE}vocoder.onnx`, size: 66_135_606 };
 
-/** tasodifiylik kuchi (OpenVoice’ning tavsiya qilingan qiymati) */
-const TAU = 0.3;
-const EMBEDDING = 256;
+const SIZE = 1024;
+/** kodlovchi bitta kadr chiqarishi uchun kerak bo‘lgan eng kam namuna */
+const SHORTEST = 400;
 
 let current = 0;
-let extractor: Promise<InferenceSession> | null = null;
-let converter: Promise<InferenceSession> | null = null;
+const sessions = new Map<string, Promise<InferenceSession>>();
 
 const post = (message: WorkerMessage<VoiceResult>, transfer: Transferable[] = []) => self.postMessage(message, { transfer });
 const progress = (ratio: number | null, text: string) => post({ type: 'progress', id: current, ratio, text });
 
-async function session(file: ModelFile): Promise<InferenceSession> {
-  const graph = await cachedFetch(file.url);
-  return ort.InferenceSession.create(new Uint8Array(await graph.arrayBuffer()), {
-    executionProviders: ['wasm'], graphOptimizationLevel: 'all',
-  });
-}
-
-/** ishga tushmasa keyingi urinishda qaytadan yuklanadi */
-function once(file: ModelFile, saved: Promise<InferenceSession> | null, keep: (s: Promise<InferenceSession> | null) => void) {
-  if (saved) return saved;
-  const loading = session(file).catch((e) => {
-    keep(null);
-    throw e;
-  });
-  keep(loading);
-  return loading;
-}
-
-async function embed(parts: Float32Array[]): Promise<Float32Array> {
-  const run = await once(EXTRACT, extractor, (s) => (extractor = s));
-  const sum = new Float32Array(EMBEDDING);
-  let total = 0;
-  for (const part of parts) {
-    // juda qisqa qoldiqdan tembr aniqlanmaydi
-    if (part.length < VC_RATE && total) continue;
-    const { data, frames } = spectrogram(part);
-    const out = await run.run({ input: new ort.Tensor('float32', data, [1, frames, BINS]) });
-    const vector = out.tone_embedding.data as Float32Array;
-    for (let i = 0; i < EMBEDDING; i++) sum[i] += vector[i] * frames;
-    total += frames;
+function open({ url }: ModelFile): Promise<InferenceSession> {
+  let session = sessions.get(url);
+  if (!session) {
+    session = cachedFetch(url).then(async (r) => ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {
+      executionProviders: ['wasm'], graphOptimizationLevel: 'all',
+    }));
+    sessions.set(url, session);
+    // ishga tushmasa, keyingi urinishda qaytadan ochiladi
+    session.catch(() => sessions.delete(url));
   }
-  if (!total) throw new Error('Ovoz namunasi bo‘sh.');
-  return sum.map((v) => v / total);
+  return session;
 }
 
-async function convert(audio: Float32Array, source: Float32Array, target: Float32Array): Promise<Float32Array> {
-  const run = await once(CONVERT, converter, (s) => (converter = s));
-  const { data, frames } = spectrogram(audio);
-  // konvertor chastota bo‘yicha qatorlarni kutadi
-  const spec = new Float32Array(data.length);
-  for (let t = 0; t < frames; t++) for (let k = 0; k < BINS; k++) spec[k * frames + t] = data[t * BINS + k];
-  const tone = (v: Float32Array) => new ort.Tensor('float32', v.slice(), [1, EMBEDDING, 1]);
-  const out = await run.run({
-    audio: new ort.Tensor('float32', spec, [1, BINS, frames]),
-    audio_length: new ort.Tensor('int64', BigInt64Array.of(BigInt(frames)), [1]),
-    src_tone: tone(source),
-    dest_tone: tone(target),
-    tau: new ort.Tensor('float32', Float32Array.of(TAU), [1]),
-  });
-  return out.converted_audio.data as Float32Array;
+async function features(audio: Float32Array): Promise<Float32Array> {
+  const session = await open(ENCODER);
+  const { feats } = await session.run({ wav: new ort.Tensor('float32', audio, [1, audio.length]) });
+  return feats.data as Float32Array;
 }
 
-/** Uzun ovoz bo‘lib-bo‘lib o‘tkaziladi; uzunlik o‘zgarmaydi (subtitr vaqti saqlanadi). */
-async function convertAll(audio: Float32Array, source: Float32Array, target: Float32Array): Promise<Float32Array> {
+async function learn(parts: Float32Array[]): Promise<Float32Array> {
+  const found: Float32Array[] = [];
+  for (const [i, part] of parts.entries()) {
+    progress(i / parts.length, 'Ovozingiz o‘rganilmoqda…');
+    if (part.length >= SHORTEST) found.push(await features(part));
+  }
+  const out = new Float32Array(found.reduce((n, f) => n + f.length, 0));
+  let at = 0;
+  for (const f of found) {
+    out.set(f, at);
+    at += f.length;
+  }
+  return out;
+}
+
+/** Uzunlik o‘zgarmaydi: subtitr va og‘iz harakati vaqti saqlanadi. */
+async function convert(audio: Float32Array, sounds: Float32Array): Promise<Float32Array> {
+  const [matcher, vocoder] = await Promise.all([open(MATCHER), open(VOCODER)]);
   const out = new Float32Array(audio.length);
   let at = 0;
-  for (const part of chunks(audio, VC_RATE)) {
-    // spektrogramma uchun eng kam uzunlikdan qisqasi jimlik bo‘lib qoladi
-    if (part.length >= BINS) {
-      const converted = await convert(part, source, target);
-      out.set(converted.subarray(0, part.length), at);
+  for (const part of chunks(audio)) {
+    if (part.length >= SHORTEST) {
+      const query = await features(part);
+      const frames = query.length / SIZE;
+      const matched = await matcher.run({
+        q: new ort.Tensor('float32', query, [frames, SIZE]),
+        m: new ort.Tensor('float32', sounds, [sounds.length / SIZE, SIZE]),
+      });
+      const { wav } = await vocoder.run({ feats: new ort.Tensor('float32', matched.out.data as Float32Array, [1, frames, SIZE]) });
+      out.set((wav.data as Float32Array).subarray(0, part.length), at);
     }
     at += part.length;
   }
@@ -93,16 +81,14 @@ async function convertAll(audio: Float32Array, source: Float32Array, target: Flo
 }
 
 async function handle(request: VoiceRequest): Promise<VoiceResult> {
-  await download([EXTRACT, CONVERT], (loaded, total) =>
-    progress(loaded / total, `Ovoz o‘xshatish modeli yuklanmoqda (faqat birinchi safar): ${megabytes(loaded, total)}`));
-  if (request.op === 'embed') {
-    progress(null, 'Ovoz o‘rganilmoqda…');
-    return [await embed(request.parts)];
-  }
+  await download([ENCODER, MATCHER, VOCODER], (loaded, total) =>
+    progress(loaded / total, `Ovozni o‘rganish modeli yuklanmoqda (faqat birinchi safar): ${megabytes(loaded, total)}`));
+  progress(null, 'Ovoz modeli ishga tushirilmoqda…');
+  if (request.op === 'learn') return [await learn(request.parts)];
   const out: VoiceResult = [];
   for (const [i, part] of request.parts.entries()) {
-    progress(i / request.parts.length, `Ovoz sizning ovozingizga o‘tkazilmoqda… ${i + 1} / ${request.parts.length}`);
-    out.push(await convertAll(part, request.source, request.target));
+    progress(i / request.parts.length, `Sizning ovozingizga o‘tkazilmoqda… ${i + 1} / ${request.parts.length}`);
+    out.push(await convert(part, request.sounds));
   }
   return out;
 }

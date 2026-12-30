@@ -9,7 +9,12 @@ import { button, clock, field, h, select } from './dom';
 export function modal(title: string, ...children: (Node | string)[]): HTMLDialogElement {
   const dialog = h('dialog', {}, h('h2', {}, title), ...children);
   document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('close', () => {
+    // oyna ustida chiqqan xabar u bilan birga yo‘qolmasin (masalan, ish xato bilan tugaganda)
+    const toast = dialog.querySelector('#toast');
+    if (toast) (document.querySelector('dialog[open]') ?? document.body).append(toast);
+    dialog.remove();
+  });
   dialog.showModal();
   return dialog;
 }
@@ -131,7 +136,10 @@ export function aboutDialog() {
         ' modeli asosida o‘qitilgan (© NVIDIA, ', cc(), ').'),
       h('li', {}, h('b', {}, 'O‘zbekcha ovoz: '), link('https://huggingface.co/islomov/gapi-uz-gapiring-v2', 'Gapiring Edge v2'),
         ' — “Gapiring by Gapi (', link('https://gapi.uz', 'gapi.uz'), '), an adaptation of ',
-        link('https://huggingface.co/kyutai/pocket-tts', 'Kyutai Pocket TTS'), ', ', cc(), '”. Brauzer kodi: MIT.')),
+        link('https://huggingface.co/kyutai/pocket-tts', 'Kyutai Pocket TTS'), ', ', cc(), '”. Brauzer kodi: MIT.'),
+      h('li', {}, h('b', {}, 'O‘z ovozingiz: '), link('https://github.com/bshall/knn-vc', 'kNN-VC'),
+        ' (Stellenbosch University) va ', link('https://github.com/microsoft/unilm/tree/master/wavlm', 'WavLM'), ' (Microsoft) — MIT. Brauzer uchun: ',
+        link('https://huggingface.co/Failing9617/knn-vc-wavlm6-onnx', 'knn-vc-wavlm6-onnx'), '.')),
     h('h3', {}, 'Kutubxonalar'),
     h('ul', {},
       h('li', {}, link('https://mediabunny.dev', 'Mediabunny'), ' va @mediabunny/aac-encoder — MPL-2.0 (AAC kodlovchi ichida FFmpeg, LGPL)'),

@@ -48,7 +48,7 @@ export interface Expression {
 }
 
 export const neutral = (): Expression => ({
-  smile: 0, smirk: 0, open: 0, wide: 0, round: 0, press: 0, pout: 0,
+  smile: 0, smirk: 0, open: 0, teeth: 0, wide: 0, round: 0, press: 0, pout: 0,
   browInner: 0, browOuter: 0, knit: 0, skew: 0, eyeWide: 0, squint: 0, droop: 0, wink: 0,
   cheek: 0, nose: 0, sneer: 0, pitch: 0, yaw: 0, roll: 0, gazeX: 0, gazeY: 0, laugh: 0,
 });

@@ -6,6 +6,7 @@ import { hasFace } from '../face/face';
 import { applyDress, characterAsset, dressAssets } from '../features/characters';
 import { applyScenes, splitScenes } from '../features/script';
 import { createScenes, sceneMedia } from '../features/script2video';
+import { myVoices } from '../voice/picker';
 import { ACCEPT } from './mediaPanel';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, pickFiles, select } from './dom';
@@ -57,11 +58,13 @@ export class ScriptPanel implements Panel {
   private heading = h('h3');
   private scenes = h('div', { class: 'list' });
   private create = button('✨ Video yaratish', () => void this.generate(), { class: 'primary wide', id: 'createVideo' });
+  private mine: ReturnType<typeof myVoices>;
   /** kartochkalar va rasmlar qaysi holat uchun chizilgan */
   private drawn = '';
   private drawnPhotos = '';
 
   constructor(private ctx: Ctx) {
+    this.mine = myVoices(ctx, this.voice);
     this.text.addEventListener('input', () => {
       ctx.store.project.script.text = this.text.value;
       this.renderScenes();
@@ -79,6 +82,7 @@ export class ScriptPanel implements Panel {
       this.text,
       h('p', { class: 'hint' }, 'Mimikani matnning o‘zida almashtirish mumkin: [tabassum], [hayrat], [kulgi], [g‘amgin]…'),
       field('Ovoz', this.voice),
+      this.mine.button,
       field('O‘qish uslubi', this.manner),
       button('＋ Rasm yoki video yuklash', () => void this.upload(), { class: 'wide', id: 'sceneUpload' }),
       this.heading,
@@ -93,6 +97,7 @@ export class ScriptPanel implements Panel {
     const { script } = this.ctx.store.project;
     if (document.activeElement !== this.text && this.text.value !== script.text) this.text.value = script.text;
     this.voice.value = script.voice;
+    this.mine.sync();
     this.manner.value = script.manner;
     if (!this.manner.value) this.manner.value = MANNERS[0][0];
     this.renderPhotos();
