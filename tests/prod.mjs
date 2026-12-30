@@ -29,6 +29,30 @@ try {
   check(await page.evaluate(() => crossOriginIsolated), 'yig‘ilma: COOP/COEP ishlaydi');
   check(await page.evaluate(() => !('rico' in window)), 'sinov yordamchisi yig‘ilmaga kirmagan');
 
+  // kompyuterga o‘rnatiladigan ilova (PWA)
+  const cdp = await context.newCDPSession(page);
+  const { errors: manifestErrors, data } = await cdp.send('Page.getAppManifest');
+  const manifest = JSON.parse(data ?? '{}');
+  check(!manifestErrors.length && manifest.display === 'standalone' && manifest.file_handlers?.length === 1,
+    'manifest: alohida oyna, fayllarni ilova bilan ochish', manifestErrors.map((e) => e.message).join(' | '));
+  // oldingi sinovdan qolgan eski versiya yangisini kuttirib qo‘ymasin
+  await page.evaluate(async () => {
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    for (const key of await caches.keys()) if (key.startsWith('rico-ai-app-')) await caches.delete(key);
+  });
+  await page.reload();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForSelector('#addMedia');
+  check(await page.evaluate(() => !!navigator.serviceWorker.controller), 'service worker ilova fayllarini saqladi');
+  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  check(!installabilityErrors.length, 'Chrome/Edge ilovani o‘rnatishga ruxsat beradi',
+    installabilityErrors.map((e) => e.errorId).join(', '));
+
+  // oldingi yugurishdan qolgan loyiha bo‘lmasin
+  await page.click('#right [data-tab="project"]');
+  await page.click('#newProject');
+  await page.waitForSelector('#empty:not([hidden])');
   await choose('#addMedia', [fixture('narrator_news.mp4')]);
   await page.waitForSelector('.tl-item.clip');
 
@@ -48,6 +72,24 @@ try {
     `${((Date.now() - started) / 1000).toFixed(0)} s`);
   await shot(page, 'prod-1');
 
+  // internetsiz: ilova ham, AI modellari ham kompyuterdan ochiladi
+  await page.waitForSelector('#saved:has-text("Saqlandi")');
+  await context.setOffline(true);
+  await page.reload();
+  await page.waitForSelector('#addMedia');
+  await page.waitForSelector('.tl-item.clip');
+  const state = await page.evaluate(async () => ({
+    isolated: crossOriginIsolated,
+    // navigator.onLine sinov rejimida ishonchsiz: haqiqiy tashqi so‘rov yuboramiz
+    online: await fetch('https://huggingface.co/api/whoami', { cache: 'no-store' }).then(() => true, () => false),
+  }));
+  await shot(page, 'prod-offline');
+  check(state.isolated && !state.online, 'internetsiz ochildi (COOP/COEP saqlangan)', JSON.stringify(state));
+  await page.click('#left [data-tab="subtitles"]');
+  await page.click('#transcribe');
+  await toast('ta subtitr yozildi', 120_000);
+  check(true, 'internetsiz subtitr yozildi');
+
   await page.click('#export');
   await page.selectOption('#quality', '720');
   await page.click('#startExport');
@@ -58,13 +100,14 @@ try {
   const input = new Input({ source: new FilePathSource(path), formats: ALL_FORMATS });
   const audio = await input.getPrimaryAudioTrack();
   const codec = audio ? await audio.getCodec() : null;
-  check(codec === 'aac' && requested.some((u) => u.includes('aac-encoder')), 'AAC zaxira kodlovchisi (brauzerda AAC yo‘q holat)', String(codec));
+  check(codec === 'aac' && requested.some((u) => u.includes('aac-encoder')), 'internetsiz eksport, AAC zaxira kodlovchisi bilan', String(codec));
+  await context.setOffline(false);
   input.dispose();
 } catch (e) {
   check(false, 'sinov to‘xtadi', e.message);
   await shot(page, 'prod-xato').catch(() => {});
 } finally {
-  const real = errors.filter((e) => !/GPU stall|Automatic fallback to software WebGL|willReadFrequently/.test(e));
+  const real = errors.filter((e) => !/GPU stall|Automatic fallback to software WebGL|willReadFrequently|ERR_INTERNET_DISCONNECTED/.test(e));
   check(!real.length, 'konsolda xato yo‘q (CSP buzilishi ham)', real.slice(0, 6).join(' | '));
   await close();
 }

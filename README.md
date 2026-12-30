@@ -20,6 +20,18 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 
 Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor (`Ctrl+Z`, `Ctrl+Y`).
 
+## Kompyuterga ilova sifatida o‘rnatish
+
+Chrome yoki Edge’da saytni oching va yuqoridagi **⊕ O‘rnatish** tugmasini bosing.
+Brauzerning manzil qatoridagi o‘rnatish belgisi ham ishlaydi.
+Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo‘ladi.
+
+- **Internetsiz ishlash:** ilova fayllari kompyuterda saqlanadi (`src/sw.ts`).
+  AI modellari bir marta yuklangach, montaj, subtitr, matndan video va eksport internetsiz ishlaydi.
+- **Fayl bilan ochish:** Explorer’da video, rasm yoki ovoz fayliga o‘ng tugmani bosib
+  «Bilan ochish → Rico AI» ni tanlang. Fayl vaqt chizig‘iga qo‘shiladi.
+- **Yangilanish:** internet bo‘lsa, ilova har ochilganda yangi versiyani oladi.
+
 ## Ishga tushirish
 
 ```sh
@@ -42,6 +54,8 @@ Sayt to‘liq statik. `public/_headers` quyidagi sarlavhalarni beradi:
   Ko‘p oqimli WASM shularsiz ishlamaydi.
 - CSP: tashqariga faqat Hugging Face’ga ulanishga ruxsat bor.
 
+Joylangan manzil: https://rico-ai-video.rico-video-creator.workers.dev
+
 Workers (statik fayllar):
 
 ```sh
@@ -54,6 +68,8 @@ Pages orqali ham joylasa bo‘ladi:
 - Root directory: bo‘sh qoldiriladi (loyiha ildizi)
 - Build command: `npm run build`
 - Output directory: `dist`
+
+Vercel’da ham ishlaydi: o‘sha sarlavhalar `vercel.json` da (CSP o‘zgarsa ikkala faylni ham yangilang).
 
 Eng katta fayl `ort-wasm-simd-threaded.wasm`, 14,8 MB. Cloudflare’ning bitta fayl uchun
 chegarasi 25 MiB, bu fayl unga sig‘adi.

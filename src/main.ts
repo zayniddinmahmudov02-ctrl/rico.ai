@@ -1,5 +1,6 @@
 import '@fontsource/sora/latin-800.css';
 import './styles.css';
+import { setupPwa } from './pwa';
 import { setupMobile } from './ui/mobile';
 import { App } from './ui/app';
 import { AutoPanel } from './ui/autoPanel';
@@ -15,6 +16,7 @@ try {
     { id: 'color', label: 'Rang', side: 'right', create: (ctx) => new ColorPanel(ctx) },
   ]);
   setupMobile(app);
+  setupPwa(app);
   // avtomatik sinovlar uchun (faqat ishlab chiqish rejimida)
   if (import.meta.env.DEV) Object.assign(window, { rico: app });
 } catch (e) {

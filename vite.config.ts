@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
-import { readFileSync } from 'node:fs';
-import { defaultClientConditions, defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 
 /** Ko‘p oqimli WASM (SharedArrayBuffer) uchun kerak. */
 const isolation = {
@@ -11,7 +12,31 @@ const isolation = {
 /** Cloudflare’dagi bilan bir xil CSP preview’da ham sinaladi (manba: public/_headers). */
 const csp = /Content-Security-Policy: (.+)/.exec(readFileSync(new URL('./public/_headers', import.meta.url), 'utf8'))![1].trim();
 
+/**
+ * src/sw.ts dan dist/sw.js yasaydi va unga yig‘ilgan fayllar ro‘yxatini yozadi:
+ * o‘rnatilgan ilova internetsiz ham ochiladi.
+ */
+function serviceWorker(): Plugin {
+  let id = '';
+  return {
+    name: 'rico-service-worker',
+    apply: 'build',
+    buildStart() {
+      id = this.emitFile({ type: 'chunk', id: '/src/sw.ts', fileName: 'sw.js' });
+    },
+    generateBundle(_, bundle) {
+      const sw = bundle[this.getFileName(id)];
+      if (sw?.type !== 'chunk') throw new Error('sw.js yig‘ilmadi');
+      const publicFiles = readdirSync(new URL('./public', import.meta.url)).filter((f) => f !== '_headers');
+      const files = ['/', ...publicFiles.map((f) => `/${f}`), ...Object.keys(bundle).filter((f) => f !== sw.fileName && f !== 'index.html').map((f) => `/${f}`)];
+      const version = createHash('sha256').update(files.join()).update(readFileSync(new URL('./index.html', import.meta.url))).digest('hex').slice(0, 12);
+      sw.code = sw.code.replaceAll('__PRECACHE__', JSON.stringify(files)).replaceAll('__VERSION__', JSON.stringify(version));
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [serviceWorker()],
   resolve: {
     // onnxruntime-web: WASM yordamchi fayli alohida qoladi, aks holda oqimlar ishga tushmaydi
     conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
