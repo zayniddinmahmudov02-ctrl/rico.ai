@@ -78,9 +78,9 @@ export function flap(ctx: BaseAudioContext, out: AudioNode, at: number, period: 
   const air = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1100 * vary(), Q: 1.2 });
   air.frequency.setValueAtTime(air.frequency.value, at);
   air.frequency.exponentialRampToValueAtTime(220, at + period * 0.5);
-  puff(at, period * 0.55, air, 2.4);
-  puff(at + period * 0.06, period * 0.4, bandpass(ctx, 2600 * vary(), 0.9), 1.1);
-  puff(at + period * 0.55, period * 0.35, bandpass(ctx, 4200 * vary(), 1.4), 0.5);
+  puff(at, period * 0.55, air, 4);
+  puff(at + period * 0.06, period * 0.4, bandpass(ctx, 2600 * vary(), 0.9), 1.8);
+  puff(at + period * 0.55, period * 0.35, bandpass(ctx, 4200 * vary(), 1.4), 0.8);
 }
 
 /** Shisha parchalanishi: qisqa shovqin va turli balandlikdagi jaranglar. */

@@ -3,7 +3,7 @@
  * bosilishini kutadi; keyin qichqiradi, ekran shisha kabi parchalanadi va ostidan ilova
  * ochiladi. To‘ti logotip o‘rniga uchib boradi.
  *
- * Uchib kelish 5 soniya, har bir qanot qoqishi ovoz bilan. Tugmaning bosilishi brauzer to‘sib
+ * Uchib kelish 1 soniya, har bir qanot qoqishi ovoz bilan. Tugmaning bosilishi brauzer to‘sib
  * turgan ovozni ham ochadi, shuning uchun ovoz to‘silgan bo‘lsa tugma uchishdan oldin chiqadi.
  *
  * Qo‘nguncha bosish — tezlatadi, Enter/Probel — tugma o‘rnida, Esc — darhol yopadi.
@@ -14,14 +14,14 @@ import { createSound } from './sound';
 
 /** vaqtlar, soniyada */
 const TAKEOFF = 0.25;
-const LAND = TAKEOFF + 5;
+const LAND = TAKEOFF + 1;
 const CALL_1 = LAND + 0.25;
 const CALL_2 = LAND + 0.55;
 const CALL_END = LAND + 1;
 const SHATTER = LAND + 1.1;
 const FLIGHT = 1.15;
 /** uchib kelayotganda bir soniyadagi qanot qoqishlari */
-const BEATS = 4.2;
+const BEATS = 10;
 /** tugma bosilgach ovoz ochilishini va loyiha yuklanishini kutishning chegaralari */
 const WAIT_SOUND = 0.3;
 const WAIT_READY = 5;
@@ -159,8 +159,9 @@ function play(root: HTMLElement, ready: Promise<unknown>) {
     g.font = `800 ${size}px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
+    const shown = t + waited; // tugma uchishdan oldin kutilsa ham yozuv to‘liq chiqadi
     for (let i = 0; i < TEXT.length; i++) {
-      const p = still ? 1 : clamp((t - 0.05 - i * 0.06) / 0.4);
+      const p = still ? 1 : clamp((shown - 0.05 - i * 0.06) / 0.4);
       if (!p || TEXT[i] === ' ') continue;
       const w = g.measureText(TEXT[i]).width;
       const x = left + g.measureText(TEXT.slice(0, i)).width + w / 2;
@@ -176,7 +177,7 @@ function play(root: HTMLElement, ready: Promise<unknown>) {
       g.restore();
     }
 
-    g.globalAlpha = still ? 1 : clamp((t - 0.6) / 0.5);
+    g.globalAlpha = still ? 1 : clamp((shown - 0.6) / 0.5);
     g.font = `600 ${Math.max(12, size * 0.17)}px ${FONT}`;
     g.letterSpacing = '0.32em';
     g.fillStyle = '#c3fae8';
@@ -194,11 +195,11 @@ function play(root: HTMLElement, ready: Promise<unknown>) {
     let squash = 0;
     let near = 1; // uzoqdan kelayotganda kichikroq
     if (t < LAND) {
-      const from = { x: -200 * scale, y: height * 0.14 };
+      const from = { x: -200 * scale, y: height * 0.45 };
       const path = (k: number) => bezier(
         from,
-        { x: width * 0.22, y: -height * 0.02 },
-        { x: perch.x - size * 1.3, y: perch.y - size * 2 },
+        { x: width * 0.22, y: height * 0.22 },
+        { x: perch.x - size * 1.3, y: perch.y - size * 0.8 },
         perch,
         k,
       );
@@ -207,7 +208,7 @@ function play(root: HTMLElement, ready: Promise<unknown>) {
       // suzib-suzib uchadi; qo‘nishga yaqin chayqalish so‘nadi
       const free = 1 - clamp((p - 0.8) / 0.2);
       at = path(p);
-      at.y += (Math.sin(p * Math.PI * 3) * height * 0.07 + Math.cos(beat) * size * 0.07) * free;
+      at.y += (Math.sin(p * Math.PI * 3) * height * 0.07 + Math.cos(beat) * size * 0.025) * free;
       near = mix(0.5, 1, p);
       lean = -0.22 * Math.sin(Math.PI * p) - 0.18 * clamp((p - 0.6) / 0.4) * (1 - clamp((p - 0.92) / 0.08));
       wing = 0.12 + 0.88 * Math.cos(beat);
@@ -462,7 +463,12 @@ function play(root: HTMLElement, ready: Promise<unknown>) {
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     const perched = t >= LAND + 0.2 && t < CALL_1;
-    if (!still && t >= TAKEOFF && t < TAKEOFF + 0.1 && sound.blocked) gated = true;
+    // uchishdan oldin brauzer ovozni ochishga ulgursin; ochilmasa — tugma kutiladi
+    const starting = !still && !gated && t >= TAKEOFF && t < TAKEOFF + 0.1 && sound.blocked;
+    if (starting && waitedSound >= WAIT_SOUND) {
+      gated = true;
+      waitedSound = 0;
+    }
     const atGate = gated && t < LAND;
     waiting = (atGate || perched) && !pressed;
     invite.hidden = !waiting;
@@ -470,13 +476,13 @@ function play(root: HTMLElement, ready: Promise<unknown>) {
     const unlocking = (atGate || perched) && pressed && sound.blocked && waitedSound < WAIT_SOUND;
     const holdForApp = !loaded && !broken && t >= SHATTER && waitedReady < WAIT_READY;
     if (waiting) waited += dt;
-    else if (unlocking) waitedSound += dt;
+    else if (unlocking || (starting && !gated)) waitedSound += dt;
     else if (holdForApp) waitedReady += dt;
     else t += dt;
 
     // har bir pastga zarbda bitta pirillash — kadr kechiksa ham rasm bilan bir vaqtda
     const beat = Math.floor((t - TAKEOFF) * BEATS);
-    if (!still && !waiting && !unlocking && t >= TAKEOFF && t < LAND && beat > flapped) {
+    if (!still && !waiting && !unlocking && !(starting && !gated) && t >= TAKEOFF && t < LAND && beat > flapped) {
       flapped = beat;
       const { at } = bird(layout(), 0);
       const close = clamp((t - TAKEOFF) / (LAND - TAKEOFF));
