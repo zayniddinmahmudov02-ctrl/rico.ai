@@ -104,6 +104,8 @@ export function applyScenes(project: Project, scenes: BuiltScene[], replace: boo
       motion: media.kind === 'image' ? (i % 2 ? 'zoomOut' : 'zoomIn') : 'none',
       transition: { type: project.clips.length ? 'fade' : 'none', duration: TRANSITION },
       color: defaultColor(),
+      // yuzi belgilangan rasm darhol gapiradi
+      ...(media.face ? { talk: true } : {}),
     });
     project.audio.push({
       id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: LEAD, in: 0, duration: voice.duration,

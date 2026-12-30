@@ -2,10 +2,11 @@
 import { duration } from '../core/timeline';
 import { exportVideo } from '../export/export';
 import { outputSize } from '../render/scene';
+import { validFace } from '../talk/talker';
 import type { Ctx, Report } from './context';
 import { button, clock, field, h, select } from './dom';
 
-function modal(title: string, ...children: (Node | string)[]): HTMLDialogElement {
+export function modal(title: string, ...children: (Node | string)[]): HTMLDialogElement {
   const dialog = h('dialog', {}, h('h2', {}, title), ...children);
   document.body.append(dialog);
   dialog.addEventListener('close', () => dialog.remove());
@@ -62,6 +63,7 @@ export function exportDialog(ctx: Ctx) {
     return `${s.width}×${s.height} · 30 kadr/s · H.264 + AAC · ${clock(total)} · taxminan ${Math.ceil((total * (short === '1080' ? 8.2 : 5.2)) / 8)} MB`;
   };
   const info = h('p', { class: 'hint' }, size());
+  const unmarked = project.clips.some((c) => c.talk && !validFace(project.assets.find((a) => a.id === c.assetId)?.face));
   const view = progressView();
   view.element.hidden = true;
   const result = h('div', { class: 'result' });
@@ -76,7 +78,8 @@ export function exportDialog(ctx: Ctx) {
   const stop = button('Bekor qilish', () => abort?.abort(), { id: 'cancelExport', hidden: true });
   const close = button('Yopish', () => dialog.close(), { id: 'closeExport' });
 
-  const dialog = modal('Eksport', field('Sifat', quality), info, view.element, result, h('div', { class: 'row end' }, close, stop, start));
+  const warning = unmarked ? h('p', { class: 'warn', role: 'alert' }, '⚠ «Gapirtirish» yoqilgan klipda yuz belgilanmagan — u qimirlamaydi.') : '';
+  const dialog = modal('Eksport', field('Sifat', quality), info, warning, view.element, result, h('div', { class: 'row end' }, close, stop, start));
   dialog.addEventListener('cancel', (e) => {
     if (abort) e.preventDefault();
   });
@@ -132,7 +135,9 @@ export function aboutDialog() {
     h('h3', {}, 'Kutubxonalar'),
     h('ul', {},
       h('li', {}, link('https://mediabunny.dev', 'Mediabunny'), ' va @mediabunny/aac-encoder — MPL-2.0 (AAC kodlovchi ichida FFmpeg, LGPL)'),
-      h('li', {}, link('https://onnxruntime.ai', 'ONNX Runtime Web'), ' — MIT')),
+      h('li', {}, link('https://onnxruntime.ai', 'ONNX Runtime Web'), ' — MIT'),
+      h('li', {}, 'Gapirtirishdagi tish va til rasmlari: ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT'),
+      h('li', {}, link('https://github.com/mapbox/delaunator', 'Delaunator'), ' va ', link('https://github.com/kninnug/Constrainautor', 'Constrainautor'), ' — ISC')),
     h('div', { class: 'row end' }, button('Yopish', () => dialog.close(), { class: 'primary' })));
   dialog.classList.add('about');
 }

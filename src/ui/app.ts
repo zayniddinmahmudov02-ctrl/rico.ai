@@ -63,7 +63,17 @@ export class App implements Ctx {
       this.followPlayhead();
     };
     this.player.onState = () => ($('#play').textContent = this.player.playing ? '❚❚' : '▶');
-    this.media.onDecoded = () => this.queueRefresh();
+    this.media.onDecoded = () => {
+      this.queueRefresh();
+      // og‘iz harakati dekodlangan ovozdan hisoblanadi
+      this.player.redraw();
+    };
+    this.player.talker.onError = (message) => this.toast(message, true);
+    this.player.onDebug = (info) => {
+      const el = $('#talkDebug');
+      el.textContent = info;
+      el.hidden = !info;
+    };
     this.bind();
     this.ready = this.load();
   }

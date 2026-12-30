@@ -169,6 +169,10 @@ dialog::backdrop { background: rgba(3, 6, 12, 0.72); }
 dialog h2 { margin: 0; font-size: 17px; }
 dialog p { margin: 0; }
 dialog.about { width: min(620px, 94vw); }
+dialog.face { width: min(720px, 94vw); }
+.face-canvas { display: block; margin-inline: auto; max-width: 100%; max-height: 62vh; flex-shrink: 0; touch-action: none; cursor: crosshair; }
+.warn { margin: 0; font-size: 12px; color: var(--danger); }
+#talkDebug { position: absolute; left: 4px; right: 4px; top: 4px; margin: 0; padding: 4px 6px; font: 11px/1.35 ui-monospace, monospace; background: rgba(3, 6, 12, 0.8); color: #2fd6a4; border-radius: 6px; pointer-events: none; }
 dialog.about ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .progress progress { width: 100%; accent-color: var(--accent); }
 .result { display: grid; gap: 8px; justify-items: center; }

@@ -5,12 +5,14 @@ import {
 } from 'mediabunny';
 import { renderMix } from '../audio/mix';
 import { buildMix, prepareAudio } from '../audio/plan';
+import { loadTeeth } from '../../portret/src/mouth/teeth';
 import { clipsAt, duration } from '../core/timeline';
 import type { Asset, Project } from '../core/types';
 import { SR } from '../media/decode';
 import type { Media } from '../media/library';
 import { Compositor } from '../render/compositor';
 import { FPS, outputSize, Scene, sourceTime, type Picture } from '../render/scene';
+import { Talker, validFace } from '../talk/talker';
 
 export interface ExportOptions {
   project: Project;
@@ -88,7 +90,13 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   if (failed.length) throw new Error(`Ovozni o‘qib bo‘lmadi: ${failed.join(', ')}`);
   const mix = buildMix(project, o.media);
 
-  const scene = new Scene(project, o.media);
+  // birinchi kadrdan tish va til chizilsin
+  for (const clip of project.clips) {
+    const face = clip.talk ? project.assets.find((a) => a.id === clip.assetId)?.face : undefined;
+    if (validFace(face)) await loadTeeth(face.gender);
+  }
+  const talker = new Talker();
+  const scene = new Scene(project, o.media, talker);
   const times = new Map<string, number[]>();
   for (let i = 0; i < total; i++) {
     for (const p of clipsAt(scene.placed, i / FPS)) {
@@ -175,5 +183,6 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   } finally {
     for (const reader of readers.values()) await reader.close().catch(() => {});
     compositor.dispose();
+    talker.dispose();
   }
 }

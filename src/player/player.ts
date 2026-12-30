@@ -10,6 +10,7 @@ import { SR } from '../media/decode';
 import type { Media } from '../media/library';
 import { Compositor } from '../render/compositor';
 import { outputSize, Scene, sourceTime } from '../render/scene';
+import { Talker } from '../talk/talker';
 
 const CHUNK = 9600;          // 0,2 s
 const AHEAD = SR * 0.8;
@@ -19,6 +20,9 @@ export class Player {
   playing = false;
   onTime: () => void = () => {};
   onState: () => void = () => {};
+  /** sinov rejimi qiymatlari o‘zgarganda */
+  onDebug: (info: string) => void = () => {};
+  readonly talker = new Talker();
 
   private compositor: Compositor;
   private scene: Scene;
@@ -36,7 +40,8 @@ export class Player {
 
   constructor(canvas: HTMLCanvasElement, private getProject: () => Project, private media: Media) {
     this.compositor = new Compositor(canvas);
-    this.scene = new Scene(getProject(), media);
+    this.scene = new Scene(getProject(), media, this.talker);
+    this.talker.onReady = () => this.redraw();
     this.resize();
     const loop = () => {
       requestAnimationFrame(loop);
@@ -53,7 +58,7 @@ export class Player {
 
   /** Loyiha o‘zgardi. `audio` — ovoz rejasi ham qayta tuzilsin. */
   invalidate(audio = true) {
-    this.scene = new Scene(this.getProject(), this.media);
+    this.scene = new Scene(this.getProject(), this.media, this.talker);
     this.resize();
     this.dirty = true;
     this.time = Math.min(this.time, this.duration);
@@ -63,6 +68,12 @@ export class Player {
 
   redraw() {
     this.dirty = true;
+  }
+
+  setDebug(on: boolean) {
+    this.talker.debug = on;
+    this.talker.info = '';
+    this.redraw();
   }
 
   async play() {
@@ -234,9 +245,11 @@ export class Player {
     });
     if (waiting && !force) return;
     this.dirty = false;
+    this.talker.info = '';
     this.scene.draw(this.compositor, this.time, (p) => {
       const el = this.videos.get(p.clip.id)?.el;
       return el && el.readyState >= 2 && el.videoWidth ? { source: el, width: el.videoWidth, height: el.videoHeight } : null;
     });
+    this.onDebug(this.talker.debug ? this.talker.info || 'Kursor ostida gapiradigan rasm yo‘q' : '');
   }
 }

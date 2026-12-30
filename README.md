@@ -14,6 +14,7 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Loyiha | 9:16, 16:9 va 1:1 kadr, logo (burchak, o‘lcham, shaffoflik), yangi loyiha |
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, SRT import va eksport |
 | Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
+| Gapirtirish | Rasmdagi yuz AI ovoz va subtitrga qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh harakati. AI modeli ishlatilmaydi |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
 | Rang | Yorug‘lik, kontrast, to‘yinganlik, harorat, 7 filtr, `.cube` LUT, «Avto rang», hamma klipga qo‘llash |
 | Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
@@ -32,12 +33,23 @@ Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo
   «Bilan ochish → Rico AI» ni tanlang. Fayl vaqt chizig‘iga qo‘shiladi.
 - **Yangilanish:** internet bo‘lsa, ilova har ochilganda yangi versiyani oladi.
 
+## Rasmni gapirtirish
+
+1. Rasm qo‘shing va «Matn» bo‘limida AI ovozli video yarating (yoki ovoz va subtitr tayyor bo‘lsin).
+2. Rasm klipini tanlang → «Klip» → **Yuzni belgilash**: ikki ko‘z, ikki og‘iz burchagi, iyak.
+   Keyin lab, qosh va qovoq nuqtalarini sudrab tuzating. Nuqtalar rasm bilan saqlanadi.
+3. **Gapirtirish** yoqiladi. **Sinov rejimi** nuqtalar, joriy tovush va og‘iz ochilishini ko‘rsatadi.
+
+Og‘iz faqat «AI ovoz» yo‘lagidagi ovozga qarab ochiladi. So‘z vaqtlari ovoz balandligi va
+harflar soniga qarab taqsimlanadi, shuning uchun so‘z ichidagi moslik taxminiy.
+
 ## Ishga tushirish
 
 ```sh
 npm install
 npm run dev          # http://localhost:5273
 npm test             # unit testlar (vitest)
+npm run e2e:talk     # gapirtirish: ko‘rish va MP4 kadrlarini tekshiradi
 npm run e2e          # haqiqiy Chrome’da to‘liq sinov
 npm run e2e -- ai    # + AI modellari (birinchi safar ~290 MB yuklanadi)
 npm run build && npm run check:prod   # yig‘ilmani CSP bilan sinash
@@ -80,6 +92,7 @@ chegarasi 25 MiB, bu fayl unga sig‘adi.
 src/
   core/      loyiha turlari, vaqt chizig‘i hisobi, undo/redo, IndexedDB
   media/     fayllarni o‘qish (Mediabunny), ovozni dekodlash
+  talk/      gapirtirish: harflar → og‘iz shakli, ovoz tahlili (to‘r va chizuvchi portret/ dan)
   render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr va logo chizish
   audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
   player/    ko‘rish (ovoz soati bilan sinxron)

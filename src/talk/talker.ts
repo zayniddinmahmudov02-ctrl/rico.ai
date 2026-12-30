@@ -1,0 +1,115 @@
+/**
+ * Rasmdagi yuzni harakatlantiradi: rasm o‘lchamidagi yashirin kanvasda to‘r
+ * deformatsiyasi, ko‘z qatlamlari va Ogiz.draw bilan tish-til.
+ * To‘r va chizuvchi portret/ studiyasi bilan umumiy.
+ */
+import { IDX, GROUPS, TEMPLATE, type Pt } from '../../portret/src/face/template';
+import { prepareEyes } from '../../portret/src/gl/layers';
+import { mouthOpening, Renderer } from '../../portret/src/gl/renderer';
+import { deform } from '../../portret/src/mesh/deform';
+import { buildMesh, type Mesh } from '../../portret/src/mesh/triangulate';
+import { loadTeeth, teethSet } from '../../portret/src/mouth/teeth';
+import type { Asset, Face } from '../core/types';
+import { talkFrame, type Speech } from './speech';
+
+/** yuz atrofidagi qo‘zg‘almas halqa kattaligi */
+const RING = 1.22;
+/** bir vaqtda o‘tishda ikkita rasm kerak; WebGL kontekstlari soni cheklangan */
+const MAX_RIGS = 3;
+
+/** Nuqtalar andozaga mosmi (to‘liqmi). */
+export const validFace = (face: Face | undefined): face is Face =>
+  !!face && face.points.length === TEMPLATE.length && face.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+
+/** Ko‘zlar orasidagi masofa juda kichik bo‘lsa, to‘r qurib bo‘lmaydi. */
+export const usablePoints = (points: Pt[]) =>
+  Math.hypot(points[IDX['pupilR']].x - points[IDX['pupilL']].x, points[IDX['pupilR']].y - points[IDX['pupilL']].y) > 8;
+
+interface Rig {
+  key: string;
+  canvas: HTMLCanvasElement;
+  renderer: Renderer;
+  mesh: Mesh;
+}
+
+export class Talker {
+  /** sinov rejimi: nuqtalar va qiymatlar ko‘rsatiladi (eksportda yoqilmaydi) */
+  debug = false;
+  /** sinov rejimidagi oxirgi kadr ma’lumoti */
+  info = '';
+  /** tish rasmlari yuklangach ko‘rinish qayta chiziladi */
+  onReady: () => void = () => {};
+  onError: (message: string) => void = () => {};
+
+  private rigs = new Map<string, Rig>();
+  private marks = document.createElement('canvas');
+
+  draw(asset: Asset & { face: Face }, bitmap: ImageBitmap, speech: Speech, t: number): HTMLCanvasElement {
+    const rig = this.rig(asset, bitmap);
+    const { gender } = asset.face;
+    if (!teethSet(gender)) {
+      loadTeeth(gender).then(() => this.onReady(), (e: unknown) => this.onError(e instanceof Error ? e.message : String(e)));
+    }
+    const frame = talkFrame(speech, t);
+    const deformed = deform(rig.mesh, asset.face.points, frame.pose, frame.mouth, frame.blink, {
+      autoSmile: frame.pose.smile, breath: frame.breath,
+    });
+    rig.renderer.render(deformed, { tongue: frame.mouth.tongue, teeth: { gender, scale: 1, shift: 0 } }, { scale: 1, x: 0, y: 0 });
+    if (!this.debug) return rig.canvas;
+
+    const open = Math.max(...mouthOpening(rig.mesh, deformed.positions));
+    this.info = `t ${t.toFixed(2)} s · tovush: ${frame.sound} · balandlik ${Math.round(frame.loud * 100)}% · og‘iz ${(open * 100).toFixed(1)}%`;
+    return this.mark(rig.canvas, deformed.positions);
+  }
+
+  dispose() {
+    for (const rig of this.rigs.values()) rig.renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.rigs.clear();
+  }
+
+  private rig(asset: Asset & { face: Face }, bitmap: ImageBitmap): Rig {
+    const key = JSON.stringify(asset.face.points);
+    let rig = this.rigs.get(asset.id);
+    this.rigs.delete(asset.id);
+    if (rig?.key !== key) {
+      const source = document.createElement('canvas');
+      source.width = bitmap.width;
+      source.height = bitmap.height;
+      source.getContext('2d', { willReadFrequently: true })!.drawImage(bitmap, 0, 0);
+      const canvas = rig?.canvas ?? document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const renderer = rig?.renderer ?? new Renderer(canvas);
+      const mesh = buildMesh(asset.face.points, { width: bitmap.width, height: bitmap.height, ring: RING });
+      renderer.setImage(source);
+      renderer.setMesh(mesh, prepareEyes(source, asset.face.points));
+      rig = { key, canvas, renderer, mesh };
+    }
+    // oxirgi ishlatilgani oxirida turadi
+    this.rigs.set(asset.id, rig);
+    for (const [id, old] of this.rigs) {
+      if (this.rigs.size <= MAX_RIGS) break;
+      old.renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      this.rigs.delete(id);
+    }
+    return rig;
+  }
+
+  /** nuqtalar rasm ustiga chiziladi: yaqinlashtirish va moslash bilan birga yuradi */
+  private mark(source: HTMLCanvasElement, positions: Float32Array): HTMLCanvasElement {
+    const c = this.marks;
+    c.width = source.width;
+    c.height = source.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(source, 0, 0);
+    const radius = Math.max(2, Math.max(c.width, c.height) / 160);
+    const colors = new Map<string, string>(GROUPS.map((group) => [group.id, group.color]));
+    TEMPLATE.forEach((p, i) => {
+      g.fillStyle = colors.get(p.group)!;
+      g.beginPath();
+      g.arc(positions[i * 2], positions[i * 2 + 1], radius, 0, Math.PI * 2);
+      g.fill();
+    });
+    return c;
+  }
+}

@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 
 /** Ko‘p oqimli WASM (SharedArrayBuffer) uchun kerak. */
@@ -27,7 +27,10 @@ function serviceWorker(): Plugin {
     generateBundle(_, bundle) {
       const sw = bundle[this.getFileName(id)];
       if (sw?.type !== 'chunk') throw new Error('sw.js yig‘ilmadi');
-      const publicFiles = readdirSync(new URL('./public', import.meta.url)).filter((f) => f !== '_headers');
+      // ichki papkalar ham (assets/mouth): papka nomi ro‘yxatga tushsa, o‘rnatish to‘xtaydi
+      const publicFiles = readdirSync(new URL('./public', import.meta.url), { recursive: true, encoding: 'utf8' })
+        .filter((f) => statSync(new URL(`./public/${f.replaceAll('\\', '/')}`, import.meta.url)).isFile() && f !== '_headers')
+        .map((f) => f.replaceAll('\\', '/'));
       const files = ['/', ...publicFiles.map((f) => `/${f}`), ...Object.keys(bundle).filter((f) => f !== sw.fileName && f !== 'index.html').map((f) => `/${f}`)];
       const version = createHash('sha256').update(files.join()).update(readFileSync(new URL('./index.html', import.meta.url))).digest('hex').slice(0, 12);
       sw.code = sw.code.replaceAll('__PRECACHE__', JSON.stringify(files)).replaceAll('__VERSION__', JSON.stringify(version));

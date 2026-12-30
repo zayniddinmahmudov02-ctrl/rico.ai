@@ -1,10 +1,12 @@
 /** «Klip» bo‘limi: tanlangan klip, ovoz yoki subtitr sozlamalari. */
-import { moveClip, place, placeCues, removeClip } from '../core/timeline';
-import type { AudioClip, Clip, MotionType, TransitionType } from '../core/types';
+import { moveClip, place, placeAudio, placeCues, removeClip } from '../core/timeline';
+import type { Asset, AudioClip, Clip, MotionType, TransitionType } from '../core/types';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
 import { splitSelected } from './actions';
 import { retimeCue } from '../features/captions';
+import { validFace } from '../talk/talker';
+import { faceDialog } from './faceDialog';
 
 export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] = [
   ['none', 'Yo‘q'], ['fade', 'Eritib o‘tish'], ['black', 'Qora orqali'], ['slide', 'Yonga surish'],
@@ -57,6 +59,7 @@ export class ClipPanel implements Panel {
     };
     return [
       h('h3', {}, asset.name),
+      ...(asset.kind === 'image' ? this.talk(clip, asset) : []),
       asset.kind === 'image'
         ? slider('Davomiylik', clip.duration, {
           min: 0.5, max: Math.max(15, Math.ceil(clip.duration)), step: 0.1, format: seconds,
@@ -88,6 +91,50 @@ export class ClipPanel implements Panel {
         this.ctx.select(null);
         store.update((p) => removeClip(p, clip.id));
       }, { class: 'wide danger' }),
+    ];
+  }
+
+  private talk(clip: Clip, asset: Asset): (Node | null)[] {
+    const { store, media, player } = this.ctx;
+    const { project } = store;
+    const marked = validFace(asset.face);
+    const missing = 'Yuz belgilanmagan — rasm qimirlamaydi. «Yuzni belgilash»ni bosing.';
+
+    const mark = () => {
+      const bitmap = media.get(asset.id)?.bitmap;
+      if (!bitmap) return this.ctx.toast('Rasm topilmadi.', true);
+      player.pause();
+      faceDialog(bitmap, asset.face, (points) => store.update((p) => {
+        const target = p.assets.find((a) => a.id === asset.id);
+        if (!target) return;
+        target.face = { points, gender: target.face?.gender ?? 'erkak' };
+        // belgilangan yuz shu rasmli hamma klipda gapiradi
+        for (const c of p.clips) if (c.assetId === asset.id) c.talk = true;
+      }));
+    };
+
+    // klip vaqtida ovoz va subtitr bormi
+    const placed = place(project.clips);
+    const host = placed.find((p) => p.clip.id === clip.id)!;
+    const overlaps = (x: { start: number; end: number }) => x.start < host.end - 0.05 && x.end > host.start + 0.05;
+    const voiced = placeAudio(project, placed).some((a) => a.item.role === 'voice' && a.item.volume && overlaps(a));
+    const titled = placeCues(project, placed).some(overlaps);
+    const warning = !clip.talk ? null
+      : !marked ? missing
+        : !voiced ? 'Bu klipda AI ovoz yo‘q — og‘iz ochilmaydi, faqat ko‘z va bosh qimirlaydi.'
+          : !titled ? 'Bu klipda subtitr yo‘q — og‘iz ovozga qarab taxminiy qimirlaydi.' : null;
+
+    return [
+      checkbox('Gapirtirish', !!clip.talk, (v) => {
+        clip.talk = v;
+        store.commit();
+        if (v && !marked) this.ctx.toast(missing, true);
+      }),
+      warning ? h('p', { class: 'warn', role: 'alert' }, `⚠ ${warning}`) : null,
+      button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', mark, { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
+      marked ? field('Tish va til', select([['erkak', 'Erkak'], ['ayol', 'Ayol']], asset.face!.gender,
+        (v) => { asset.face!.gender = v; store.commit(); }, { id: 'gender' })) : null,
+      marked && clip.talk ? checkbox('Sinov rejimi', player.talker.debug, (v) => player.setDebug(v)) : null,
     ];
   }
 

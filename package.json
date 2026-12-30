@@ -13,15 +13,19 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node tests/e2e.mjs",
+    "e2e:talk": "node tests/talk.mjs",
     "check:prod": "node tests/prod.mjs"
   },
   "dependencies": {
     "@fontsource/sora": "^6.0.1",
+    "@kninnug/constrainautor": "^4.1.0",
     "@mediabunny/aac-encoder": "^1.66.8",
+    "delaunator": "^5.1.0",
     "mediabunny": "^1.66.8",
     "onnxruntime-web": "^1.31.1"
   },
   "devDependencies": {
+    "@types/delaunator": "^5.0.3",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

@@ -45,6 +45,7 @@ try {
   await page.reload();
   await page.waitForSelector('#addMedia');
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), 'service worker ilova fayllarini saqladi');
+  check(await page.evaluate(async () => !!(await caches.match('/assets/mouth/erkak/til.png'))), 'tish va til rasmlari ham saqlandi (internetsiz gapirtirish)');
   const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
   check(!installabilityErrors.length, 'Chrome/Edge ilovani o‘rnatishga ruxsat beradi',
     installabilityErrors.map((e) => e.errorId).join(', '));

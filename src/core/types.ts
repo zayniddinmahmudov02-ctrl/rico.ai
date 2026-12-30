@@ -13,6 +13,15 @@ export interface Asset {
   width: number;
   height: number;
   hasAudio: boolean;
+  /** rasmdagi yuz nuqtalari («Yuzni belgilash») */
+  face?: Face;
+}
+
+export interface Face {
+  /** rasm pikselida, yuz andozasi tartibida (portret/src/face/template.ts) */
+  points: { x: number; y: number }[];
+  /** tish va til to‘plami */
+  gender: 'erkak' | 'ayol';
 }
 
 export type FilterId = 'none' | 'kino' | 'issiq' | 'sovuq' | 'oqqora' | 'vintage' | 'yorqin' | 'mat';
@@ -47,6 +56,8 @@ export interface Clip {
   /** oldingi klipdan shu klipga o‘tish */
   transition: { type: TransitionType; duration: number };
   color: ColorSettings;
+  /** «Gapirtirish»: rasmdagi yuz AI ovoz va subtitrga qarab qimirlaydi */
+  talk?: boolean;
 }
 
 /** Musiqa yoki AI ovoz. */

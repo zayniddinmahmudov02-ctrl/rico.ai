@@ -1,7 +1,9 @@
 /** t vaqtidagi kadr rejasi. Manba tasvirlarini kim berishidan qat’i nazar bir xil. */
 import { clipsAt, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
-import type { Asset, Aspect, Project } from '../core/types';
+import type { Asset, Aspect, Clip, Project } from '../core/types';
 import type { Media } from '../media/library';
+import { buildSpeech, type Speech } from '../talk/speech';
+import { validFace, type Talker } from '../talk/talker';
 import type { Compositor, FramePlan, Layer } from './compositor';
 import { drawOverlay, overlayKey } from './overlay';
 
@@ -35,8 +37,9 @@ export class Scene {
   private assets: Map<string, Asset>;
   private overlay = new OffscreenCanvas(2, 2);
   private overlayState = { key: '', drawn: false };
+  private speech: Speech | null = null;
 
-  constructor(readonly project: Project, private media: Media) {
+  constructor(readonly project: Project, private media: Media, private talker: Talker) {
     this.placed = place(project.clips);
     this.cues = placeCues(project, this.placed);
     this.assets = new Map(project.assets.map((a) => [a.id, a]));
@@ -44,6 +47,23 @@ export class Scene {
 
   asset(id: string): Asset | undefined {
     return this.assets.get(id);
+  }
+
+  /**
+   * «Gapirtirish» yoqilgan rasmning t vaqtdagi harakatlangan nusxasi (rasm
+   * o‘lchamida). Yuz belgilanmagan bo‘lsa null — asl rasm chiziladi.
+   * Ko‘rish ham, eksport ham shu funksiyadan foydalanadi.
+   */
+  animatedImage(clip: Clip, t: number): HTMLCanvasElement | null {
+    const asset = this.assets.get(clip.assetId);
+    if (!clip.talk || asset?.kind !== 'image' || !validFace(asset.face)) return null;
+    const bitmap = this.media.get(asset.id)?.bitmap;
+    if (!bitmap) return null;
+    // ovoz hali dekodlanmagan bo‘lsa, keyingi kadrda qayta hisoblanadi
+    if (!this.speech || this.speech.pending) {
+      this.speech = buildSpeech(this.project, (id) => this.media.get(id)?.decoded, this.placed, this.cues);
+    }
+    return this.talker.draw({ ...asset, face: asset.face }, bitmap, this.speech, t);
   }
 
   /** `picture` — video kadrini beradi; rasm kutubxonadan olinadi. */
@@ -54,7 +74,8 @@ export class Scene {
       const asset = this.assets.get(p.clip.assetId);
       if (!asset) return null;
       const bitmap = asset.kind === 'image' ? this.media.get(asset.id)?.bitmap : undefined;
-      const found = bitmap ? { source: bitmap, width: bitmap.width, height: bitmap.height } : picture(p, asset);
+      // zoom, rang va o‘tishlar asl rasm o‘rniga harakatlangan nusxani oladi
+      const found = bitmap ? { source: this.animatedImage(p.clip, t) ?? bitmap, width: bitmap.width, height: bitmap.height } : picture(p, asset);
       if (!found) return null;
       const progress = Math.max(0, Math.min(1, (t - p.start) / p.clip.duration));
       const zoom = p.clip.motion === 'zoomIn' ? 1 + 0.14 * progress : p.clip.motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
