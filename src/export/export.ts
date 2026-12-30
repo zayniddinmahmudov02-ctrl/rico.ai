@@ -12,7 +12,8 @@ import { SR } from '../media/decode';
 import type { Media } from '../media/library';
 import { Compositor } from '../render/compositor';
 import { FPS, outputSize, Scene, sourceTime, type Picture } from '../render/scene';
-import { Talker, validFace } from '../talk/talker';
+import { talks, voicedClips } from '../face/face';
+import { Talker } from '../talk/talker';
 
 export interface ExportOptions {
   project: Project;
@@ -91,9 +92,10 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   const mix = buildMix(project, o.media);
 
   // birinchi kadrdan tish va til chizilsin
+  const voiced = voicedClips(project);
   for (const clip of project.clips) {
-    const face = clip.talk ? project.assets.find((a) => a.id === clip.assetId)?.face : undefined;
-    if (validFace(face)) await loadTeeth(face.gender);
+    const face = project.assets.find((a) => a.id === clip.assetId)?.face;
+    if (face && talks(clip, face, voiced.has(clip.id))) await loadTeeth(face.gender);
   }
   const talker = new Talker();
   const scene = new Scene(project, o.media, talker);

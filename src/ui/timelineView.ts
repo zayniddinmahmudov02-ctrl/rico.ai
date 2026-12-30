@@ -4,9 +4,9 @@ import {
   anchorAt, duration, MIN_CLIP, moveClip, place, placeAudio, placeCues, trimClip,
   type Placed, type PlacedAudio, type PlacedCue,
 } from '../core/timeline';
-import type { Clip } from '../core/types';
+import type { Clip, Title } from '../core/types';
 import { SR, type Pcm } from '../media/decode';
-import type { Ctx } from './context';
+import type { Ctx, Selection } from './context';
 import { clock, h } from './dom';
 import { timelineTouch } from './mobileTimeline';
 
@@ -24,9 +24,10 @@ export class TimelineView {
   constructor(readonly element: HTMLElement, private ctx: Ctx) {
     this.labels = h('div', { class: 'tl-labels' },
       h('div', { class: 'tl-ruler-space' }),
+      h('div', { class: 'tl-label title' }, 'Yozuv'),
       h('div', { class: 'tl-label cue' }, 'Subtitr'),
       h('div', { class: 'tl-label main' }, 'Video'),
-      h('div', { class: 'tl-label voice' }, 'AI ovoz'),
+      h('div', { class: 'tl-label voice' }, 'Nutq'),
       h('div', { class: 'tl-label music' }, 'Musiqa'));
     this.content = h('div', { class: 'tl-content' });
     this.playhead = h('div', { class: 'tl-playhead' });
@@ -89,9 +90,12 @@ export class TimelineView {
     const track = (name: string, items: HTMLElement[], hint: string) =>
       h('div', { class: `tl-track ${name}`, 'data-track': name }, items.length ? items : h('span', { class: 'tl-hint' }, hint));
 
+    // yozuv yo‘lagi faqat yozuv bor paytda ko‘rinadi
+    this.element.classList.toggle('with-titles', project.titles.length > 0);
     this.content.style.width = `${width}px`;
     this.content.replaceChildren(
       this.ruler(width),
+      track('title', project.titles.map((t) => this.titleItem(t)), ''),
       track('cue', cues.map((c) => this.cueItem(c)), ''),
       track('main', placed.flatMap((p) => this.clipItem(p)), 'Video yoki rasm qo‘shing'),
       track('voice', audio.filter((a) => a.item.role === 'voice').map((a) => this.audioItem(a)), ''),
@@ -181,6 +185,13 @@ export class TimelineView {
     }
   }
 
+  private titleItem(t: Title): HTMLElement {
+    return h('div', {
+      class: `tl-item title${this.selected('title', t.id)}`, style: this.box(t.start, t.start + t.duration),
+      'data-kind': 'title', 'data-id': t.id, title: t.text,
+    }, h('span', { class: 'name' }, t.text.split('\n')[0]), this.handles());
+  }
+
   private cueItem(c: PlacedCue): HTMLElement {
     const text = c.words.map((w) => w.text).join(' ');
     return h('div', {
@@ -250,11 +261,12 @@ export class TimelineView {
 
   /** Elementni tanlaydi va sudrashni boshlaydi. */
   private edit(e: PointerEvent, item: HTMLElement, edge: 'start' | 'end' | null): () => void {
-    const kind = item.dataset.kind as 'clip' | 'audio' | 'cue';
+    const kind = item.dataset.kind as Selection['kind'];
     const id = item.dataset.id!;
     this.ctx.select({ kind, id });
     if (kind === 'clip') return this.dragClip(e, id, edge);
     if (kind === 'audio') return this.dragAudio(e, id, edge);
+    if (kind === 'title') return this.dragTitle(e, id, edge);
     return this.dragCue(e, id);
   }
 
@@ -266,7 +278,7 @@ export class TimelineView {
       this.ctx.player.seek(this.timeAt(clientX));
       return;
     }
-    const kind = item.dataset.kind as 'clip' | 'audio' | 'cue';
+    const kind = item.dataset.kind as Selection['kind'];
     const id = item.dataset.id!;
     this.ctx.select({ kind, id });
     if (kind !== 'cue') return;
@@ -345,6 +357,29 @@ export class TimelineView {
         item.in = original.in + d;
         item.duration = original.duration - d;
         setStart(found.start + d);
+      }
+      store.preview();
+    }, () => moved && store.commit());
+  }
+
+  private dragTitle(e: PointerEvent, id: string, edge: 'start' | 'end' | null): () => void {
+    const { store } = this.ctx;
+    const item = store.project.titles.find((t) => t.id === id);
+    if (!item) return () => {};
+    const original = { ...item };
+    const end = original.start + original.duration;
+    const x0 = e.clientX;
+    const edges = [0, this.ctx.player.time, ...place(store.project.clips).flatMap((p) => [p.start, p.end])];
+    let moved = false;
+    return this.drag(e, (ev) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 4) return;
+      moved = true;
+      const delta = (ev.clientX - x0) / this.scale;
+      if (!edge) item.start = Math.max(0, this.snap(original.start + delta, edges));
+      else if (edge === 'end') item.duration = Math.max(0.2, this.snap(end + delta, edges) - original.start);
+      else {
+        item.start = Math.max(0, Math.min(end - 0.2, this.snap(original.start + delta, edges)));
+        item.duration = end - item.start;
       }
       store.preview();
     }, () => moved && store.commit());

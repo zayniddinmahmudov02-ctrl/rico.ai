@@ -1,4 +1,5 @@
 /** Ssenariyni sahnalarga bo‘lish va sahnalardan vaqt chizig‘ini qurish. Toza funksiyalar. */
+import { hasFace } from '../face/face';
 import { speechRanges } from '../audio/analyze';
 import { defaultColor, uid, type Asset, type Project, type Word } from '../core/types';
 import { distribute, groupWords } from './captions';
@@ -105,7 +106,7 @@ export function applyScenes(project: Project, scenes: BuiltScene[], replace: boo
       transition: { type: project.clips.length ? 'fade' : 'none', duration: TRANSITION },
       color: defaultColor(),
       // yuzi belgilangan rasm darhol gapiradi
-      ...(media.face ? { talk: true } : {}),
+      ...(hasFace(media.face) ? { talk: true } : {}),
     });
     project.audio.push({
       id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: LEAD, in: 0, duration: voice.duration,

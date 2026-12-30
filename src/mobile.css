@@ -69,6 +69,10 @@
   .tl-label.cue, .tl-track.cue { height: 28px; }
   .tl-label.main, .tl-track.main { height: 54px; }
   .tl-label.voice, .tl-track.voice, .tl-label.music, .tl-track.music { height: 34px; }
+  .with-titles .tl-label.title, .with-titles .tl-track.title { height: 20px; }
+  .with-titles .tl-label.cue, .with-titles .tl-track.cue { height: 24px; }
+  .with-titles .tl-label.main, .with-titles .tl-track.main { height: 46px; }
+  .with-titles .tl-label.voice, .with-titles .tl-track.voice, .with-titles .tl-label.music, .with-titles .tl-track.music { height: 28px; }
   .tl-transition { top: 15px; }
 }
 

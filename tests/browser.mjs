@@ -18,6 +18,9 @@ export const check = (ok, name, detail = '') => {
 
 export const fixture = (name) => join(fixtures, name);
 
+/** Konsoldagi zararsiz xabarlar: brauzer GPU ogohlantirishlari va MediaPipe’ning ichki jurnali. */
+export const NOISE = /GPU stall|Automatic fallback to software WebGL|willReadFrequently|Created TensorFlow Lite XNNPACK|^\[warning\] [WI]\d{4} [\d:.]+ +\d+ \w+\.cc:\d+\]/;
+
 /** CHANNEL=msedge bilan Edge’da sinaladi. Doimiy profil: modellar keshi saqlanib qoladi. */
 export async function start({ port = 5299, profile = 'profile', headless = true, viewport = { width: 1366, height: 657 }, built = false } = {}) {
   const server = built

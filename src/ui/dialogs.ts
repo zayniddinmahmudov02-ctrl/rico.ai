@@ -2,7 +2,7 @@
 import { duration } from '../core/timeline';
 import { exportVideo } from '../export/export';
 import { outputSize } from '../render/scene';
-import { validFace } from '../talk/talker';
+import { hasFace } from '../face/face';
 import type { Ctx, Report } from './context';
 import { button, clock, field, h, select } from './dom';
 
@@ -63,7 +63,7 @@ export function exportDialog(ctx: Ctx) {
     return `${s.width}×${s.height} · 30 kadr/s · H.264 + AAC · ${clock(total)} · taxminan ${Math.ceil((total * (short === '1080' ? 8.2 : 5.2)) / 8)} MB`;
   };
   const info = h('p', { class: 'hint' }, size());
-  const unmarked = project.clips.some((c) => c.talk && !validFace(project.assets.find((a) => a.id === c.assetId)?.face));
+  const unmarked = project.clips.some((c) => c.talk && !hasFace(project.assets.find((a) => a.id === c.assetId)?.face));
   const view = progressView();
   view.element.hidden = true;
   const result = h('div', { class: 'result' });
@@ -78,7 +78,7 @@ export function exportDialog(ctx: Ctx) {
   const stop = button('Bekor qilish', () => abort?.abort(), { id: 'cancelExport', hidden: true });
   const close = button('Yopish', () => dialog.close(), { id: 'closeExport' });
 
-  const warning = unmarked ? h('p', { class: 'warn', role: 'alert' }, '⚠ «Gapirtirish» yoqilgan klipda yuz belgilanmagan — u qimirlamaydi.') : '';
+  const warning = unmarked ? h('p', { class: 'warn', role: 'alert' }, '⚠ «Gapirtirish» yoqilgan klipda yuz topilmadi — u qimirlamaydi.') : '';
   const dialog = modal('Eksport', field('Sifat', quality), info, warning, view.element, result, h('div', { class: 'row end' }, close, stop, start));
   dialog.addEventListener('cancel', (e) => {
     if (abort) e.preventDefault();
@@ -136,6 +136,7 @@ export function aboutDialog() {
     h('ul', {},
       h('li', {}, link('https://mediabunny.dev', 'Mediabunny'), ' va @mediabunny/aac-encoder — MPL-2.0 (AAC kodlovchi ichida FFmpeg, LGPL)'),
       h('li', {}, link('https://onnxruntime.ai', 'ONNX Runtime Web'), ' — MIT'),
+      h('li', {}, 'Yuzni topish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker', 'MediaPipe Face Landmarker'), ' (Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Gapirtirishdagi tish va til rasmlari: ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT'),
       h('li', {}, link('https://github.com/mapbox/delaunator', 'Delaunator'), ' va ', link('https://github.com/kninnug/Constrainautor', 'Constrainautor'), ' — ISC')),
     h('div', { class: 'row end' }, button('Yopish', () => dialog.close(), { class: 'primary' })));

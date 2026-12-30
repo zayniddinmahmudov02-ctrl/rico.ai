@@ -1,10 +1,11 @@
 /**
  * «Gapirtirish» sinovi haqiqiy Chrome/Edge’da: npm run e2e:talk
  * Chizilgan namuna yuz, sun’iy ovoz (bo‘g‘in o‘rnida ton) va tayyor subtitr.
+ * Avval qo‘lda belgilash yo‘li (yuz topilmagan holat), keyin avtomatik yuz.
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, out, shot, start } from './browser.mjs';
+import { check, failures, out, shot, start, NOISE } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 rmSync(join(out, `talk-${channel}`), { recursive: true, force: true });
@@ -21,7 +22,7 @@ try {
   await idle(1500);
   await page.waitForFunction(() => window.rico);
 
-  await rico(async () => {
+  const setup = (manual) => rico(async (manual) => {
     const { drawTestFace } = await import('/portret/src/face/testFace.ts');
     const { encodeWav } = await import('/src/media/decode.ts');
     const { applyScenes } = await import('/src/features/script.ts');
@@ -35,6 +36,8 @@ try {
     }
     const { media, store } = window.rico;
     const picture = await media.import(new File([png], 'yuz.png', { type: 'image/png' }));
+    // qo‘lda belgilash yo‘li: avtomatik qidiruv hech narsa topmagandek
+    if (manual) picture.face = { points: [], gender: 'erkak', found: [] };
     const voice = await media.import(new File([encodeWav(samples, rate)], 'ai-ovoz-1.wav', { type: 'audio/wav' }));
     const words = [['Mana', 0, 0.6], ['bobom!', 0.6, 1.3], ['A1', 2.1, 2.5], ['oson', 2.5, 3.6]]
       .map(([text, start, end]) => ({ text, start, end }));
@@ -44,13 +47,14 @@ try {
     });
     await media.pcm(voice.id);
     window.rico.select({ kind: 'clip', id: store.project.clips[0].id });
-  });
+  }, manual);
+  await setup(true);
   await idle(600);
 
   // «Gapirtirish»ni belgisiz yoqish — ogohlantirish
   await page.getByText('Gapirtirish', { exact: true }).click();
   await idle(200);
-  check(/Yuz belgilanmagan/.test(await page.locator('.panel-body .warn').textContent()), 'belgilanmagan yuz: ogohlantirish chiqadi');
+  check(/Yuz topilmadi/.test(await page.locator('.panel-body .warn').textContent()), 'belgilanmagan yuz: ogohlantirish chiqadi');
 
   // 5 bosish
   await page.click('#markFace');
@@ -176,11 +180,68 @@ try {
   await page.waitForFunction(() => window.rico);
   await rico(() => window.rico.ready);
   check(await rico(() => window.rico.store.project.clips[0].talk && window.rico.store.project.assets.some((a) => a.face)), 'qayta ochilganda saqlangan');
+
+  // ---------- Avtomatik yuz ----------
+  page.on('dialog', (d) => d.accept());
+  await page.click('#right [data-tab="project"]');
+  await page.click('#newProject');
+  await idle(800);
+  await rico(() => import('/tests/fixtures.ts').then(() => {}));
+  await setup(false);
+  await idle(800);
+  await page.click('#right [data-tab="clip"]');
+  check((await page.locator('#faceFound').count()) === 1 && (await page.locator('#markFace').count()) === 0,
+    'yuz o‘zi topildi, qo‘lda belgilash so‘ralmaydi');
+  check(await page.getByLabel('Gapirtirish').isChecked() && (await page.locator('.panel-body .warn').count()) === 0,
+    'nutq bor klipda «Gapirtirish» yoqilgan, ogohlantirish yo‘q');
+
+  await page.getByText('Sinov rejimi').click();
+  await rico((t) => window.rico.player.seek(t), at.open);
+  await idle(700);
+  check(/tovush: a .*og‘iz [1-9]\d/.test(await page.locator('#talkDebug').textContent()), 'avtomatik yuz: «a» da og‘iz ochiq', await page.locator('#talkDebug').textContent());
+  await shot(page, 'talk-4-avto-nuqtalar');
+  await page.getByText('Sinov rejimi').click();
+
+  const auto = {};
+  for (const key of ['open', 'pause', 'lips']) {
+    await rico((t) => window.rico.player.seek(t), at[key]);
+    await idle(400);
+    const size = await rico(() => [document.querySelector('#preview').width, document.querySelector('#preview').height]);
+    auto[key] = dark(await rico(() => Array.from(window.rico.player.snapshot())), ...size);
+    if (key === 'open') await shot(page, 'talk-5-avto-ochiq');
+  }
+  check(auto.open > auto.pause + 150 && auto.lips < auto.pause + 60, 'avtomatik ko‘rish: «a» da ochiq, pauza va m/b/p da yopiq', JSON.stringify(auto));
+
+  // eksport qilingan kadr ko‘rishdagi bilan bir xil
+  const compare = await rico(async (t) => {
+    const { exportVideo } = await import('/src/export/export.ts');
+    const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import('/tests/fixtures.ts');
+    const { player, store, media } = window.rico;
+    const blob = await exportVideo({ project: store.project, media, short: 720, signal: new AbortController().signal, onProgress: () => {} });
+    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+    const { canvas } = await new CanvasSink(await input.getPrimaryVideoTrack()).getCanvas(t + 0.001);
+    player.seek(t);
+    await new Promise((r) => setTimeout(r, 500));
+    const preview = document.querySelector('#preview');
+    const pixels = (source) => {
+      const c = new OffscreenCanvas(180, 320).getContext('2d');
+      c.drawImage(source, 0, 0, 180, 320);
+      return c.getImageData(0, 0, 180, 320).data;
+    };
+    const shown = player.snapshot();
+    const image = new ImageData(new Uint8ClampedArray(shown), preview.width, preview.height);
+    const a = pixels(await createImageBitmap(image));
+    const b = pixels(canvas);
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / a.length;
+  }, at.open);
+  check(compare < 4, 'eksport kadri ko‘rish bilan bir xil', `o‘rtacha farq ${compare.toFixed(2)} / 255`);
 } catch (e) {
   check(false, 'sinov to‘xtadi', e.message);
   await shot(page, 'talk-xato').catch(() => {});
 } finally {
-  const real = errors.filter((e) => !/GPU stall|Automatic fallback to software WebGL|willReadFrequently/.test(e));
+  const real = errors.filter((e) => !NOISE.test(e));
   check(!real.length, 'brauzer konsolida xato va ogohlantirish yo‘q', real.slice(0, 6).join(' | '));
   await close();
 }

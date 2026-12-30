@@ -6,7 +6,14 @@
  */
 import { join } from 'node:path';
 import { ALL_FORMATS, FilePathSource, Input } from 'mediabunny';
-import { check, failures, fixture, out, shot, start } from './browser.mjs';
+import { build } from 'vite';
+import { check, failures, fixture, out, root, shot, start, NOISE } from './browser.mjs';
+
+// chizilgan sinov yuzi: yig‘ilgan saytda /portret moduli yo‘q, shu yerda alohida yig‘iladi
+const [{ output }] = await build({
+  configFile: false, logLevel: 'silent', publicDir: false,
+  build: { write: false, lib: { entry: join(root, 'portret/src/face/testFace.ts'), formats: ['iife'], name: 'TestFace' } },
+});
 
 const { page, base, errors, close, context } = await start({ profile: 'prod', port: 5274, built: true });
 await context.addInitScript(() => {
@@ -91,6 +98,18 @@ try {
   await toast('ta subtitr yozildi', 120_000);
   check(true, 'internetsiz subtitr yozildi');
 
+  // yuzni aniqlash: MediaPipe shu CSP ostida, internetsiz
+  const face = await page.evaluate(`(() => { ${output[0].code}; const c = document.createElement('canvas'); TestFace.drawTestFace(c); return c.toDataURL().split(',')[1]; })()`);
+  const clips = await page.locator('.tl-item.clip').count();
+  await page.click('#left [data-tab="media"]');
+  await choose('#addMedia', [{ name: 'yuz.png', mimeType: 'image/png', buffer: Buffer.from(face, 'base64') }]);
+  await page.waitForFunction((n) => document.querySelectorAll('.tl-item.clip').length > n, clips, { timeout: 90_000 });
+  await page.locator('.tl-item.clip').last().click();
+  await page.click('#right [data-tab="clip"]');
+  check(await page.locator('#faceFound').count() === 1, 'internetsiz yuz avtomatik topildi (MediaPipe, CSP ostida)');
+  await page.getByLabel('Gapirtirish').check();
+  await shot(page, 'prod-yuz');
+
   await page.click('#export');
   await page.selectOption('#quality', '720');
   await page.click('#startExport');
@@ -108,7 +127,7 @@ try {
   check(false, 'sinov to‘xtadi', e.message);
   await shot(page, 'prod-xato').catch(() => {});
 } finally {
-  const real = errors.filter((e) => !/GPU stall|Automatic fallback to software WebGL|willReadFrequently|ERR_INTERNET_DISCONNECTED/.test(e));
+  const real = errors.filter((e) => !NOISE.test(e) && !/ERR_INTERNET_DISCONNECTED/.test(e));
   check(!real.length, 'konsolda xato yo‘q (CSP buzilishi ham)', real.slice(0, 6).join(' | '));
   await close();
 }

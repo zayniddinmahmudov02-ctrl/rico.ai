@@ -2,8 +2,9 @@
 import { clipsAt, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
 import type { Asset, Aspect, Clip, Project } from '../core/types';
 import type { Media } from '../media/library';
+import { talks, voicedClips } from '../face/face';
 import { buildSpeech, type Speech } from '../talk/speech';
-import { validFace, type Talker } from '../talk/talker';
+import type { Talker } from '../talk/talker';
 import type { Compositor, FramePlan, Layer } from './compositor';
 import { drawOverlay, overlayKey } from './overlay';
 
@@ -38,6 +39,7 @@ export class Scene {
   private overlay = new OffscreenCanvas(2, 2);
   private overlayState = { key: '', drawn: false };
   private speech: Speech | null = null;
+  private voiced: Set<string> | null = null;
 
   constructor(readonly project: Project, private media: Media, private talker: Talker) {
     this.placed = place(project.clips);
@@ -56,7 +58,9 @@ export class Scene {
    */
   animatedImage(clip: Clip, t: number): HTMLCanvasElement | null {
     const asset = this.assets.get(clip.assetId);
-    if (!clip.talk || asset?.kind !== 'image' || !validFace(asset.face)) return null;
+    if (asset?.kind !== 'image' || !asset.face) return null;
+    this.voiced ??= voicedClips(this.project, this.placed);
+    if (!talks(clip, asset.face, this.voiced.has(clip.id))) return null;
     const bitmap = this.media.get(asset.id)?.bitmap;
     if (!bitmap) return null;
     // ovoz hali dekodlanmagan bo‘lsa, keyingi kadrda qayta hisoblanadi
@@ -102,11 +106,11 @@ export class Scene {
       this.overlayState.key = '';
     }
     const logoImage = project.logo ? (this.media.get(project.logo.assetId)?.bitmap ?? null) : null;
-    const key = overlayKey(this.cues, t, project.subtitle, logoImage ? project.logo : null, width, height);
+    const key = overlayKey(this.cues, t, project.subtitle, logoImage ? project.logo : null, width, height, project.titles);
     if (key !== this.overlayState.key) {
       this.overlayState = {
         key,
-        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, project.subtitle, project.logo, logoImage),
+        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, project.subtitle, project.logo, logoImage, project.titles),
       };
     }
     if (this.overlayState.drawn) {

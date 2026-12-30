@@ -7,10 +7,12 @@ import { AutoPanel } from './ui/autoPanel';
 import { ColorPanel } from './ui/colorPanel';
 import { ScriptPanel } from './ui/scriptPanel';
 import { SubtitlePanel } from './ui/subtitlePanel';
+import { TitlePanel } from './ui/titlePanel';
 
 try {
   const app = new App([
     { id: 'subtitles', label: 'Subtitr', side: 'left', create: (ctx) => new SubtitlePanel(ctx) },
+    { id: 'titles', label: 'Yozuv', side: 'left', create: (ctx) => new TitlePanel(ctx) },
     { id: 'auto', label: 'Avto', side: 'left', create: (ctx) => new AutoPanel(ctx) },
     { id: 'script', label: 'Matn', side: 'left', create: (ctx) => new ScriptPanel(ctx) },
     { id: 'color', label: 'Rang', side: 'right', create: (ctx) => new ColorPanel(ctx) },

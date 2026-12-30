@@ -8,7 +8,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ALL_FORMATS, EncodedPacketSink, FilePathSource, Input } from 'mediabunny';
-import { check, failures, fixture, makeFixtures, out, shot, start } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 rmSync(join(out, `e2e-${channel}`), { recursive: true, force: true });
@@ -356,7 +356,7 @@ try {
   await shot(page, 'xato').catch(() => {});
 } finally {
   section('Konsol');
-  const real = errors.filter((e) => !/GPU stall|Automatic fallback to software WebGL|willReadFrequently/.test(e));
+  const real = errors.filter((e) => !NOISE.test(e));
   check(!real.length, 'brauzer konsolida xato va ogohlantirish yo‘q', real.slice(0, 6).join(' | '));
   await close();
 }

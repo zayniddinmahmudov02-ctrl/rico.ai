@@ -5,10 +5,16 @@ import { button, field, h, pickFiles, select, slider } from './dom';
 
 const ASPECTS: readonly (readonly [Aspect, string])[] = [['9:16', '9:16 — Reels, Shorts'], ['16:9', '16:9 — YouTube'], ['1:1', '1:1 — kvadrat']];
 
+export interface ProjectActions {
+  create: () => void;
+  save: () => void;
+  open: (file: File) => void;
+}
+
 export class ProjectPanel implements Panel {
   element = h('div', { class: 'panel-body' });
 
-  constructor(private ctx: Ctx, private newProject: () => void) {}
+  constructor(private ctx: Ctx, private actions: ProjectActions) {}
 
   update() {
     const { store } = this.ctx;
@@ -41,8 +47,10 @@ export class ProjectPanel implements Panel {
         }),
       ] : []),
       h('h3', {}, 'Loyiha'),
-      h('p', { class: 'hint' }, 'O‘zgarishlar brauzer xotirasida avtomatik saqlanadi.'),
-      button('Yangi loyiha', this.newProject, { class: 'wide danger', id: 'newProject' }),
+      h('p', { class: 'hint' }, 'O‘zgarishlar brauzer xotirasida avtomatik saqlanadi. Zaxira yoki boshqa kompyuter uchun faylga saqlang.'),
+      button('💾 Faylga saqlash', this.actions.save, { class: 'wide', id: 'saveProject', title: 'Ctrl+S' }),
+      button('📂 Fayldan ochish', () => void pickFiles('.rico').then(([file]) => file && this.actions.open(file)), { class: 'wide', id: 'openProject' }),
+      button('Yangi loyiha', this.actions.create, { class: 'wide danger', id: 'newProject' }),
     );
   }
 
@@ -55,7 +63,7 @@ export class ProjectPanel implements Panel {
   private async upload() {
     const files = await pickFiles('image/*');
     if (!files.length) return;
-    const [asset] = await this.ctx.importFiles(files, false);
+    const [asset] = await this.ctx.importFiles(files, false, { faces: false });
     if (asset?.kind === 'image') this.choose(asset.id);
   }
 }

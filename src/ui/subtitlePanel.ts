@@ -3,7 +3,8 @@ import { place, placeCues } from '../core/timeline';
 import { uid, type SubtitleStyle } from '../core/types';
 import { cuesFromSrt, distribute, parseSrt, projectSrt, retimeCue } from '../features/captions';
 import { transcribe } from '../features/transcribe';
-import { SUBTITLE_PRESETS } from '../render/overlay';
+import { SUBTITLE_PRESETS, subtitleHeight } from '../render/overlay';
+import { SAFE_ZONE } from './guides';
 import type { Ctx, Panel } from './context';
 import { button, clock, download, field, h, pickFiles, select, slider } from './dom';
 
@@ -19,6 +20,8 @@ export class SubtitlePanel implements Panel {
     const { project } = store;
     const style = project.subtitle;
     const cues = placeCues(project, place(project.clips));
+    const height = subtitleHeight(style, project.aspect === '9:16');
+    const covered = project.aspect === '9:16' && (height > 1 - SAFE_ZONE.bottom || height < SAFE_ZONE.top);
     const setStyle = <K extends keyof SubtitleStyle>(key: K, value: SubtitleStyle[K], commit = true) => {
       store.project.subtitle[key] = value;
       if (commit) store.commit();
@@ -26,7 +29,7 @@ export class SubtitlePanel implements Panel {
     };
     const color = h('input', { type: 'color', value: style.highlight, id: 'highlight', onInput: () => setStyle('highlight', color.value, false), onChange: () => store.commit() });
 
-    this.element.replaceChildren(
+    this.element.replaceChildren(...[
       button('✨ Subtitr yozish', () => void this.generate(), { class: 'primary wide', id: 'transcribe' }),
       h('p', { class: 'hint' }, 'O‘zbekcha AI model shu kompyuterda ishlaydi. Birinchi safar ≈174 MB yuklanadi.'),
       h('h3', {}, 'Uslub'),
@@ -37,7 +40,15 @@ export class SubtitlePanel implements Panel {
         input: (v) => setStyle('size', v, false), change: () => store.commit(),
       }),
       field('Joylashuv', select([['bottom', 'Pastda'], ['middle', 'O‘rtada'], ['top', 'Yuqorida']], style.position,
-        (v) => setStyle('position', v), { id: 'subPosition' })),
+        (v) => {
+          delete store.project.subtitle.y;
+          setStyle('position', v);
+        }, { id: 'subPosition' })),
+      slider('Balandligi (yuqoridan)', height, {
+        min: 0.05, max: 0.95, step: 0.01, format: (v) => `${Math.round(v * 100)}%`,
+        input: (v) => setStyle('y', v, false), change: () => store.commit(),
+      }),
+      covered ? h('p', { class: 'hint' }, 'Reels’da bu balandlik ilova tugmalari yoki tavsif ostida qolishi mumkin.') : null,
       h('label', { class: 'check' }, color, 'Ajratish rangi'),
       h('div', { class: 'row' },
         button('SRT import', () => void this.importSrt(), { id: 'srtImport' }),
@@ -69,7 +80,7 @@ export class SubtitlePanel implements Panel {
           text,
           button('×', () => store.update((p) => (p.cues = p.cues.filter((x) => x.id !== c.cue.id))), { title: 'O‘chirish' }));
       })),
-    );
+    ].filter((n): n is HTMLElement => !!n));
   }
 
   private async generate() {

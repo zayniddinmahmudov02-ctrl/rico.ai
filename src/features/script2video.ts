@@ -37,7 +37,7 @@ async function background(project: Project, media: Media, index: number): Promis
   g.fillStyle = glow;
   g.fillRect(0, 0, width, height);
   const blob = await canvas.convertToBlob({ type: 'image/png' });
-  return media.import(new File([blob], `ai-fon-${(index % 4) + 1}.png`, { type: 'image/png' }));
+  return media.import(new File([blob], `ai-fon-${(index % 4) + 1}.png`, { type: 'image/png' }), { faces: false });
 }
 
 export async function createScenes(

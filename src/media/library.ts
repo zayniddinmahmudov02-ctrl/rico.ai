@@ -2,6 +2,8 @@
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { dbDelete, dbGet, dbKeys, dbPut } from '../core/db';
 import { uid, type Asset, type AssetKind, type Project } from '../core/types';
+import { findFaces } from '../face/detect';
+import { largest, manualFace } from '../face/face';
 import { parseCube, type Lut } from '../render/lut';
 import { decodeAudio, type Pcm } from './decode';
 
@@ -26,12 +28,33 @@ function thumb(source: CanvasImageSource, width: number, height: number): string
   const ctx = canvas.getContext('2d')!;
   const scale = Math.max(canvas.width / width, canvas.height / height);
   ctx.drawImage(source, (canvas.width - width * scale) / 2, (canvas.height - height * scale) / 2, width * scale, height * scale);
-  return canvas.toDataURL('image/jpeg', 0.7);
+  // WEBP shaffoflikni saqlaydi (JPEG da shaffof logo qora bo‘lib qoladi)
+  return canvas.toDataURL('image/webp', 0.8);
 }
 
-async function loadImage(blob: Blob): Promise<ImageBitmap> {
-  let bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(() => {
-    throw new Error('Rasmni o‘qib bo‘lmadi (PNG, JPG yoki WEBP sinab ko‘ring).');
+/** createImageBitmap SVG ni o‘qimaydi: avval kanvasga chiziladi. */
+async function rasterSvg(blob: Blob): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(blob.type === 'image/svg+xml' ? blob : new Blob([blob], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const width = image.naturalWidth || 1024;
+    const height = image.naturalHeight || 1024;
+    const scale = 1024 / Math.max(width, height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await createImageBitmap(canvas);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function loadImage(blob: Blob, svg: boolean): Promise<ImageBitmap> {
+  let bitmap = await (svg ? rasterSvg(blob) : createImageBitmap(blob, { imageOrientation: 'from-image' })).catch(() => {
+    throw new Error('Rasmni o‘qib bo‘lmadi (PNG, JPG, WEBP yoki SVG sinab ko‘ring).');
   });
   const scale = MAX_IMAGE / Math.max(bitmap.width, bitmap.height);
   if (scale < 1) {
@@ -48,16 +71,32 @@ export class Media {
   private entries = new Map<string, MediaEntry>();
   /** ovoz dekodlanib bo‘lganda chaqiriladi (to‘lqin shaklini chizish uchun) */
   onDecoded: () => void = () => {};
+  /** uzoqroq ishlar haqida xabar */
+  onStatus: (message: string) => void = () => {};
 
   get(id: string): MediaEntry | undefined {
     return this.entries.get(id);
   }
 
-  async import(file: File): Promise<Asset> {
+  /** Rasmdagi yuzlarni topib `asset.face` ga yozadi; xato importni to‘xtatmaydi. */
+  private async scan(asset: Asset, entry: MediaEntry) {
+    if (asset.kind !== 'image' || !entry.bitmap || asset.face?.found) return;
+    this.onStatus(`Yuz qidirilmoqda: ${asset.name}`);
+    try {
+      const found = await findFaces(entry.bitmap);
+      asset.face = { points: asset.face?.points ?? [], gender: asset.face?.gender ?? 'erkak', found, selected: largest(found) };
+    } catch (e) {
+      console.warn(e);
+      this.onStatus('Yuzni avtomatik aniqlab bo‘lmadi — «Klip» bo‘limida qo‘lda belgilang.');
+    }
+  }
+
+  async import(file: File, options: { faces?: boolean } = {}): Promise<Asset> {
     if (/\.srt$/i.test(file.name)) throw new Error('SRT faylni «Subtitr» bo‘limidan yuklang.');
     const id = uid();
     const { asset, entry } = await this.read(id, file, file.name);
     this.entries.set(id, entry);
+    if (options.faces !== false) await this.scan(asset, entry);
     await dbPut('files', id, file);
     void navigator.storage?.persist?.();
     return asset;
@@ -71,7 +110,10 @@ export class Media {
       try {
         const blob = await dbGet<Blob>('files', asset.id);
         if (!blob) throw new Error('yo‘q');
-        this.entries.set(asset.id, (await this.read(asset.id, blob, asset.name, asset.kind)).entry);
+        const { entry } = await this.read(asset.id, blob, asset.name, asset.kind);
+        this.entries.set(asset.id, entry);
+        // eski loyihada vaqt chizig‘idagi, qo‘lda belgilanmagan rasmlar ham tekshiriladi (logotip emas)
+        if (!manualFace(asset.face) && project.clips.some((c) => c.assetId === asset.id)) await this.scan(asset, entry);
       } catch {
         missing.push(asset.name);
       }
@@ -113,14 +155,14 @@ export class Media {
     const entry: MediaEntry = { blob, url: '' };
     const asset: Asset = { id, kind: 'video', name, size: blob.size, duration: 0, width: 0, height: 0, hasAudio: false };
     const isLut = known ? known === 'lut' : /\.cube$/i.test(name);
-    const isImage = known ? known === 'image' : blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(name);
+    const isImage = known ? known === 'image' : blob.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i.test(name);
 
     if (isLut) {
       asset.kind = 'lut';
       entry.lut = parseCube(await blob.text());
     } else if (isImage) {
       asset.kind = 'image';
-      entry.bitmap = await loadImage(blob);
+      entry.bitmap = await loadImage(blob, blob.type === 'image/svg+xml' || /\.svg$/i.test(name));
       asset.width = entry.bitmap.width;
       asset.height = entry.bitmap.height;
       entry.thumbnail = thumb(entry.bitmap, asset.width, asset.height);

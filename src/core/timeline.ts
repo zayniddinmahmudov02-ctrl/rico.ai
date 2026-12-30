@@ -178,6 +178,60 @@ export function splitAt(project: Project, t: number, clipId?: string): string | 
   return cutClip(project, host.clip.id, [[0, local], [local, host.clip.duration]])[1] ?? null;
 }
 
+/** Musiqa yoki nutq klipini t nuqtasida ikkiga bo‘ladi; yangi (o‘ng) bo‘lak id sini qaytaradi. */
+export function splitAudio(project: Project, id: string, t: number): string | null {
+  const placed = place(project.clips);
+  const found = placeAudio(project, placed).find((a) => a.item.id === id);
+  if (!found || t - found.start < MIN_CLIP || found.end - t < MIN_CLIP) return null;
+  const { item } = found;
+  const local = t - found.start;
+  const asset = project.assets.find((a) => a.id === item.assetId);
+  const span = Math.max(MIN_CLIP, (asset?.duration ?? item.in + item.duration) - item.in);
+  const host = item.anchor ? anchorAt(placed, t) : null;
+  const rest: AudioClip = {
+    ...item,
+    id: uid(),
+    anchor: host?.anchor ?? null,
+    start: host?.anchor ? t + host.shift : t,
+    // takrorlanayotgan ovozda manba ichidagi joriy nuqtadan davom etadi
+    in: item.in + (item.loop ? local % span : local),
+    duration: Math.max(MIN_CLIP, found.end - t),
+    fadeIn: 0,
+  };
+  item.duration = local;
+  item.loop = false;
+  item.fadeOut = 0;
+  project.audio.splice(project.audio.indexOf(item) + 1, 0, rest);
+  return rest.id;
+}
+
+/**
+ * Ovoz klipining turini almashtiradi. Nutq ostidagi asosiy klipga bog‘lanadi va
+ * takrorlanmaydi: og‘iz, subtitr va musiqani pasaytirish shunga qarab ishlaydi.
+ */
+export function setAudioRole(project: Project, id: string, role: AudioClip['role']): void {
+  const item = project.audio.find((a) => a.id === id);
+  if (!item || item.role === role) return;
+  const placed = place(project.clips);
+  const start = placeAudio(project, placed).find((a) => a.item.id === id)?.start ?? item.start;
+  const asset = project.assets.find((a) => a.id === item.assetId);
+  if (asset) item.duration = Math.min(item.duration, asset.duration - item.in);
+  item.role = role;
+  item.loop = false;
+  if (role === 'voice') {
+    const host = anchorAt(placed, start);
+    item.anchor = host.anchor;
+    item.start = start + host.shift;
+    item.volume = 1;
+    item.fadeIn = 0;
+    item.fadeOut = 0;
+  } else {
+    item.anchor = null;
+    item.start = start;
+    item.volume = 0.6;
+  }
+}
+
 export function removeClip(project: Project, clipId: string): void {
   project.clips = project.clips.filter((c) => c.id !== clipId);
   project.audio = project.audio.filter((a) => a.anchor !== clipId);

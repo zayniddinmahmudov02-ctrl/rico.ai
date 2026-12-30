@@ -1,9 +1,12 @@
 /** Ilova: holat, saqlash, panellar, klavishlar. */
 import { dbClear, dbGet, dbPut } from '../core/db';
+import { setupGuides } from './guides';
+import { packProject, unpackProject } from '../core/projectFile';
 import { Store } from '../core/store';
 import { clipsAt, duration, place } from '../core/timeline';
 import { emptyProject, type Asset, type Project } from '../core/types';
 import { addAsset } from '../features/edit';
+import { autoFace, faceWarnings } from '../face/face';
 import { Media } from '../media/library';
 import { Player } from '../player/player';
 import { FPS, outputSize } from '../render/scene';
@@ -11,7 +14,7 @@ import { deleteSelected, splitSelected } from './actions';
 import { ClipPanel } from './clipPanel';
 import type { Ctx, Panel, Report, Selection } from './context';
 import { aboutDialog, exportDialog, runJob } from './dialogs';
-import { button, clock } from './dom';
+import { button, clock, download } from './dom';
 import { MediaPanel } from './mediaPanel';
 import { ProjectPanel } from './projectPanel';
 import { TimelineView } from './timelineView';
@@ -40,6 +43,7 @@ export class App implements Ctx {
   private toastTimer = 0;
   private refreshQueued = false;
   private shownClip = '';
+  private guides = setupGuides();
   /** saqlangan loyiha o‘qib bo‘lingach */
   readonly ready: Promise<void>;
 
@@ -50,7 +54,14 @@ export class App implements Ctx {
       { id: 'media', label: 'Media', side: 'left', create: (c) => new MediaPanel(c) },
       { id: 'clip', label: 'Klip', side: 'right', create: (c) => new ClipPanel(c) },
       ...extra,
-      { id: 'project', label: 'Loyiha', side: 'right', create: (c) => new ProjectPanel(c, () => void this.newProject()) },
+      {
+        id: 'project', label: 'Loyiha', side: 'right',
+        create: (c) => new ProjectPanel(c, {
+          create: () => void this.newProject(),
+          save: () => this.saveFile(),
+          open: (file) => void this.openFile(file),
+        }),
+      },
     ];
     for (const def of defs) this.addPanel(def);
     this.show('media');
@@ -68,6 +79,7 @@ export class App implements Ctx {
       // og‘iz harakati dekodlangan ovozdan hisoblanadi
       this.player.redraw();
     };
+    this.media.onStatus = (message) => this.toast(message);
     this.player.talker.onError = (message) => this.toast(message, true);
     this.player.onDebug = (info) => {
       const el = $('#talkDebug');
@@ -134,6 +146,7 @@ export class App implements Ctx {
     $('#empty').hidden = project.clips.length > 0;
     const { width, height } = outputSize(project.aspect, 540);
     $('#screen').style.aspectRatio = `${width} / ${height}`;
+    this.guides(project.aspect === '9:16');
   }
 
   /** «Rang» ochiq va klip tanlanmagan bo‘lsa, panel kursor ostidagi klipni ko‘rsatadi. */
@@ -171,8 +184,8 @@ export class App implements Ctx {
   private pruneSelection() {
     const s = this.selection;
     if (!s) return;
-    const { clips, audio, cues } = this.store.project;
-    const list = s.kind === 'clip' ? clips : s.kind === 'audio' ? audio : cues;
+    const { clips, audio, cues, titles } = this.store.project;
+    const list = { clip: clips, audio, cue: cues, title: titles }[s.kind];
     if (!list.some((x) => x.id === s.id)) this.selection = null;
   }
 
@@ -186,19 +199,20 @@ export class App implements Ctx {
     this.selection = selection;
     if (selection && !same) {
       const target = this.open.right;
-      if (target !== 'color' || selection.kind !== 'clip') this.show('clip');
+      if (selection.kind === 'title') this.show('titles');
+      else if (target !== 'color' || selection.kind !== 'clip') this.show('clip');
     }
     if (!same) this.refresh();
   }
 
   // ---------- Fayllar ----------
 
-  async importFiles(files: File[], place: boolean): Promise<Asset[]> {
+  async importFiles(files: File[], place: boolean, options: { faces?: boolean } = {}): Promise<Asset[]> {
     const added: Asset[] = [];
     for (const file of files) {
       try {
         this.toast(`Yuklanmoqda: ${file.name}`);
-        added.push(await this.media.import(file));
+        added.push(await this.media.import(file, options));
       } catch (e) {
         this.fail(e);
       }
@@ -212,9 +226,27 @@ export class App implements Ctx {
           else addAsset(p, asset);
         }
       });
-      this.toast(added.length === 1 ? `Qo‘shildi: ${added[0].name}` : `${added.length} ta fayl qo‘shildi`);
+      this.report(added);
     }
     return added;
+  }
+
+  /** Nima qo‘shilgani va rasmlardagi yuzlar haqida qisqa xabar. */
+  private report(added: Asset[]) {
+    const lines = [added.length === 1 ? `Qo‘shildi: ${added[0].name}` : `${added.length} ta fayl qo‘shildi`];
+    let warn = false;
+    for (const asset of added) {
+      const face = autoFace(asset.face);
+      if (!face) continue;
+      const name = added.length === 1 ? '' : `${asset.name}: `;
+      const count = asset.face!.found!.length;
+      if (count > 1) lines.push(`${name}${count} ta yuz topildi — gapiradiganini «Klip» bo‘limida tanlang.`);
+      for (const warning of faceWarnings(face)) {
+        lines.push(`⚠ ${name}${warning}`);
+        warn = true;
+      }
+    }
+    this.toast(lines.join('\n'), warn);
   }
 
   private applyLut(project: Project, assetId: string) {
@@ -273,8 +305,37 @@ export class App implements Ctx {
     }
   }
 
+  /** Loyiha va barcha fayllari bitta `.rico` faylga. */
+  private saveFile() {
+    const { project } = this.store;
+    if (!project.assets.length) return this.toast('Loyiha bo‘sh — saqlaydigan narsa yo‘q.', true);
+    const blob = packProject(project, (id) => this.media.get(id)?.blob);
+    download(blob, `loyiha-${new Date().toLocaleDateString('sv')}.rico`);
+    this.toast('Loyiha faylga saqlandi.');
+  }
+
+  private async openFile(file: File) {
+    try {
+      // fayl buzuq bo‘lsa, joriy loyihaga tegilmaydi
+      const { project, files } = await unpackProject(file);
+      if (this.store.project.assets.length && !confirm('Joriy loyiha o‘rniga tanlangan fayldagi loyiha ochiladi. Davom etilsinmi?')) return;
+      this.player.pause();
+      this.player.time = 0;
+      clearTimeout(this.saveTimer);
+      this.toast(`Ochilmoqda: ${file.name}`);
+      for (const [id, blob] of files) await dbPut('files', id, blob);
+      await dbPut('project', 'current', project);
+      this.media.clear();
+      this.selection = null;
+      await this.load();
+      this.toast(`Ochildi: ${file.name}`);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
   private async newProject() {
-    if (!confirm('Joriy loyiha va yuklangan fayllar o‘chiriladi. Davom etilsinmi?')) return;
+    if (!confirm('Joriy loyiha va yuklangan fayllar brauzer xotirasidan o‘chiriladi. Faylga saqlamagan bo‘lsangiz, qaytarib bo‘lmaydi. Davom etilsinmi?')) return;
     this.player.pause();
     this.player.time = 0;
     clearTimeout(this.saveTimer);
@@ -330,6 +391,14 @@ export class App implements Ctx {
     $('#zoomFit').addEventListener('click', () => this.timeline.fit());
 
     document.addEventListener('keydown', (e) => this.key(e));
+    // sichqoncha bilan ro‘yxatdan tanlangach fokus unda qolmasin: Probel, S, Delete ishlayversin
+    let byPointer = false;
+    document.addEventListener('pointerdown', (e) => (byPointer = (e.target as HTMLElement).matches('select')), true);
+    document.addEventListener('keydown', () => (byPointer = false), true);
+    document.addEventListener('change', (e) => {
+      const target = e.target as HTMLElement;
+      if (byPointer && target.matches('select')) target.blur();
+    });
     // tugma bosilgach Probel uni qayta bosmasin
     document.addEventListener('click', (e) => (e.target as HTMLElement).closest('button')?.blur());
 
@@ -348,7 +417,9 @@ export class App implements Ctx {
       depth = 0;
       drop.hidden = true;
       const files = [...(e.dataTransfer?.files ?? [])];
-      if (files.length) void this.importFiles(files, true);
+      const saved = files.find((f) => /\.rico$/i.test(f.name));
+      if (saved) void this.openFile(saved);
+      else if (files.length) void this.importFiles(files, true);
     });
     window.addEventListener('beforeunload', (e) => {
       if (this.saving) e.preventDefault();
@@ -358,12 +429,15 @@ export class App implements Ctx {
 
   private key(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
-    if (document.querySelector('dialog[open]') || target.matches('textarea, input[type="text"], input[type="number"], select')) return;
+    if (document.querySelector('dialog[open]') || target.matches('textarea, input[type="text"], input[type="number"]')) return;
     const mod = e.ctrlKey || e.metaKey;
+    // ro‘yxatda fokus bo‘lsa, faqat Ctrl birikmalari ushlanadi
+    if (target.matches('select') && !mod) return;
     const step = e.shiftKey ? 1 : 1 / FPS;
     let action: (() => void) | null = null;
     if (mod && e.code === 'KeyZ') action = () => (e.shiftKey ? this.store.redo() : this.store.undo());
     else if (mod && e.code === 'KeyY') action = () => this.store.redo();
+    else if (mod && e.code === 'KeyS') action = () => this.saveFile();
     else if (mod) return;
     else if (e.code === 'Space') action = () => void this.player.toggle();
     else if (e.code === 'KeyS') action = () => splitSelected(this);

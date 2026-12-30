@@ -10,11 +10,12 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 
 | Bo‘lim | Nima qiladi |
 | --- | --- |
-| Media, Klip | Video, rasm va musiqa qo‘shish. Vaqt chizig‘ida kesish, bo‘lish (`S`), sudrab tartiblash, 7 xil o‘tish, rasmga sekin yaqinlashish, ovoz balandligi |
-| Loyiha | 9:16, 16:9 va 1:1 kadr, logo (burchak, o‘lcham, shaffoflik), yangi loyiha |
-| Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, SRT import va eksport |
+| Media, Klip | Video, rasm va musiqa qo‘shish. Vaqt chizig‘ida kesish, bo‘lish (`S`), sudrab tartiblash, 7 xil o‘tish, rasmga sekin yaqinlashish, ovoz balandligi. Ovozni «Nutq» yoki «Musiqa» deb belgilash va bo‘lish |
+| Loyiha | 9:16, 16:9 va 1:1 kadr, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
+| Yozuv | Katta yozuv yoki narx: matn, ranglar, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
+| Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
 | Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
-| Gapirtirish | Rasmdagi yuz AI ovoz va subtitrga qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh harakati. AI modeli ishlatilmaydi |
+| Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutq hamda subtitrga qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh harakati |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
 | Rang | Yorug‘lik, kontrast, to‘yinganlik, harorat, 7 filtr, `.cube` LUT, «Avto rang», hamma klipga qo‘llash |
 | Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
@@ -35,13 +36,26 @@ Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo
 
 ## Rasmni gapirtirish
 
-1. Rasm qo‘shing va «Matn» bo‘limida AI ovozli video yarating (yoki ovoz va subtitr tayyor bo‘lsin).
-2. Rasm klipini tanlang → «Klip» → **Yuzni belgilash**: ikki ko‘z, ikki og‘iz burchagi, iyak.
-   Keyin lab, qosh va qovoq nuqtalarini sudrab tuzating. Nuqtalar rasm bilan saqlanadi.
-3. **Gapirtirish** yoqiladi. **Sinov rejimi** nuqtalar, joriy tovush va og‘iz ochilishini ko‘rsatadi.
+1. Rasm qo‘shing. Yuz o‘zi topiladi (MediaPipe Face Landmarker, shu kompyuterda ishlaydi).
+2. «Matn» bo‘limida AI ovozli video yarating, yoki o‘z ovozingizni qo‘shib, «Klip» → «Turi: Nutq» qiling.
+3. Nutq ostidagi yuzli rasm klipida **Gapirtirish** o‘zi yoqiladi. Tish to‘plami «Erkak» yoki «Ayol».
 
-Og‘iz faqat «AI ovoz» yo‘lagidagi ovozga qarab ochiladi. So‘z vaqtlari ovoz balandligi va
-harflar soniga qarab taqsimlanadi, shuning uchun so‘z ichidagi moslik taxminiy.
+- Rasmda bir nechta yuz bo‘lsa, «Klip» bo‘limida keraklisini tanlang.
+- Yuz yondan olingan yoki og‘iz ochiq bo‘lsa, ogohlantirish chiqadi.
+- Yuz topilmasa, **Yuzni belgilash** chiqadi: ikki ko‘z, ikki og‘iz burchagi, iyak.
+  Keyin lab, qosh va qovoq nuqtalarini sudrab tuzating.
+- **Sinov rejimi** nuqtalar, joriy tovush va og‘iz ochilishini ko‘rsatadi.
+
+So‘z vaqtlari ovoz balandligi va harflar soniga qarab taqsimlanadi. Gap va pauza chegaralari
+aniq chiqadi, so‘z ichidagi alohida tovushlar taxminiy.
+
+## Yozuv, xavfsiz zona, loyiha fayli
+
+- **Yozuv** bo‘limidan qo‘shilgan matn videoga chiziladi va vaqt chizig‘ida alohida yo‘lakda turadi.
+- 9:16 kadrda Reels tugmalari yopadigan joylar punktir bilan ko‘rsatiladi (▣ tugmasi).
+  Chiziqlar faqat ko‘rish oynasida, eksportga tushmaydi. O‘lchamlar taxminiy (`src/ui/guides.ts`).
+- **Loyiha → Faylga saqlash** (`Ctrl+S`) loyihani media fayllari bilan bitta `.rico` faylga yozadi.
+  Uni boshqa kompyuterda «Fayldan ochish» bilan davom ettirish mumkin.
 
 ## Ishga tushirish
 
@@ -51,6 +65,7 @@ npm run dev          # http://localhost:5273
 npm test             # unit testlar (vitest)
 npm run e2e:talk     # gapirtirish: ko‘rish va MP4 kadrlarini tekshiradi
 npm run e2e          # haqiqiy Chrome’da to‘liq sinov
+npm run e2e:features # yozuv, logo, xavfsiz zona, loyiha fayli
 npm run e2e -- ai    # + AI modellari (birinchi safar ~290 MB yuklanadi)
 npm run build && npm run check:prod   # yig‘ilmani CSP bilan sinash
 ```
@@ -92,8 +107,9 @@ chegarasi 25 MiB, bu fayl unga sig‘adi.
 src/
   core/      loyiha turlari, vaqt chizig‘i hisobi, undo/redo, IndexedDB
   media/     fayllarni o‘qish (Mediabunny), ovozni dekodlash
-  talk/      gapirtirish: harflar → og‘iz shakli, ovoz tahlili (to‘r va chizuvchi portret/ dan)
-  render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr va logo chizish
+  face/      yuzni avtomatik topish, 468 nuqtali to‘r va uni harakatlantirish
+  talk/      gapirtirish: harflar → og‘iz shakli, ovoz tahlili; qo‘lda belgilangan yuz (portret/ dan)
+  render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr, yozuv va logo chizish
   audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
   player/    ko‘rish (ovoz soati bilan sinxron)
   export/    MP4 eksport (ko‘rish bilan bir xil kompozitor va miks)
@@ -111,11 +127,17 @@ portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z
   CC BY 4.0. NVIDIA `stt_uz_fastconformer_hybrid_large_pc` asosida (CC BY 4.0). Fayl versiyasi qotirilgan.
 - **Ovoz:** [islomov/gapi-uz-gapiring-v2](https://huggingface.co/islomov/gapi-uz-gapiring-v2), Edge modellari.
   “Gapiring by Gapi (https://gapi.uz), an adaptation of Kyutai Pocket TTS, CC BY 4.0”. Brauzer kodi MIT.
+- **Yuzni aniqlash:** MediaPipe Face Landmarker (Apache-2.0). Model va WASM `public/mediapipe/` da,
+  tashqaridan yuklanmaydi. Paket 0.10.21 versiyasida qotirilgan: yangiroq versiyalar Google’ga
+  foydalanish statistikasini yuboradi, yangilashdan oldin buni tekshiring.
 - **Kutubxonalar:** Mediabunny va @mediabunny/aac-encoder (MPL-2.0, ichida FFmpeg, LGPL), ONNX Runtime Web (MIT).
 
 Bu ma’lumotlar ilovaning «Haqida» oynasida ham bor.
 
 ## Cheklovlar
+
+- Yuzni avtomatik aniqlash chizilgan, multfilm yoki kuchli burilgan yuzlarda topmasligi mumkin.
+  Bunday holda qo‘lda belgilash ishlaydi.
 
 - Brauzerning o‘zida AAC kodlovchi bo‘lmasa, FFmpeg asosidagi zaxira kodlovchi yuklanadi (~1 MB).
   U sekinroq ishlaydi.

@@ -18,10 +18,25 @@ export interface Asset {
 }
 
 export interface Face {
-  /** rasm pikselida, yuz andozasi tartibida (portret/src/face/template.ts) */
+  /** qo‘lda belgilangan nuqtalar: rasm pikselida, yuz andozasi tartibida (portret/src/face/template.ts) */
   points: { x: number; y: number }[];
   /** tish va til to‘plami */
   gender: 'erkak' | 'ayol';
+  /** avtomatik topilgan yuzlar, chapdan o‘ngga; bo‘sh ro‘yxat — qidirilgan, topilmagan */
+  found?: DetectedFace[];
+  /** `found` ichidan gapiradigani */
+  selected?: number;
+}
+
+export interface DetectedFace {
+  /** 468 nuqta (MediaPipe Face Mesh), rasm pikselida: [x, y, z, …] */
+  mesh: number[];
+  /** yon tomonga burilish, gradus */
+  yaw: number;
+  /** ichki lablar orasi / og‘iz kengligi */
+  mouthOpen: number;
+  /** MediaPipe blendshape */
+  jawOpen: number;
 }
 
 export type FilterId = 'none' | 'kino' | 'issiq' | 'sovuq' | 'oqqora' | 'vintage' | 'yorqin' | 'mat';
@@ -56,7 +71,7 @@ export interface Clip {
   /** oldingi klipdan shu klipga o‘tish */
   transition: { type: TransitionType; duration: number };
   color: ColorSettings;
-  /** «Gapirtirish»: rasmdagi yuz AI ovoz va subtitrga qarab qimirlaydi */
+  /** «Gapirtirish»: rasmdagi yuz nutqqa qarab qimirlaydi; yo‘q bo‘lsa — yuz va nutq bo‘lsa o‘zi yoqiladi */
   talk?: boolean;
 }
 
@@ -97,7 +112,26 @@ export interface SubtitleStyle {
   preset: SubtitlePreset;
   size: number;
   position: 'top' | 'middle' | 'bottom';
+  /** blok markazining balandligi (kadr ulushida, yuqoridan); yo‘q bo‘lsa — `position` bo‘yicha */
+  y?: number;
   highlight: string;
+}
+
+/** Kadr ustidagi katta yozuv yoki narx yorlig‘i. Vaqt — vaqt chizig‘i vaqti. */
+export interface Title {
+  id: string;
+  text: string;
+  style: 'text' | 'badge';
+  /** matn rangi */
+  color: string;
+  /** yorliq foni yoki yozuv hoshiyasi */
+  background: string;
+  /** markaz, kadr ulushida: nisbat o‘zgarsa ham joyi saqlanadi */
+  x: number;
+  y: number;
+  size: number;
+  start: number;
+  duration: number;
 }
 
 export interface Logo {
@@ -124,6 +158,7 @@ export interface Project {
   cues: Cue[];
   subtitle: SubtitleStyle;
   logo: Logo | null;
+  titles: Title[];
   mix: MixSettings;
   script: { text: string; voice: 'f1' | 'm1'; manner: string };
 }
@@ -144,6 +179,7 @@ export const emptyProject = (): Project => ({
   cues: [],
   subtitle: { preset: 'soz', size: 1, position: 'bottom', highlight: '#ffd400' },
   logo: null,
+  titles: [],
   mix: { duck: true, duckDb: 14, normalize: true },
   script: { text: '', voice: 'f1', manner: 'narrator/book' },
 });

@@ -1,11 +1,11 @@
 /** «Klip» bo‘limi: tanlangan klip, ovoz yoki subtitr sozlamalari. */
-import { moveClip, place, placeAudio, placeCues, removeClip } from '../core/timeline';
+import { moveClip, place, placeCues, removeClip, setAudioRole } from '../core/timeline';
 import type { Asset, AudioClip, Clip, MotionType, TransitionType } from '../core/types';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
 import { splitSelected } from './actions';
 import { retimeCue } from '../features/captions';
-import { validFace } from '../talk/talker';
+import { autoFace, faceBox, faceWarnings, hasFace, manualFace, talks, voicedClips } from '../face/face';
 import { faceDialog } from './faceDialog';
 
 export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] = [
@@ -33,6 +33,7 @@ export class ClipPanel implements Panel {
       const item = project.audio.find((a) => a.id === s.id);
       if (item) content = this.audio(item);
     } else if (s?.kind === 'cue') content = this.cue(s.id);
+    else if (s?.kind === 'title') content = [h('p', { class: 'hint' }, 'Yozuv chapdagi «Yozuv» bo‘limida tahrirlanadi.')];
     this.element.replaceChildren(...(content ?? [
       h('p', { class: 'hint' }, 'Vaqt chizig‘ida klip, musiqa yoki subtitrni tanlang.'),
       h('dl', { class: 'keys' },
@@ -97,8 +98,10 @@ export class ClipPanel implements Panel {
   private talk(clip: Clip, asset: Asset): (Node | null)[] {
     const { store, media, player } = this.ctx;
     const { project } = store;
-    const marked = validFace(asset.face);
-    const missing = 'Yuz belgilanmagan — rasm qimirlamaydi. «Yuzni belgilash»ni bosing.';
+    const auto = autoFace(asset.face);
+    const marked = manualFace(asset.face);
+    const ready = hasFace(asset.face);
+    const missing = 'Yuz topilmadi — rasm qimirlamaydi. «Yuzni belgilash»da 5 nuqtani bosing.';
 
     const mark = () => {
       const bitmap = media.get(asset.id)?.bitmap;
@@ -107,7 +110,7 @@ export class ClipPanel implements Panel {
       faceDialog(bitmap, asset.face, (points) => store.update((p) => {
         const target = p.assets.find((a) => a.id === asset.id);
         if (!target) return;
-        target.face = { points, gender: target.face?.gender ?? 'erkak' };
+        target.face = { ...target.face, points, gender: target.face?.gender ?? 'erkak' };
         // belgilangan yuz shu rasmli hamma klipda gapiradi
         for (const c of p.clips) if (c.assetId === asset.id) c.talk = true;
       }));
@@ -117,25 +120,48 @@ export class ClipPanel implements Panel {
     const placed = place(project.clips);
     const host = placed.find((p) => p.clip.id === clip.id)!;
     const overlaps = (x: { start: number; end: number }) => x.start < host.end - 0.05 && x.end > host.start + 0.05;
-    const voiced = placeAudio(project, placed).some((a) => a.item.role === 'voice' && a.item.volume && overlaps(a));
+    const voiced = voicedClips(project, placed).has(clip.id);
     const titled = placeCues(project, placed).some(overlaps);
-    const warning = !clip.talk ? null
-      : !marked ? missing
-        : !voiced ? 'Bu klipda AI ovoz yo‘q — og‘iz ochilmaydi, faqat ko‘z va bosh qimirlaydi.'
+    const on = ready ? talks(clip, asset.face, voiced) : !!clip.talk;
+    const warning = !on ? null
+      : !ready ? missing
+        : !voiced ? 'Bu klipda nutq yo‘q — og‘iz ochilmaydi, faqat ko‘z va bosh qimirlaydi.'
           : !titled ? 'Bu klipda subtitr yo‘q — og‘iz ovozga qarab taxminiy qimirlaydi.' : null;
+    const warn = (text: string) => h('p', { class: 'warn', role: 'alert' }, `⚠ ${text}`);
 
     return [
-      checkbox('Gapirtirish', !!clip.talk, (v) => {
+      checkbox('Gapirtirish', on, (v) => {
         clip.talk = v;
         store.commit();
-        if (v && !marked) this.ctx.toast(missing, true);
+        if (v && !ready) this.ctx.toast(missing, true);
       }),
-      warning ? h('p', { class: 'warn', role: 'alert' }, `⚠ ${warning}`) : null,
-      button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', mark, { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
-      marked ? field('Tish va til', select([['erkak', 'Erkak'], ['ayol', 'Ayol']], asset.face!.gender,
+      auto ? h('p', { class: 'hint', id: 'faceFound' }, '✓ Yuz avtomatik topildi.') : null,
+      auto && asset.face!.found!.length > 1 ? this.faces(asset) : null,
+      warning ? warn(warning) : null,
+      ...(auto ? faceWarnings(auto).map(warn) : []),
+      // qo‘lda belgilash faqat yuz topilmaganda
+      auto ? null : button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', mark, { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
+      ready ? field('Tish va til', select([['erkak', 'Erkak'], ['ayol', 'Ayol']], asset.face!.gender,
         (v) => { asset.face!.gender = v; store.commit(); }, { id: 'gender' })) : null,
-      marked && clip.talk ? checkbox('Sinov rejimi', player.talker.debug, (v) => player.setDebug(v)) : null,
+      ready && on ? checkbox('Sinov rejimi', player.talker.debug, (v) => player.setDebug(v)) : null,
     ];
+  }
+
+  /** Rasmda bir nechta yuz bo‘lsa, gapiradiganini tanlash. */
+  private faces(asset: Asset): Node {
+    const { store, media } = this.ctx;
+    const bitmap = media.get(asset.id)?.bitmap;
+    const selected = asset.face!.selected ?? 0;
+    return h('div', { class: 'faces', role: 'group', 'aria-label': 'Qaysi yuz gapirsin' }, asset.face!.found!.map((face, i) => {
+      const thumb = h('canvas', { width: 64, height: 64 });
+      const box = faceBox(face);
+      const side = Math.max(box.w, box.h) * 1.2;
+      if (bitmap) thumb.getContext('2d')!.drawImage(bitmap, box.x + box.w / 2 - side / 2, box.y + box.h / 2 - side / 2, side, side, 0, 0, 64, 64);
+      return button(thumb, () => {
+        asset.face!.selected = i;
+        store.commit();
+      }, { class: i === selected ? 'face on' : 'face', title: `${i + 1}-yuz`, 'aria-pressed': String(i === selected) });
+    }));
   }
 
   private audio(item: AudioClip): (Node | null)[] {
@@ -148,6 +174,8 @@ export class ClipPanel implements Panel {
       });
     return [
       h('h3', {}, `${item.role === 'music' ? '🎵' : '🗣'} ${asset.name}`),
+      field('Turi', select<AudioClip['role']>([['music', 'Musiqa'], ['voice', 'Nutq — og‘iz shunga qimirlaydi']], item.role,
+        (v) => { setAudioRole(store.project, item.id, v); store.commit(); }, { id: 'audioRole' })),
       num('Balandlik', 'volume', 2, percent),
       num('Asta boshlanish', 'fadeIn', 5, seconds),
       num('Asta tugash', 'fadeOut', 5, seconds),
@@ -156,6 +184,7 @@ export class ClipPanel implements Panel {
         if (!v) item.duration = Math.min(item.duration, asset.duration - item.in);
         store.commit();
       }) : null,
+      button('✂ Bo‘lish', () => splitSelected(this.ctx), { class: 'wide', title: 'S' }),
       button('🗑 O‘chirish', () => {
         this.ctx.select(null);
         store.update((p) => (p.audio = p.audio.filter((a) => a.id !== item.id)));
