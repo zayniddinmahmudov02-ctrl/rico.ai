@@ -274,9 +274,11 @@ dialog.projects { width: min(780px, 94vw); overflow: hidden; }
 .characters .character { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 0; min-width: 0; border: 2px solid transparent; border-radius: 8px; }
 .characters .character.on { border-color: var(--accent); }
 .characters img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 30%; border-radius: 5px; background: var(--line); }
+.characters .initial { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; border-radius: 5px; background: var(--line); font-size: 20px; font-weight: 700; color: var(--accent); }
 .characters b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 600; }
 .characters small { font-size: 10px; color: var(--muted); }
 .dress { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.photos { display: grid; gap: 6px; }
 .scene select + select { margin-top: 0; }
 
 /* ---------- keng ekran: panellar yumaloq kartalar ---------- */

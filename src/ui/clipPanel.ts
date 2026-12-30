@@ -6,8 +6,8 @@ import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
 import { splitSelected } from './actions';
 import { retimeCue } from '../features/captions';
-import { autoFace, faceBox, faceWarnings, hasFace, manualFace, talks, voicedClips } from '../face/face';
-import { faceDialog } from './faceDialog';
+import { autoFace, faceWarnings, hasFace, manualFace, talks, voicedClips } from '../face/face';
+import { faceThumb, markFace } from './faces';
 
 export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] = [
   ['none', 'Yo‘q'], ['fade', 'Eritib o‘tish'], ['black', 'Qora orqali'], ['slide', 'Yonga surish'],
@@ -97,25 +97,12 @@ export class ClipPanel implements Panel {
   }
 
   private talk(clip: Clip, asset: Asset): (Node | null)[] {
-    const { store, media, player } = this.ctx;
+    const { store, player } = this.ctx;
     const { project } = store;
     const auto = autoFace(asset.face);
     const marked = manualFace(asset.face);
     const ready = hasFace(asset.face);
     const missing = 'Yuz topilmadi — rasm qimirlamaydi. «Yuzni belgilash»da 5 nuqtani bosing.';
-
-    const mark = () => {
-      const bitmap = media.get(asset.id)?.bitmap;
-      if (!bitmap) return this.ctx.toast('Rasm topilmadi.', true);
-      player.pause();
-      faceDialog(bitmap, asset.face, (points) => store.update((p) => {
-        const target = p.assets.find((a) => a.id === asset.id);
-        if (!target) return;
-        target.face = { ...target.face, points, gender: target.face?.gender ?? 'erkak' };
-        // belgilangan yuz shu rasmli hamma klipda gapiradi
-        for (const c of p.clips) if (c.assetId === asset.id) c.talk = true;
-      }));
-    };
 
     // klip vaqtida ovoz va subtitr bormi
     const placed = place(project.clips);
@@ -141,7 +128,7 @@ export class ClipPanel implements Panel {
       warning ? warn(warning) : null,
       ...(auto ? faceWarnings(auto).map(warn) : []),
       // qo‘lda belgilash faqat yuz topilmaganda
-      auto ? null : button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', mark, { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
+      auto ? null : button(marked ? 'Yuz nuqtalarini tuzatish' : 'Yuzni belgilash', () => markFace(this.ctx, asset), { class: marked ? 'wide' : 'wide primary', id: 'markFace' }),
       ready ? field('Tish va til', select([['erkak', 'Erkak'], ['ayol', 'Ayol']], asset.face!.gender,
         (v) => { asset.face!.gender = v; store.commit(); }, { id: 'gender' })) : null,
       ready ? this.mood(clip, host.start) : null,
@@ -174,11 +161,7 @@ export class ClipPanel implements Panel {
     const bitmap = media.get(asset.id)?.bitmap;
     const selected = asset.face!.selected ?? 0;
     return h('div', { class: 'faces', role: 'group', 'aria-label': 'Qaysi yuz gapirsin' }, asset.face!.found!.map((face, i) => {
-      const thumb = h('canvas', { width: 64, height: 64 });
-      const box = faceBox(face);
-      const side = Math.max(box.w, box.h) * 1.2;
-      if (bitmap) thumb.getContext('2d')!.drawImage(bitmap, box.x + box.w / 2 - side / 2, box.y + box.h / 2 - side / 2, side, side, 0, 0, 64, 64);
-      return button(thumb, () => {
+      return button(faceThumb(bitmap, face), () => {
         asset.face!.selected = i;
         store.commit();
       }, { class: i === selected ? 'face on' : 'face', title: `${i + 1}-yuz`, 'aria-pressed': String(i === selected) });

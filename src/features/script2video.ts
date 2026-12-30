@@ -78,13 +78,14 @@ async function background(project: Project, media: Media, index: number): Promis
 export async function createScenes(
   project: Project, media: Media, scenes: SceneInput[], report: Report, signal: AbortSignal,
 ): Promise<BuiltScene[]> {
-  const { voice, manner, dress = 'norasmiy' } = project.script;
+  const { voice, manner, dress = 'norasmiy', photo } = project.script;
   const sentences = scenes.map((s) => sceneSentences(s, manner));
   const items = sentences.flat().map((s) => ({ text: s.spoken, role: s.role, manner: s.manner }));
   if (!items.length) throw new Error('Ssenariy bo‘sh.');
-  // rasm tanlanmagan sahnada personajning o‘zi gapiradi
-  const who = character(voice);
-  const portrait = who ? await characterAsset(project, media, who, dress) : null;
+  // rasm tanlanmagan sahnada «O‘z rasmim» yoki personajning o‘zi gapiradi; ovoz ikkalasida ham personajniki
+  const find = (id: string | null | undefined) => project.assets.find((a) => a.id === id);
+  const who = photo === undefined && scenes.some((s) => !find(s.assetId)) ? character(voice) : null;
+  const portrait = who ? await characterAsset(project, media, who, dress) : find(photo);
   const audio = await tts.call({ items, voice: voiceProfile(voice) }, report, signal);
 
   const pool = sceneMedia(project);
@@ -98,8 +99,7 @@ export async function createScenes(
     const { samples, words, starts } = assemble(sentences[i].map((s) => ({ text: s.text, audio: audio[next++] })));
     if (!samples.length) continue;
     const voiceFile = new File([encodeWav(samples, VOICE_RATE)], `ai-ovoz-${i + 1}.wav`, { type: 'audio/wav' });
-    let picture = project.assets.find((a) => a.id === scene.assetId);
-    picture ??= portrait ?? undefined;
+    let picture = find(scene.assetId) ?? portrait;
     if (!picture && pool.length) picture = pool[auto++ % pool.length];
     if (!picture) picture = backgrounds[i % 4] ??= await background(project, media, i);
     // ifoda faqat o‘zgargan joyda yoziladi

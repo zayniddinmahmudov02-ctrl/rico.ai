@@ -10,7 +10,7 @@ export async function characterAsset(project: Project, media: Media, who: Charac
   const response = await fetch(portraitUrl(who, dress, import.meta.env.BASE_URL));
   // topilmagan fayl o‘rniga sahifa qaytishi mumkin
   if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
-    throw new Error(`Personaj rasmi ochilmadi: ${who.name}.`);
+    throw new Error(`Personaj rasmi ochilmadi: ${who.name}. «O‘z rasmim»ni tanlab, rasm yuklasangiz ham bo‘ladi.`);
   }
   const label = DRESS.find(([id]) => id === dress)![1].toLowerCase();
   const asset = await media.import(new File([await response.blob()], `${who.name} (${label}).jpg`, { type: 'image/jpeg' }));

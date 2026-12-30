@@ -198,7 +198,14 @@ export interface Project {
   /** «Motion» bo‘limi; yo‘q bo‘lsa — oddiy montaj */
   motionEdit?: MotionEdit | null;
   /** `voice` — personaj id si yoki oddiy ovoz («f1», «m1») */
-  script: { text: string; voice: string; manner: string; dress?: Dress };
+  script: {
+    text: string; voice: string; manner: string; dress?: Dress;
+    /**
+     * «O‘z rasmim»: hamma sahnada gapiradigan yuklangan rasm (fayl id si; bo‘sh — hali tanlanmagan).
+     * Yo‘q bo‘lsa — personajning o‘z rasmi.
+     */
+    photo?: string;
+  };
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);

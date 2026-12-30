@@ -17,6 +17,7 @@
     "e2e:features": "node tests/features.mjs",
     "e2e:motion": "node tests/motion.mjs",
     "e2e:projects": "node tests/projects.mjs",
+    "e2e:photo": "node tests/photo.mjs",
     "check:prod": "node tests/prod.mjs"
   },
   "dependencies": {
