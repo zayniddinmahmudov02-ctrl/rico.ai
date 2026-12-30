@@ -53,3 +53,23 @@ export function voicedClips(project: Project, placed: Placed[] = place(project.c
  * nutq bor bo‘lsa, o‘zi yoqiladi.
  */
 export const talks = (clip: Clip, face: Face | undefined, voiced: boolean): boolean => hasFace(face) && (clip.talk ?? voiced);
+
+/** Gapiradigan kliplar. */
+export function talkingClips(project: Project, placed: Placed[] = place(project.clips)): Set<string> {
+  const voiced = voicedClips(project, placed);
+  const faces = new Map(project.assets.filter((a) => a.kind === 'image').map((a) => [a.id, a.face]));
+  return new Set(placed.filter((p) => talks(p.clip, faces.get(p.clip.assetId), voiced.has(p.clip.id))).map((p) => p.clip.id));
+}
+
+/**
+ * Gapiruvchi yoki matndan yaratilgan video: kliplarning navbatma-navbat
+ * yaqinlashib-uzoqlashishi o‘rniga butun video davomida bitta sekin zoom.
+ */
+export const calmVideo = (project: Project, talking: Set<string> = talkingClips(project)): boolean =>
+  talking.size > 0 || !!project.script;
+
+/** butun video davomidagi zoom: 1,00 dan 1,05 gacha, ikki uchida sekinlashib */
+export function videoZoom(t: number, total: number): number {
+  const u = Math.max(0, Math.min(1, t / (total || 1)));
+  return 1 + 0.05 * u * u * (3 - 2 * u);
+}

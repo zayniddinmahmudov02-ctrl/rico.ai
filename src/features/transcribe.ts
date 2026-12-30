@@ -1,7 +1,7 @@
 /** Loyihadagi nutqni topib, subtitrga aylantiradi. */
 import { asr } from '../ai/client';
 import { place } from '../core/timeline';
-import { uid, type Cue, type Project, type Word } from '../core/types';
+import { uid, type Cue, type LetterTime, type Project, type Word } from '../core/types';
 import { resample, SR } from '../media/decode';
 import type { Media } from '../media/library';
 import type { Report } from '../ui/context';
@@ -80,6 +80,25 @@ async function speechAudio(media: Media, span: Span): Promise<Float32Array> {
   return out.slice();
 }
 
+/**
+ * Matni ma’lum gaplarda har harfning vaqti (gap boshidan). Model ochilmasa
+ * null: og‘iz harakati ovoz balandligidan taxminiy bo‘ladi.
+ */
+export async function alignSpeech(
+  sentences: { samples: Float32Array; text: string }[], rate: number, report: Report, signal: AbortSignal,
+): Promise<LetterTime[][] | null> {
+  try {
+    const parts: Float32Array[] = [];
+    for (const s of sentences) parts.push((await resample([s.samples.slice()], rate, 16000))[0].slice());
+    const { letters } = await asr.call({ parts, texts: sentences.map((s) => s.text) }, report, signal, parts.map((p) => p.buffer));
+    return letters;
+  } catch (e) {
+    if (signal.aborted) throw e;
+    console.warn(e);
+    return null;
+  }
+}
+
 export async function transcribe(project: Project, media: Media, report: Report, signal: AbortSignal): Promise<Cue[]> {
   const spans = speechSpans(project);
   if (!spans.length) throw new Error('Vaqt chizig‘ida ovozi bor video yoki AI ovoz yo‘q.');
@@ -89,6 +108,13 @@ export async function transcribe(project: Project, media: Media, report: Report,
     parts.push(await speechAudio(media, span));
     signal.throwIfAborted();
   }
-  const words = await asr.call({ parts }, report, signal, parts.map((p) => p.buffer));
+  const { words, letters } = await asr.call({ parts }, report, signal, parts.map((p) => p.buffer));
+  // AI yoki yozilgan ovozning harf vaqtlari (bo‘lmasa): gapiruvchi rasm og‘zi shunga qimirlaydi
+  spans.forEach((span, i) => {
+    const asset = project.assets.find((a) => a.id === span.assetId);
+    if (asset && !asset.align && letters[i].length && project.audio.some((a) => a.assetId === asset.id && a.role === 'voice')) {
+      asset.align = letters[i].map(([c, start, end]) => [c, start + span.from, end + span.from]);
+    }
+  });
   return cuesFromWords(spans, words);
 }

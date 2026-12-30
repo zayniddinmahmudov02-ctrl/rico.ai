@@ -50,11 +50,14 @@ export class AutoRig {
   private inside = document.createElement('canvas');
   private mask = document.createElement('canvas');
   private restUv: Float32Array;
+  /** fon, soch va yelka to‘ri: bosh va nafas bilan yuradi, chetlari joyida */
+  private grid: { rest: Float32Array; now: Float32Array; uv: Float32Array; idx: Uint16Array };
 
-  constructor(face: DetectedFace, bitmap: ImageBitmap) {
-    this.warp = new Warp(face);
+  /** `alpha` — rasm foni shaffof («Fon»): chiqish kanvasi ham shaffof bo‘ladi */
+  constructor(face: DetectedFace, bitmap: ImageBitmap, alpha = false) {
     this.width = this.canvas.width = bitmap.width;
     this.height = this.canvas.height = bitmap.height;
+    this.warp = new Warp(face, this.width, this.height);
     this.positions = new Float32Array(this.warp.rest.length);
 
     const source = document.createElement('canvas');
@@ -67,7 +70,7 @@ export class AutoRig {
     const cy = (l[1] + r[1]) / 2;
     this.brightness = brightnessAround(source, Math.min(l[0], r[0]) - mw * 0.25, cy - mw * 0.45, Math.max(l[0], r[0]) + mw * 0.25, cy + mw * 0.45);
 
-    const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false }) as WebGL2RenderingContext | null;
+    const gl = this.canvas.getContext('webgl2', { antialias: true, alpha }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('Brauzerda WebGL2 ishlamayapti.');
     this.gl = gl;
     this.program = gl.createProgram()!;
@@ -91,9 +94,29 @@ export class AutoRig {
     });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
     this.image = this.texture();
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, alpha);
+    const format = alpha ? gl.RGBA : gl.RGB;
+    gl.texImage2D(gl.TEXTURE_2D, 0, format, format, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.insideTex = this.texture();
     this.restUv = this.uv(this.warp.rest);
+    this.grid = this.buildGrid();
+  }
+
+  private buildGrid() {
+    const cell = Math.max(8, 0.18 * this.warp.eyeDistance);
+    const cols = Math.min(64, Math.ceil(this.width / cell));
+    const rows = Math.min(96, Math.ceil(this.height / cell));
+    const rest = new Float32Array((cols + 1) * (rows + 1) * 2);
+    const idx = new Uint16Array(cols * rows * 6);
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const n = r * (cols + 1) + c;
+        rest.set([(c / cols) * this.width, (r / rows) * this.height], n * 2);
+        if (r < rows && c < cols) idx.set([n, n + 1, n + cols + 2, n, n + cols + 2, n + cols + 1], (r * cols + c) * 6);
+      }
+    }
+    return { rest, now: rest.slice(), uv: this.uv(rest), idx };
   }
 
   private texture(): WebGLTexture {
@@ -187,12 +210,17 @@ export class AutoRig {
     gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, this.image);
 
-    const [w, h] = [this.width, this.height];
-    this.mesh(new Float32Array([0, 0, w, 0, w, h, 0, h]), new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), new Uint16Array([0, 1, 2, 0, 2, 3]));
+    const { rest, now, uv, idx } = this.grid;
+    for (let i = 0; i < rest.length; i += 2) {
+      const [dx, dy] = warp.shift(rest[i], rest[i + 1], motion);
+      now[i] = rest[i] + dx;
+      now[i + 1] = rest[i + 1] + dy;
+    }
+    this.mesh(now, uv, idx);
 
     for (const e of [0, 1]) {
-      const eye = warp.eyeStrip(e, motion);
-      this.strip(eye.now[0], eye.now[1], eye.rest[0].flat(), eye.rest[1].flat());
+      const eye = warp.eyePatch(e, motion);
+      this.mesh(eye.now, this.uv(eye.rest), eye.tris);
     }
     const pick = (ids: number[], from: Float32Array) => ids.flatMap((i) => [from[i * 2], from[i * 2 + 1]]);
     this.strip(pick(UPPER_LIP, pos), pick(LOWER_LIP, pos), pick(UPPER_LIP, warp.rest), pick(LOWER_LIP, warp.rest));
@@ -202,7 +230,7 @@ export class AutoRig {
     const amount = smoothstep(0.004, 0.035, warp.opening(pos));
     if (amount > 0) {
       const points = (ids: number[]) => ids.map((i) => ({ x: pos[i * 2], y: pos[i * 2 + 1] }));
-      const box = this.drawInside(points(UPPER_LIP), points(LOWER_LIP), tongue, motion.round, gender);
+      const box = this.drawInside(points(UPPER_LIP), points(LOWER_LIP), tongue, Math.max(motion.round, motion.pucker), gender);
       if (box) {
         gl.bindTexture(gl.TEXTURE_2D, this.insideTex);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);

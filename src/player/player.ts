@@ -4,6 +4,8 @@
  */
 import { buildMix, prepareAudio } from '../audio/plan';
 import { renderMix, type Mix } from '../audio/mix';
+import { prepareBackdrop } from '../backdrop/library';
+import { BackdropPainter } from '../backdrop/paint';
 import { clipsAt, duration, type Placed } from '../core/timeline';
 import type { Asset, Project } from '../core/types';
 import { SR } from '../media/decode';
@@ -26,6 +28,8 @@ export class Player {
 
   private compositor: Compositor;
   private scene: Scene;
+  /** fon keshi sahna qayta tuzilganda ham qoladi */
+  private painter = new BackdropPainter();
   private videos = new Map<string, { el: HTMLVideoElement; asset: string; used: number }>();
   private context: AudioContext | null = null;
   private sources = new Set<AudioBufferSourceNode>();
@@ -40,7 +44,7 @@ export class Player {
 
   constructor(canvas: HTMLCanvasElement, private getProject: () => Project, private media: Media) {
     this.compositor = new Compositor(canvas);
-    this.scene = new Scene(getProject(), media, this.talker);
+    this.scene = new Scene(getProject(), media, this.talker, this.painter);
     this.talker.onReady = () => this.redraw();
     this.resize();
     const loop = () => {
@@ -69,9 +73,11 @@ export class Player {
 
   /** Loyiha o‘zgardi. `audio` — ovoz rejasi ham qayta tuzilsin. */
   invalidate(audio = true) {
-    this.scene = new Scene(this.getProject(), this.media, this.talker);
+    this.scene = new Scene(this.getProject(), this.media, this.talker, this.painter);
     this.resize();
     this.dirty = true;
+    // fon rasmi va personaj nusxasi tayyor bo‘lgach kadr qayta chiziladi (xatoni media xabar qiladi)
+    if (this.getProject().backdrop) prepareBackdrop(this.getProject(), this.media).then(() => this.redraw(), () => {});
     this.time = Math.min(this.time, this.duration);
     if (audio && this.playing) this.startAudio(this.time);
     else if (audio) this.mix = null;

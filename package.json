@@ -19,6 +19,7 @@
     "e2e:projects": "node tests/projects.mjs",
     "e2e:photo": "node tests/photo.mjs",
     "e2e:voice": "node tests/myvoice.mjs",
+    "e2e:backdrop": "node tests/backdrop.mjs",
     "check:prod": "node tests/prod.mjs"
   },
   "dependencies": {

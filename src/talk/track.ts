@@ -1,7 +1,7 @@
 /** Ovoz balandligi va so‘zlar → [{start, end, v}]. Toza funksiyalar. */
-import type { MimikaSegment, MimikaSound } from '../../portret/src/mouth/mimika.js';
 import { autoThreshold, envelope } from '../audio/analyze';
 import { wordSounds } from './letters';
+import type { Segment, Viseme } from './visemes';
 
 /** balandlik qadami, soniya */
 export const STEP = 0.01;
@@ -47,7 +47,7 @@ export function voicedRanges(v: Voice, from: number, to: number): [number, numbe
 
 export interface Spread {
   /** ovozli bo‘laklar, vaqt bo‘yicha; orasi — pauza */
-  segments: MimikaSegment[];
+  segments: Segment[];
   /** har bir so‘zning boshlanishi */
   wordStarts: number[];
 }
@@ -57,7 +57,7 @@ const SNAP = 0.5;
 /** tinish belgisidan keyin pauza kutiladi */
 const SNAP_PUNCT = 1;
 /** subtitr yo‘q bo‘lganda: taxminiy bo‘g‘inlar */
-const FILLER: MimikaSound[] = ['e', 'tdn', 'a', 'sz'];
+const FILLER: Viseme[] = ['e', 'tdn', 'a', 'sz'];
 const FILLER_RATE = 11;
 
 /**
@@ -105,7 +105,7 @@ export function spread(words: string[], ranges: [number, number][]): Spread {
     return p0 + ((p1 - p0) * (n - w0)) / Math.max(1e-9, w1 - w0);
   };
 
-  const segments: MimikaSegment[] = [];
+  const segments: Segment[] = [];
   const wordStarts: number[] = [];
   let n = 0;
   for (const word of sounds) {
@@ -131,8 +131,8 @@ export function spread(words: string[], ranges: [number, number][]): Spread {
 }
 
 /** Bo‘laklar orasini va [from, to] chetlarini «sil» bilan to‘ldiradi. */
-export function withPauses(segments: MimikaSegment[], from: number, to: number): MimikaSegment[] {
-  const out: MimikaSegment[] = [];
+export function withPauses(segments: Segment[], from: number, to: number): Segment[] {
+  const out: Segment[] = [];
   let at = from;
   for (const s of segments) {
     if (s.start - at > 0.02) out.push({ start: at, end: s.start, v: 'sil' });

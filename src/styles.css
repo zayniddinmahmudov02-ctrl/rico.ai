@@ -130,6 +130,13 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 .scene { display: grid; gap: 4px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
 .scene p { margin: 0; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .scene select { width: 100%; font-size: 12px; }
+.scene b { font-size: 12px; }
+.scene .line { display: grid; gap: 3px; padding-top: 4px; border-top: 1px solid var(--line); }
+.scene p.said { opacity: 0.65; }
+.moods { display: grid; gap: 6px; }
+.moods .line { display: grid; gap: 3px; }
+.moods .line p { margin: 0; font-size: 12px; opacity: 0.8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.moods .line select { font-size: 12px; }
 
 /* ---------- ko‘rish oynasi ---------- */
 #center { grid-area: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -280,6 +287,20 @@ dialog.projects { width: min(780px, 94vw); overflow: hidden; }
 .dress { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .photos { display: grid; gap: 6px; }
 .scene select + select { margin-top: 0; }
+
+/* fon */
+.formats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.formats button { display: grid; justify-items: center; line-height: 1.25; }
+.formats small { font-size: 10px; color: var(--muted); }
+.backdrops { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+.backdrops .backdrop-card { display: grid; gap: 2px; min-width: 0; padding: 2px; border: 2px solid transparent; border-radius: 9px; }
+.backdrops .backdrop-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.backdrop-card i { display: block; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: linear-gradient(150deg, #3f7d69, #12302a); }
+.backdrop-card i.none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--muted) 50%, transparent calc(50% + 1px)) var(--raise); border: 1px dashed var(--line); }
+.backdrop-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.backdrop-card span { font-size: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* personajni surayotganda sahifa surilib ketmasin */
+#screen.movable #preview { touch-action: none; }
 
 /* ---------- keng ekran: panellar yumaloq kartalar ---------- */
 @media (min-width: 861px) and (min-height: 501px) {

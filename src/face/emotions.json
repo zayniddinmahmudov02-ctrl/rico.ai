@@ -1,0 +1,164 @@
+{
+  "neytral": {
+    "nom": "Neytral", "taxallus": ["Xotirjam"]
+  },
+  "tabassum": {
+    "nom": "Iliq tabassum", "taxallus": ["Tabassum"], "uslub": "assistant/warm",
+    "lab": { "chet": 1.35, "keng": 0.35 }, "qovoq": { "qisish": 0.45 }, "yonoq": 1, "bosh": { "ogish": 2 }
+  },
+  "quvonch": {
+    "nom": "Xursandlik", "taxallus": ["Quvonch"], "uslub": "assistant/cheerful",
+    "lab": { "chet": 1.4, "keng": 0.4, "tish": 0.12 }, "qovoq": { "qisish": 0.55 }, "qosh": { "tashqi": 0.3, "ichki": 0.2 }, "yonoq": 1.1, "bosh": { "egish": -2 },
+    "sozlar": ["tabrik*", "xursand*", "ajoyib", "quvonch*", "zo'r", "a'lo", "omad*"]
+  },
+  "kulgi": {
+    "nom": "Kulgi", "uslub": "assistant/cheerful", "tovush": "[laugh]", "kulgi": 1,
+    "lab": { "chet": 1.3, "keng": 0.45, "tish": 0.1, "ochiq": 0.04 }, "qovoq": { "qisish": 0.85 }, "yonoq": 1.1, "bosh": { "egish": -2.5, "ogish": 2 },
+    "sozlar": ["haha", "ha-ha", "kulgili", "hazil*"]
+  },
+  "hayajon": {
+    "nom": "Hayajon", "uslub": "emotional/hurried",
+    "lab": { "chet": 1.2, "keng": 0.3, "tish": 0.1, "ochiq": 0.03 }, "qovoq": { "katta": 0.8 }, "qosh": { "ichki": 0.6, "tashqi": 0.7 }, "yonoq": 0.6,
+    "sozlar": ["aksiya*", "yangilik*", "nihoyat", "birinchi marta", "shoshiling*", "kutilgan*", "super"]
+  },
+  "hayrat": {
+    "nom": "Hayrat", "uslub": "emotional/curious",
+    "lab": { "ochiq": 0.11, "dumaloq": 0.3 }, "qosh": { "ichki": 0.9, "tashqi": 1 }, "qovoq": { "katta": 1 }, "bosh": { "egish": -3 },
+    "sozlar": ["atigi", "chegirma*", "bor-yo'g'i", "bor yo'g'i", "arzon*", "bepul", "yarim narx", "narx*", "nahotki", "voy", "tasavvur qiling", "ishonasizmi"]
+  },
+  "qiziqish": {
+    "nom": "Qiziqish", "uslub": "emotional/curious",
+    "lab": { "chet": 0.6, "keng": 0.1 }, "qosh": { "tashqi": 0.45, "bir": 0.55 }, "qovoq": { "katta": 0.8 }, "bosh": { "ogish": 5, "egish": 2 },
+    "sozlar": ["bilasizmi", "qiziq*", "sirini", "eshitdingizmi"]
+  },
+  "savol": {
+    "nom": "Savol", "uslub": "emotional/curious",
+    "lab": { "chet": 0.15, "dumaloq": 0.12 }, "qosh": { "ichki": 0.5, "tashqi": 0.65 }, "qovoq": { "katta": 0.45 }, "bosh": { "ogish": -4, "egish": -1.5 }
+  },
+  "ishonch": {
+    "nom": "Ishonch", "uslub": "operator/persuasive",
+    "lab": { "chet": 0.45, "qiyshiq": 0.3 }, "qosh": { "tashqi": 0.15 }, "qovoq": { "qisish": 0.25 }, "bosh": { "egish": -2.5 },
+    "sozlar": ["kafolat*", "ishonch*", "tajriba*", "sertifikat*", "natija*", "rasmiy"]
+  },
+  "jiddiy": {
+    "nom": "Jiddiylik", "taxallus": ["Jiddiy"], "uslub": "assistant_formal/serious",
+    "lab": { "chet": -0.15, "qisish": 0.25 }, "qosh": { "chimirish": 0.4 }, "qovoq": { "tushgan": 0.05 },
+    "sozlar": ["muhim*", "jiddiy*", "qonun*", "talab qilinadi", "majburiy", "cheklangan"]
+  },
+  "ogohlantirish": {
+    "nom": "Ogohlantirish", "uslub": "assistant_formal/serious",
+    "lab": { "chet": -0.1, "qisish": 0.2 }, "qosh": { "chimirish": 0.6, "ichki": -0.3 }, "qovoq": { "katta": 0.55 }, "bosh": { "egish": 4 },
+    "sozlar": ["diqqat*", "ogoh*", "ehtiyot*", "unutmang*", "kechikmang*", "oxirgi kun*", "oxirgi imkoniyat", "xavfli"]
+  },
+  "taklif": {
+    "nom": "Taklif", "uslub": "assistant/warm",
+    "lab": { "chet": 0.95, "keng": 0.2 }, "qosh": { "tashqi": 0.35, "ichki": 0.2 }, "qovoq": { "qisish": 0.2 }, "yonoq": 0.6, "bosh": { "egish": 3, "ogish": -3 },
+    "sozlar": ["keling*", "qo'shiling*", "yoziling*", "ro'yxatdan o'ting*", "kiring*", "tashrif*", "bog'laning*", "sinab ko'ring*", "murojaat*", "obuna*", "buyurtma*"]
+  },
+  "samimiyat": {
+    "nom": "Samimiyat", "uslub": "assistant/soothing",
+    "lab": { "chet": 0.8, "keng": 0.15 }, "qosh": { "ichki": 0.35 }, "qovoq": { "qisish": 0.35, "tushgan": 0.15 }, "yonoq": 0.6, "bosh": { "ogish": 4.5, "egish": 2 },
+    "sozlar": ["aziz", "azizlar", "do'stlar", "hurmatli", "sizni kutamiz", "kutib qolamiz", "sizlar uchun"]
+  },
+  "minnatdor": {
+    "nom": "Minnatdorlik", "uslub": "emotional/grateful",
+    "lab": { "chet": 1.05, "keng": 0.2 }, "qosh": { "ichki": 0.55 }, "qovoq": { "qisish": 0.4 }, "yonoq": 0.85, "bosh": { "egish": 5 },
+    "sozlar": ["rahmat*", "minnatdor*", "tashakkur*"]
+  },
+  "faxr": {
+    "nom": "G‘urur", "taxallus": ["Faxr"], "uslub": "assistant_formal/warm",
+    "lab": { "chet": 0.55, "qisish": 0.15 }, "qosh": { "tashqi": 0.2 }, "qovoq": { "tushgan": 0.2 }, "bosh": { "egish": -5.5 },
+    "sozlar": ["faxr*", "g'urur*", "yetakchi*", "eng yaxshi", "birinchi o'rin*"]
+  },
+  "oylash": {
+    "nom": "O‘ylanish", "taxallus": ["O‘ylash"], "uslub": "assistant/calm", "tovush": "[pause]",
+    "lab": { "qiyshiq": -0.35, "qisish": 0.35 }, "qosh": { "bir": 0.5, "chimirish": 0.2 }, "nigoh": { "x": 0.8, "y": -0.8 }, "bosh": { "ogish": -5, "burish": 4 },
+    "sozlar": ["o'ylab*", "o'ylang*", "balki", "ehtimol"]
+  },
+  "shubha": {
+    "nom": "Shubha", "uslub": "emotional/sceptical",
+    "lab": { "qiyshiq": 0.55, "chet": -0.2, "qisish": 0.2 }, "qosh": { "bir": 0.9 }, "qovoq": { "qisish": 0.4 }, "bosh": { "burish": -5, "ogish": -3 }, "nigoh": { "x": 0.4 },
+    "sozlar": ["rostdanmi", "shubha*", "ishonish qiyin"]
+  },
+  "hamdardlik": {
+    "nom": "Hamdardlik", "uslub": "assistant/soothing",
+    "lab": { "chet": -0.25, "qisish": 0.35 }, "qosh": { "ichki": 0.8, "tashqi": -0.2, "chimirish": 0.2 }, "qovoq": { "tushgan": 0.25 }, "bosh": { "ogish": 6.5, "egish": 3.5 },
+    "sozlar": ["tushunamiz", "qiynal*", "qiyin*", "hamdard*", "achinamiz"]
+  },
+  "xafa": {
+    "nom": "Xafalik", "taxallus": ["Xafa"], "uslub": "emotional/upset",
+    "lab": { "chet": -0.55, "burishtirish": 0.9 }, "qosh": { "ichki": 0.55, "tashqi": -0.25, "chimirish": 0.25 }, "qovoq": { "tushgan": 0.15 }, "nigoh": { "x": -0.6 }, "bosh": { "burish": -6, "egish": 3 },
+    "sozlar": ["afsus*", "xafa*", "yo'qotdik", "achinarli"]
+  },
+  "xavotir": {
+    "nom": "Xavotir", "uslub": "emotional/worried",
+    "lab": { "chet": -0.5, "qisish": 0.3 }, "qosh": { "ichki": 1.15, "tashqi": -0.25, "chimirish": 0.45 }, "qovoq": { "katta": 0.35 }, "bosh": { "egish": 2 },
+    "sozlar": ["xavotir*", "qo'rq*", "muammo*", "xavf"]
+  },
+  "qatiyat": {
+    "nom": "Qat’iyat", "uslub": "operator/persuasive",
+    "lab": { "qisish": 0.5, "chet": 0.1 }, "qosh": { "chimirish": 0.45, "ichki": -0.45 }, "qovoq": { "qisish": 0.45 }, "bosh": { "egish": 5 },
+    "sozlar": ["albatta", "shart", "qat'iy*", "hech qachon", "aniq"]
+  },
+  "tantana": {
+    "nom": "Tantana", "uslub": "assistant/cheerful",
+    "lab": { "chet": 1.35, "keng": 0.35, "tish": 0.1 }, "qosh": { "tashqi": 0.5, "ichki": 0.3 }, "qovoq": { "katta": 0.35, "qisish": 0.2 }, "yonoq": 0.9, "bosh": { "egish": -5 },
+    "sozlar": ["bayram*", "muborak*", "g'alaba*", "yutuq*", "tantana*"]
+  },
+  "lol": {
+    "nom": "Lol qolish", "uslub": "emotional/curious", "tovush": "[breath]",
+    "lab": { "ochiq": 0.2, "dumaloq": 0.55 }, "qosh": { "ichki": 1, "tashqi": 1 }, "qovoq": { "katta": 1 }, "bosh": { "egish": -4 }
+  },
+  "mehr": {
+    "nom": "Mehr", "uslub": "assistant/soothing",
+    "lab": { "chet": 0.55 }, "qovoq": { "tushgan": 0.35, "qisish": 0.3 }, "yonoq": 0.4, "qosh": { "ichki": 0.25 }, "bosh": { "ogish": 5, "egish": 1.5 }
+  },
+  "uyalish": {
+    "nom": "Uyalish", "uslub": "assistant/calm",
+    "lab": { "chet": 0.4, "qisish": 0.25 }, "qovoq": { "tushgan": 0.4 }, "nigoh": { "x": -0.7, "y": 0.8 }, "bosh": { "egish": 6, "burish": -5, "ogish": 4 }, "qosh": { "ichki": 0.3 }
+  },
+  "tushunmaslik": {
+    "nom": "Tushunmaslik", "uslub": "emotional/confused",
+    "lab": { "chet": -0.25, "dumaloq": 0.2 }, "qosh": { "bir": -0.7, "chimirish": 0.45, "ichki": 0.3 }, "qovoq": { "qisish": 0.2 }, "bosh": { "ogish": 7 }
+  },
+  "qorquv": {
+    "nom": "Qo‘rquv", "uslub": "emotional/worried", "tovush": "[breath]",
+    "lab": { "chet": -0.6, "keng": 0.9, "ochiq": 0.085 }, "qosh": { "ichki": 1.2, "tashqi": 0.45, "chimirish": 0.3 }, "qovoq": { "katta": 1 }, "bosh": { "egish": -1 }
+  },
+  "gamgin": {
+    "nom": "G‘amgin", "uslub": "emotional/upset", "tovush": "[sigh]",
+    "lab": { "chet": -0.75, "burishtirish": 0.35 }, "qosh": { "ichki": 0.85, "tashqi": -0.45 }, "qovoq": { "tushgan": 0.3 }, "bosh": { "egish": 5 }, "nigoh": { "y": 0.6 }
+  },
+  "jahl": {
+    "nom": "Jahl", "uslub": "emotional/angry",
+    "lab": { "chet": -0.45, "tish": 0.03, "yuqori": 0.45 }, "qosh": { "chimirish": 1, "ichki": -0.9, "tashqi": 0.3 }, "qovoq": { "katta": 0.25, "qisish": 0.35 }, "burun": 0.55, "bosh": { "egish": 3 }
+  },
+  "asabiylik": {
+    "nom": "Asabiylik", "uslub": "emotional/irritated",
+    "lab": { "chet": -0.3, "qisish": 0.7 }, "qosh": { "chimirish": 0.65, "ichki": -0.5 }, "qovoq": { "qisish": 0.45 }, "burun": 0.2, "bosh": { "burish": 3 }
+  },
+  "jirkanish": {
+    "nom": "Jirkanish", "uslub": "emotional/irritated",
+    "lab": { "chet": -0.4, "yuqori": 0.9, "tish": 0.02 }, "burun": 1, "qosh": { "chimirish": 0.55, "ichki": -0.4 }, "qovoq": { "qisish": 0.6 }, "bosh": { "burish": -6, "egish": -2 }
+  },
+  "charchoq": {
+    "nom": "Charchoq", "uslub": "emotional/tired", "tovush": "[sigh]",
+    "lab": { "chet": -0.25 }, "qovoq": { "tushgan": 0.45 }, "qosh": { "ichki": 0.3, "tashqi": -0.35 }, "bosh": { "egish": 4, "ogish": 3 }
+  },
+  "uyqu": {
+    "nom": "Uyquchan", "uslub": "emotional/tired",
+    "lab": { "ochiq": 0.015 }, "qovoq": { "tushgan": 0.68 }, "qosh": { "ichki": 0.35 }, "bosh": { "egish": 6, "ogish": 6 }
+  },
+  "kozqisish": {
+    "nom": "Ko‘z qisish", "uslub": "emotional/joking",
+    "lab": { "chet": 1, "keng": 0.25, "qiyshiq": 0.55, "tish": 0.11 }, "qovoq": { "koz_qisish": 1 }, "yonoq": 0.7, "bosh": { "ogish": -4 }
+  },
+  "kinoya": {
+    "nom": "Kinoya", "uslub": "emotional/joking",
+    "lab": { "qiyshiq": 1.25, "chet": 0.15 }, "qovoq": { "tushgan": 0.28 }, "qosh": { "bir": 0.65 }, "bosh": { "egish": -2, "burish": 4 }
+  },
+  "osoyishta": {
+    "nom": "Osoyishta", "uslub": "emotional/calm",
+    "lab": { "chet": 0.2 }, "qovoq": { "tushgan": 0.2 }
+  }
+}

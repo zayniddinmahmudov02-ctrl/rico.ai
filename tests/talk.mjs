@@ -141,15 +141,16 @@ try {
   check(preview.open > preview.pause + 150 && preview.lips < preview.pause + 60,
     'ko‘rish: «a» da ochiq, pauza va m/b/p da yopiq', JSON.stringify(preview));
 
-  // fon qimirlamaydi: chap yuqori burchak vaqtga bog‘liq emas
-  const corner = async (t) => {
-    await rico((v) => window.rico.player.seek(v), t);
-    await idle(300);
-    return rico(() => {
-      const d = window.rico.player.snapshot();
-      return Array.from({ length: 80 }, (_, y) => Array.from(d.slice(y * 540 * 4, y * 540 * 4 + 80 * 4)).join()).join();
-    });
-  };
+  // fon qimirlamaydi: harakatlangan rasmning chap yuqori burchagi vaqtga bog‘liq emas
+  // (kadrda butun videoning sekin zoomi bor, shuning uchun rasmning o‘zi solishtiriladi)
+  const corner = (t) => rico(async (v) => {
+    const { Scene } = await import('/src/render/scene.ts');
+    const { player, store, media } = window.rico;
+    const image = new Scene(store.project, media, player.talker).animatedImage(store.project.clips[0], v);
+    const g = new OffscreenCanvas(80, 80).getContext('2d');
+    g.drawImage(image, 0, 0);
+    return Array.from(g.getImageData(0, 0, 80, 80).data).join();
+  }, t);
   check((await corner(at.open)) === (await corner(at.pause)), 'fon qimirlamaydi');
 
   await page.click('#export');

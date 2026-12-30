@@ -5,6 +5,7 @@ import {
 } from 'mediabunny';
 import { renderMix } from '../audio/mix';
 import { buildMix, prepareAudio } from '../audio/plan';
+import { prepareBackdrop } from '../backdrop/library';
 import { loadTeeth } from '../../portret/src/mouth/teeth';
 import { clipsAt, duration } from '../core/timeline';
 import type { Asset, Project } from '../core/types';
@@ -90,6 +91,12 @@ export async function exportVideo(o: ExportOptions): Promise<Blob> {
   const failed = await prepareAudio(project, o.media);
   if (failed.length) throw new Error(`Ovozni o‘qib bo‘lmadi: ${failed.join(', ')}`);
   const mix = buildMix(project, o.media);
+
+  // birinchi kadrdan fon va ajratilgan personaj tayyor bo‘lsin
+  if (project.backdrop) {
+    o.onProgress(0, total, 'Fon tayyorlanmoqda…');
+    await prepareBackdrop(project, o.media);
+  }
 
   // birinchi kadrdan tish va til chizilsin
   const voiced = voicedClips(project);

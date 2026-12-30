@@ -1,12 +1,13 @@
 /** «Klip» bo‘limi: tanlangan klip, ovoz yoki subtitr sozlamalari. */
 import { moveClip, place, placeCues, removeClip, setAudioRole } from '../core/timeline';
-import type { Asset, AudioClip, Clip, EmotionId, MotionType, TransitionType } from '../core/types';
+import type { Asset, AudioClip, Clip, EmotionId, Mood, MotionType, TransitionType } from '../core/types';
 import { EMOTIONS } from '../face/emotions';
+import { timelineMoods, type TimedMood } from '../talk/mood';
 import type { Ctx, Panel } from './context';
 import { button, checkbox, field, h, select, slider } from './dom';
 import { splitSelected } from './actions';
 import { retimeCue } from '../features/captions';
-import { autoFace, faceWarnings, hasFace, manualFace, talks, voicedClips } from '../face/face';
+import { autoFace, faceWarnings, hasFace, manualFace, talkingClips, talks, voicedClips } from '../face/face';
 import { faceThumb, markFace } from './faces';
 
 export const TRANSITION_OPTIONS: readonly (readonly [TransitionType, string])[] = [
@@ -59,6 +60,7 @@ export class ClipPanel implements Panel {
       change();
       store.commit();
     };
+    const talking = talkingClips(project).has(clip.id);
     return [
       h('h3', {}, asset.name),
       ...(asset.kind === 'image' ? this.talk(clip, asset) : []),
@@ -75,7 +77,8 @@ export class ClipPanel implements Panel {
       field('Kadrga moslash', select([['auto', 'Avtomatik'], ['cover', 'Kadrni to‘ldirish'], ['contain', 'To‘liq, xira fon']], clip.fit,
         (v) => set(() => (clip.fit = v)), { id: 'fit' })),
       field('Harakat', select<MotionType>([['none', 'Yo‘q'], ['zoomIn', 'Sekin yaqinlashish'], ['zoomOut', 'Sekin uzoqlashish']], clip.motion,
-        (v) => set(() => (clip.motion = v)), { id: 'motion' })),
+        (v) => set(() => (clip.motion = v)), { id: 'motion', disabled: talking })),
+      talking ? h('p', { class: 'hint' }, 'Gapiruvchi rasmda butun video bo‘ylab bitta sekin zoom (1,00 → 1,05) ishlaydi.') : null,
       field('O‘tish (oldingi klipdan)', select(TRANSITION_OPTIONS, clip.transition.type,
         (v) => set(() => (clip.transition.type = v)), { id: 'transition', disabled: index === 0 })),
       clip.transition.type !== 'none' && index > 0 ? slider('O‘tish vaqti', clip.transition.duration, {
@@ -136,23 +139,43 @@ export class ClipPanel implements Panel {
     ];
   }
 
-  /** Butun klip uchun yuz ifodasi. Ssenariydan bir nechtasi kelgan bo‘lsa — «Aralash». */
+  /**
+   * Yuz ifodasi: butun klip uchun yoki har gapga alohida. «Avto» — subtitr
+   * matnidan tanlanadi.
+   */
   private mood(clip: Clip, start: number): Node {
     const { store, player } = this.ctx;
+    const { project } = store;
+    const placed = place(project.clips);
     const used = new Set((clip.mood ?? []).map((m) => m.emotion));
     const mixed = used.size > 1;
-    const options: [string, string][] = EMOTIONS.map((e) => [e.id, e.label]);
-    if (mixed) options.unshift(['aralash', 'Aralash (ssenariydan)']);
-    return field('Mimika', select(options, mixed ? 'aralash' : ([...used][0] ?? 'neytral'), (v) => {
+    const emotions: [string, string][] = EMOTIONS.map((e) => [e.id, e.label]);
+    const options: [string, string][] = [['', 'Avto (matndan)'], ...emotions];
+    if (mixed) options.unshift(['aralash', 'Aralash (har gapda)']);
+    /** ifoda ko‘rinadigan joyga o‘tish */
+    const show = (at: number) => player.seek(start + Math.max(0, Math.min(clip.duration - 0.05, at)));
+    const whole = field('Mimika', select(options, mixed ? 'aralash' : ([...used][0] ?? ''), (v) => {
       if (v === 'aralash') return;
-      if (v === 'neytral') delete clip.mood;
-      else clip.mood = [{ at: clip.in, emotion: v as EmotionId }];
-      if (v !== 'neytral') clip.talk = true;
+      if (!v) delete clip.mood;
+      else clip.mood = [{ at: clip.in, emotion: v as EmotionId, strength: 0.6 }];
+      if (v && v !== 'neytral') clip.talk = true;
       store.commit();
-      // ifoda klip boshida asta paydo bo‘ladi: ko‘rinadigan joyga o‘tamiz
+      // ifoda klip boshida asta paydo bo‘ladi
       const inside = player.time - start;
-      if (inside < 0.6 || inside > clip.duration) player.seek(start + Math.min(0.9, clip.duration / 2));
+      if (inside < 0.6 || inside > clip.duration) show(Math.min(0.9, clip.duration / 2));
     }, { id: 'mood' }));
+
+    const moods = timelineMoods(placed, placeCues(project, placed)).filter((m) => m.clip === clip.id && m.text);
+    if (!moods.length) return whole;
+    const plain = ({ t: _t, clip: _clip, ...mood }: TimedMood): Mood => mood;
+    return h('div', { class: 'moods' }, whole, ...moods.map((mood, i) => h('div', { class: 'line' },
+      h('p', {}, mood.text!),
+      select(emotions, mood.emotion, (v) => {
+        clip.mood = moods.map((m, k) => (k === i ? { ...plain(m), emotion: v as EmotionId, strength: 0.6 } : plain(m)));
+        clip.talk = true;
+        store.commit();
+        show(mood.t - start + 0.6);
+      }, { 'aria-label': `${i + 1}-gap emotsiyasi` }))));
   }
 
   /** Rasmda bir nechta yuz bo‘lsa, gapiradiganini tanlash. */

@@ -3,6 +3,7 @@ import { place, placeCues } from '../core/timeline';
 import { uid, type SubtitleStyle } from '../core/types';
 import { cuesFromSrt, distribute, parseSrt, projectSrt, retimeCue } from '../features/captions';
 import { transcribe } from '../features/transcribe';
+import { subtitleStyle } from '../backdrop/layout';
 import { SUBTITLE_PRESETS, subtitleHeight } from '../render/overlay';
 import { SAFE_ZONE } from './guides';
 import type { Ctx, Panel } from './context';
@@ -20,7 +21,7 @@ export class SubtitlePanel implements Panel {
     const { project } = store;
     const style = project.subtitle;
     const cues = placeCues(project, place(project.clips));
-    const height = subtitleHeight(style, project.aspect === '9:16');
+    const height = subtitleHeight(subtitleStyle(project), project.aspect === '9:16');
     const covered = project.aspect === '9:16' && (height > 1 - SAFE_ZONE.bottom || height < SAFE_ZONE.top);
     const setStyle = <K extends keyof SubtitleStyle>(key: K, value: SubtitleStyle[K], commit = true) => {
       store.project.subtitle[key] = value;

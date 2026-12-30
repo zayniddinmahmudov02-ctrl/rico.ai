@@ -145,6 +145,8 @@ export function aboutDialog() {
       h('li', {}, link('https://mediabunny.dev', 'Mediabunny'), ' va @mediabunny/aac-encoder — MPL-2.0 (AAC kodlovchi ichida FFmpeg, LGPL)'),
       h('li', {}, link('https://onnxruntime.ai', 'ONNX Runtime Web'), ' — MIT'),
       h('li', {}, 'Yuzni topish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker', 'MediaPipe Face Landmarker'), ' (Google) — Apache-2.0; model ilova ichida'),
+      h('li', {}, 'Fondan ajratish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'MediaPipe Image Segmenter'), ' (selfie multiclass, Google) — Apache-2.0; model ilova ichida'),
+      h('li', {}, 'Fon rasmlari: FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan, real joylarning surati emas'),
       h('li', {}, 'Gapirtirishdagi tish va til rasmlari: ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT'),
       h('li', {}, link('https://github.com/mapbox/delaunator', 'Delaunator'), ' va ', link('https://github.com/kninnug/Constrainautor', 'Constrainautor'), ' — ISC')),
     h('div', { class: 'row end' }, button('Yopish', () => dialog.close(), { class: 'primary' })));

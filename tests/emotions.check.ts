@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DetectedFace } from '../src/core/types';
 import { EMOTIONS, expressionAt, takeMoodTag } from '../src/face/emotions';
 import { EYES, VERTICES, Warp } from '../src/face/warp';
-import { sceneSentences } from '../src/features/script2video';
+import { scriptSentences } from '../src/features/script2video';
 import { motionFrom } from '../src/talk/talker';
 import type { TalkFrame } from '../src/talk/speech';
 import { neutralPose } from '../portret/src/anim/pose';
@@ -64,13 +64,15 @@ describe('emotsiyalar', () => {
     expect(takeMoodTag('[laugh] Ha.')).toEqual({ emotion: null, text: '[laugh] Ha.' });
   });
 
-  it('ssenariy gaplari: belgi keyingi gaplarda ham amal qiladi, kulgi bir marta eshitiladi', () => {
-    const s = sceneSentences({ text: 'Salom. [kulgi] Zo‘r! Yana zo‘r. [jiddiy] 5 ta shart bor.', assetId: null, emotion: 'tabassum' }, 'narrator/book');
+  it('ssenariy gaplari: belgi o‘z gapiga, ovozda va subtitrda chiqmaydi, kulgi bir marta eshitiladi', () => {
+    const text = 'Salom. [kulgi] Zo‘r! [kulgi] Yana zo‘r. [jiddiy] 5 ta shart bor.';
+    const [s] = scriptSentences([{ text, assetId: null, emotion: 'tabassum' }], 'narrator/book');
     expect(s.map((x) => x.emotion)).toEqual(['tabassum', 'kulgi', 'kulgi', 'jiddiy']);
     expect(s.map((x) => x.text)).toEqual(['Salom.', 'Zo‘r!', 'Yana zo‘r.', '5 ta shart bor.']);
     expect(s[1].spoken.startsWith('[laugh] ')).toBe(true);
     expect(s[2].spoken.startsWith('[')).toBe(false);
     expect(s[3].spoken).toContain('beshta');
+    expect(s[3].spoken).not.toContain('[');
     expect([s[3].role, s[3].manner]).toEqual(['assistant_formal', 'serious']);
   });
 });

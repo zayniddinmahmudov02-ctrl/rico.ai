@@ -222,7 +222,7 @@ export class App implements Ctx {
 
   // ---------- Fayllar ----------
 
-  async importFiles(files: File[], place: boolean, options: { faces?: boolean } = {}): Promise<Asset[]> {
+  async importFiles(files: File[], place: boolean, options: { faces?: boolean; backdrop?: boolean } = {}): Promise<Asset[]> {
     while (this.switching) await this.switching;
     const added: Asset[] = [];
     this.importing++;

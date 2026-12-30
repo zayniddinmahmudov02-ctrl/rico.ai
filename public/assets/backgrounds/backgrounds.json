@@ -1,0 +1,12 @@
+[
+  { "id": "studio", "name": "Studiya", "file": "studio.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "shifokor", "name": "Shifokor xonasi", "file": "shifokor.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "palata", "name": "Palata", "file": "palata.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "sinf", "name": "Sinf xonasi", "file": "sinf.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "kutubxona", "name": "Kutubxona", "file": "kutubxona.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "majlis", "name": "Majlis xonasi", "file": "majlis.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "mehmonxona", "name": "Mehmonxona", "file": "mehmonxona.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "oshxona", "name": "Oshxona", "file": "oshxona.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "kafe", "name": "Kafe", "file": "kafe.jpg", "focus": { "x": 0.5, "y": 0.5 } },
+  { "id": "podkast", "name": "Podkast studiyasi", "file": "podkast.jpg", "focus": { "x": 0.5, "y": 0.5 } }
+]

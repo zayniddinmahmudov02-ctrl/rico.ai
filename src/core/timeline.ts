@@ -273,5 +273,6 @@ export function removeAsset(project: Project, assetId: string): void {
   project.audio = project.audio.filter((a) => a.assetId !== assetId);
   project.assets = project.assets.filter((a) => a.id !== assetId);
   if (project.logo?.assetId === assetId) project.logo = null;
+  if (project.backdrop?.id === `asset:${assetId}`) project.backdrop = null;
   for (const c of project.clips) if (c.color.lut === assetId) c.color.lut = null;
 }

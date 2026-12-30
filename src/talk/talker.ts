@@ -12,7 +12,7 @@ import { loadTeeth, teethSet } from '../../portret/src/mouth/teeth';
 import type { Asset, DetectedFace, Face } from '../core/types';
 import { autoFace } from '../face/face';
 import { AutoRig } from '../face/rig';
-import { neutral, type Expression } from '../face/emotions';
+import { calmBrows, neutral, type Expression } from '../face/emotions';
 import type { Motion } from '../face/warp';
 import { talkFrame, type Speech, type TalkFrame } from './speech';
 
@@ -35,28 +35,33 @@ interface Rig {
 const DEG = Math.PI / 180;
 
 /** Nutq, mimika rejasi va emotsiya → 468 nuqtali to‘r harakati. */
-export function motionFrom({ mouth, pose, blink, breath }: TalkFrame, face: Expression = neutral()): Motion {
-  // M, B, P va pauzada lab yopiq qoladi, faqat ifoda bo‘lsa (hayrat, tabassum) ochiq turadi
-  const free = 1 - 0.85 * mouth.close * Math.min(1, mouth.open + mouth.close);
+export function motionFrom({ mouth, pose, blink, breath, shut = 0, pucker = 0 }: TalkFrame, face: Expression = neutral()): Motion {
+  // M, B, P va pauzada lab yopiq qoladi, faqat ifoda bo‘lsa (hayrat, tabassum) ochiq turadi;
+  // M, B, P da esa ifoda ham lablarni ochmaydi
+  const free = (1 - 0.85 * mouth.close * Math.min(1, mouth.open + mouth.close)) * (1 - shut);
+  // chimirilgan qosh baland ko‘tarilmaydi
+  const lift = face.knit ? 0.3 : 1;
   return {
     // open = 1.15 → lablar orasi og‘iz kengligining ~34%
     gap: (mouth.open / 1.15) * 0.34 + (face.open + face.teeth) * free,
-    seal: mouth.close * (face.open + face.teeth > 0.02 ? 0.35 : 1),
-    wide: Math.max(0, mouth.wide, face.wide),
-    round: Math.max(mouth.round, face.round),
-    // ifodadagi tabassum nutqdagi mayin tabassumdan ancha kuchli
-    smile: pose.smile + face.smile * 2.6,
-    brow: ((pose.browL + pose.browR) / 2) * (face.knit ? 0.3 : 1),
+    seal: Math.max(shut, mouth.close * (face.open + face.teeth > 0.02 ? 0.35 : 1)),
+    wide: Math.max(0, mouth.wide, face.wide * (1 - shut)),
+    round: Math.max(mouth.round, face.round * (1 - shut)),
+    tuck: mouth.tuck, pucker,
+    // ifodadagi tabassum nutqdagi mayin tabassumdan ancha kuchli; o, u da lab dumaloqlanishi ustun
+    smile: (pose.smile + face.smile * 2.6) * (1 - 0.6 * mouth.round),
+    brow: 0, browL: pose.browL * lift, browR: pose.browR * lift,
     blink: Math.max(blink, face.droop),
     // bosh harakati yengil: bir-ikki gradus, ifodada bir necha gradus
-    yaw: (pose.headTurn * 13 + face.yaw) * DEG,
-    pitch: (pose.headNod * 10 + face.pitch) * DEG,
-    roll: (pose.headTurn * -5 + face.roll) * DEG,
+    yaw: (pose.headTurn * 8 + face.yaw) * DEG,
+    pitch: (pose.headNod * 7 + face.pitch) * DEG,
+    roll: (pose.headTilt * 5 + face.roll) * DEG,
     breath,
     smirk: face.smirk, press: face.press * (1 - Math.min(1, mouth.open * 2)), pout: face.pout,
     browInner: face.browInner, browOuter: face.browOuter, knit: face.knit, skew: face.skew,
     eyeWide: face.eyeWide, squint: face.squint, wink: face.wink,
-    cheek: face.cheek, nose: face.nose, sneer: face.sneer, gazeX: face.gazeX, gazeY: face.gazeY,
+    cheek: face.cheek, nose: face.nose, sneer: face.sneer,
+    gazeX: face.gazeX + pose.gazeX, gazeY: face.gazeY + pose.gazeY,
   };
 }
 
@@ -73,25 +78,36 @@ export class Talker {
   private autos = new Map<string, { key: string; rig: AutoRig }>();
   private marks = document.createElement('canvas');
 
-  draw(asset: Asset & { face: Face }, bitmap: ImageBitmap, speech: Speech, t: number, face: Expression = neutral()): HTMLCanvasElement {
+  /** `alpha` — `bitmap` foni shaffof («Fon»): natija ham shaffof bo‘ladi */
+  draw(
+    asset: Asset & { face: Face }, bitmap: ImageBitmap, speech: Speech, t: number, face: Expression = neutral(), alpha = false,
+  ): HTMLCanvasElement {
     const { gender } = asset.face;
     if (!teethSet(gender)) {
       loadTeeth(gender).then(() => this.onReady(), (e: unknown) => this.onError(e instanceof Error ? e.message : String(e)));
     }
     const frame = talkFrame(speech, t);
+    // gapirayotgan yuzda qosh faqat hayrat, savol va urg‘uda ko‘tariladi (reja), ifodada emas
+    const calm = calmBrows(face);
     const found = autoFace(asset.face);
-    if (found) return this.drawAuto(asset.id, found, bitmap, frame, gender, t, face);
+    // shaffof nusxa alohida kesh qilinadi: WebGL kontekstining alfasi keyin o‘zgarmaydi
+    const id = alpha ? `${asset.id}:fon` : asset.id;
+    if (found) return this.drawAuto(id, found, bitmap, frame, gender, t, calm, alpha);
 
     // qo‘lda belgilangan yuz: emotsiyaning tabassum, qosh, qovoq va bosh qismi
     const pose = {
       ...frame.pose,
       smile: Math.max(-1, Math.min(1, frame.pose.smile + face.smile * 0.6)),
-      browL: frame.pose.browL + (face.browOuter + face.browInner) * 0.4 + face.skew * 0.4 - face.knit * 0.5,
-      browR: frame.pose.browR + (face.browOuter + face.browInner) * 0.4 - face.knit * 0.5,
-      headTurn: frame.pose.headTurn + face.yaw / 13,
-      headNod: frame.pose.headNod + face.pitch / 10,
+      browL: frame.pose.browL + (calm.browOuter + calm.browInner) * 0.4 - calm.knit * 0.5,
+      browR: frame.pose.browR + (calm.browOuter + calm.browInner) * 0.4 - calm.knit * 0.5,
+      headTurn: frame.pose.headTurn + face.yaw / 8,
+      headNod: frame.pose.headNod + face.pitch / 7,
+      headTilt: frame.pose.headTilt + face.roll / 5,
+      // qo‘lda belgilangan ko‘zda qorachiq qatlami: siljish kichik bo‘lsa sun’iy ko‘rinmaydi
+      gazeX: frame.pose.gazeX * 0.5,
+      gazeY: frame.pose.gazeY * 0.5,
     };
-    const rig = this.rig(asset, bitmap);
+    const rig = this.rig(id, asset.face.points, bitmap, alpha);
     const mouth = { ...frame.mouth, open: frame.mouth.open + (face.open + face.teeth) * 3 * (1 - frame.mouth.close) };
     const deformed = deform(rig.mesh, asset.face.points, pose, mouth, Math.max(frame.blink, face.droop), {
       autoSmile: pose.smile, breath: frame.breath,
@@ -113,13 +129,14 @@ export class Talker {
 
   private drawAuto(
     id: string, face: DetectedFace, bitmap: ImageBitmap, frame: TalkFrame, gender: Face['gender'], t: number, expression: Expression,
+    alpha: boolean,
   ): HTMLCanvasElement {
     const key = `${face.mesh[0]},${face.mesh[1]},${face.mesh[3]},${bitmap.width}`;
     let entry = this.autos.get(id);
     this.autos.delete(id);
     if (entry?.key !== key) {
       entry?.rig.dispose();
-      entry = { key, rig: new AutoRig(face, bitmap) };
+      entry = { key, rig: new AutoRig(face, bitmap, alpha) };
     }
     // oxirgi ishlatilgani oxirida turadi
     this.autos.set(id, entry);
@@ -133,6 +150,7 @@ export class Talker {
 
     const { positions, warp } = entry.rig;
     this.info = `t ${t.toFixed(2)} s · tovush: ${frame.sound} · balandlik ${Math.round(frame.loud * 100)}% · og‘iz ${(warp.opening(positions) * 100).toFixed(1)}%`;
+    // o‘lcham qayta berilganda kanvas tozalanadi: shaffof nusxada oldingi kadr qolmaydi
     const c = this.marks;
     c.width = canvas.width;
     c.height = canvas.height;
@@ -148,10 +166,10 @@ export class Talker {
     return c;
   }
 
-  private rig(asset: Asset & { face: Face }, bitmap: ImageBitmap): Rig {
-    const key = JSON.stringify(asset.face.points);
-    let rig = this.rigs.get(asset.id);
-    this.rigs.delete(asset.id);
+  private rig(id: string, points: Pt[], bitmap: ImageBitmap, alpha: boolean): Rig {
+    const key = JSON.stringify(points);
+    let rig = this.rigs.get(id);
+    this.rigs.delete(id);
     if (rig?.key !== key) {
       const source = document.createElement('canvas');
       source.width = bitmap.width;
@@ -160,18 +178,18 @@ export class Talker {
       const canvas = rig?.canvas ?? document.createElement('canvas');
       canvas.width = bitmap.width;
       canvas.height = bitmap.height;
-      const renderer = rig?.renderer ?? new Renderer(canvas);
-      const mesh = buildMesh(asset.face.points, { width: bitmap.width, height: bitmap.height, ring: RING });
+      const renderer = rig?.renderer ?? new Renderer(canvas, false, alpha);
+      const mesh = buildMesh(points, { width: bitmap.width, height: bitmap.height, ring: RING });
       renderer.setImage(source);
-      renderer.setMesh(mesh, prepareEyes(source, asset.face.points));
+      renderer.setMesh(mesh, prepareEyes(source, points));
       rig = { key, canvas, renderer, mesh };
     }
     // oxirgi ishlatilgani oxirida turadi
-    this.rigs.set(asset.id, rig);
-    for (const [id, old] of this.rigs) {
+    this.rigs.set(id, rig);
+    for (const [other, old] of this.rigs) {
       if (this.rigs.size <= MAX_RIGS) break;
       old.renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
-      this.rigs.delete(id);
+      this.rigs.delete(other);
     }
     return rig;
   }

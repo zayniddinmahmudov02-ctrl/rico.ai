@@ -56,6 +56,8 @@ export interface Narration {
   words: Word[];
   /** har gapning boshlanishi, soniya */
   starts: number[];
+  /** har gapning jimligi kesilgan ovozi */
+  parts: Float32Array[];
 }
 
 /** Sahna gaplarining ovozini birlashtiradi va so‘z vaqtlarini hisoblaydi. */
@@ -72,7 +74,7 @@ export function assemble(sentences: { text: string; audio: Float32Array }[], rat
     words.push(...distribute(part.text, at / rate, (at + part.audio.length) / rate, weight));
     at += part.audio.length + gap;
   }
-  return { samples, words, starts };
+  return { samples, words, starts, parts: parts.map((p) => p.audio) };
 }
 
 export interface BuiltScene {
@@ -101,20 +103,21 @@ export function applyScenes(project: Project, scenes: BuiltScene[], replace: boo
     project.assets = project.assets.filter((a) => used.has(a.id) || !GENERATED.test(a.name));
   }
 
-  scenes.forEach(({ media, voice, words, mood }, i) => {
+  scenes.forEach(({ media, voice, words, mood }) => {
     const id = uid();
     project.clips.push({
       id, assetId: media.id, in: 0,
       duration: Math.max(MIN_SCENE, LEAD + voice.duration + TAIL),
       // sahna videosining o‘z ovozi AI ovozga xalaqit bermasin
       volume: 0, fit: 'auto',
-      motion: media.kind === 'image' ? (i % 2 ? 'zoomOut' : 'zoomIn') : 'none',
+      // har sahnada yaqinlashib-uzoqlashish yo‘q: butun video bitta sekin zoom bilan (render/scene.ts)
+      motion: 'none',
       transition: { type: project.clips.length ? 'fade' : 'none', duration: TRANSITION },
       color: defaultColor(),
       // yuzi belgilangan rasm darhol gapiradi
       ...(hasFace(media.face) ? { talk: true } : {}),
-      // birinchi ifoda sahna boshidan, keyingilari o‘z gapi bilan birga
-      ...(mood?.length ? { mood: mood.map((m) => ({ at: m.at ? m.at + LEAD : 0, emotion: m.emotion })) } : {}),
+      // har ifoda o‘z gapi bilan birga (yuz undan 0,2 s oldin o‘zgara boshlaydi)
+      ...(mood?.length ? { mood: mood.map((m) => ({ ...m, at: m.at + LEAD })) } : {}),
     });
     project.audio.push({
       id: uid(), assetId: voice.id, role: 'voice', anchor: id, start: LEAD, in: 0, duration: voice.duration,

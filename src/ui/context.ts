@@ -21,7 +21,7 @@ export interface Ctx {
   /** Uzoq ish: modal oyna, progress va bekor qilish. Bekor qilinsa yoki xato bo‘lsa undefined. */
   job<T>(title: string, work: (report: Report, signal: AbortSignal) => Promise<T>): Promise<T | undefined>;
   /** `place` — vaqt chizig‘iga ham qo‘shilsin */
-  importFiles(files: File[], place: boolean, options?: { faces?: boolean }): Promise<Asset[]>;
+  importFiles(files: File[], place: boolean, options?: { faces?: boolean; backdrop?: boolean }): Promise<Asset[]>;
   addToTimeline(assetId: string): void;
 }
 

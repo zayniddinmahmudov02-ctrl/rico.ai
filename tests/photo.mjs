@@ -1,7 +1,7 @@
 /**
  * «O‘z rasmim»: yuklangan rasm tanlangan personaj ovozida gapiradi, mimika rasmga qo‘llanadi.
  *   node tests/photo.mjs [rasm.jpg]
- * AI ovoz modeli yuklanmaydi: o‘rniga sun’iy tovush qaytadi, so‘ralgan ovoz esa tekshiriladi.
+ * AI ovoz va moslashtirish modellari yuklanmaydi: o‘rniga sun’iy tovush qaytadi, so‘ralgan ovoz esa tekshiriladi.
  */
 import { readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -38,7 +38,8 @@ try {
     ? { name: basename(given), mimeType: 'image/jpeg', buffer: readFileSync(given) }
     : { name: 'men.png', mimeType: 'image/png', buffer: Buffer.from(drawn, 'base64') };
   await page.evaluate(async () => {
-    const { tts } = await import('/src/ai/client.ts');
+    const { asr, tts } = await import('/src/ai/client.ts');
+    asr.call = async () => ({ words: [], letters: [] });
     tts.call = async ({ items, voice }) => {
       window.requests.push(voice);
       return items.map(() => Float32Array.from({ length: 24000 * 1.6 }, (_, i) => 0.3 * Math.sin(i / 20) * Math.abs(Math.sin(i / 1900))));
@@ -89,7 +90,8 @@ try {
     };
     const mood = store.project.clips[1].mood;
     const lively = await take();
-    store.project.clips[1].mood = undefined;
+    // bo‘sh ro‘yxat — xotirjam yuz (mood yo‘q bo‘lsa, emotsiya matndan tanlanadi)
+    store.project.clips[1].mood = [];
     store.commit();
     const calm = await take();
     store.project.clips[1].mood = mood;

@@ -7,8 +7,8 @@ import type { DetectedFace } from '../core/types';
 
 const BASE = `${import.meta.env.BASE_URL}mediapipe`;
 
-/** ko‘z qorachig‘i nuqtalari (468–477) kerak emas */
-export const POINTS = 468;
+/** 468 yuz nuqtasi va 10 qorachiq nuqtasi (468–477): nigoh qorachiqni aniq suradi */
+export const POINTS = 478;
 /** bundan kichik yuzni jonlantirib bo‘lmaydi, piksel */
 const MIN_FACE = 32;
 

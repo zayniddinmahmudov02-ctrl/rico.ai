@@ -16,10 +16,11 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
 | Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
 | Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
-| Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutq hamda subtitrga qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh harakati |
+| Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutqqa qarab gapiradi: og‘iz, tish va til, ko‘z va nigoh, qosh, bosh va nafas. Emotsiya matn mazmunidan o‘zi tanlanadi |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
 | O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
-| Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 29 xil mimika |
+| Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil mimika |
+| Fon | 10 ta tayyor xona yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
 | Rang | Yorug‘lik, kontrast, to‘yinganlik, harorat, 7 filtr, `.cube` LUT, «Avto rang», hamma klipga qo‘llash |
 | Eksport | MP4 (H.264 + AAC), 1080p yoki 720p, 30 kadr/s. Jarayon ko‘rinadi va bekor qilsa bo‘ladi |
 
@@ -60,8 +61,26 @@ Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo
   Keyin lab, qosh va qovoq nuqtalarini sudrab tuzating.
 - **Sinov rejimi** nuqtalar, joriy tovush va og‘iz ochilishini ko‘rsatadi.
 
-So‘z vaqtlari ovoz balandligi va harflar soniga qarab taqsimlanadi. Gap va pauza chegaralari
-aniq chiqadi, so‘z ichidagi alohida tovushlar taxminiy.
+### Tabiiy harakat
+
+- **Og‘iz:** har harfning vaqti ovozdan topiladi (forced alignment, subtitr modeli bilan). Shakllar:
+  yopiq (m, b, p), lab-tish (f, v), dumaloq (o, o‘, u), yoyiq (i, e), ochiq (a), cho‘chchaygan
+  (sh, ch, j), tish-til (s, z, t, d, n, l). Og‘iz tovushdan 2 kadr oldin ocha boshlaydi, ochilish
+  ovoz balandligiga bog‘liq. Matni yo‘q yoki modeli ochilmagan ovozda vaqtlar taxminiy.
+- **Bosh va yelka:** 1–3° silliq harakat, urg‘uli so‘zda irg‘ash, savolda qiyshaytirish, 3,6 s li
+  nafas. Soch va quloq bosh bilan birga yuradi.
+- **Ko‘z va qosh:** daqiqasiga 15–18 marta pirpirash (ba’zan ikki marta), vaqti-vaqti bilan
+  chetga qarash. Qosh faqat hayrat, savol va urg‘uda, 3,5 soniyada ko‘pi bilan bir marta.
+- **Kamera:** gapiruvchi va matndan yaratilgan videoda butun video bo‘ylab bitta sekin zoom
+  (1,00 → 1,05); kliplarning alohida yaqinlashishi va «Motion» urg‘u zoomlari ishlamaydi.
+
+### Avtomatik emotsiya
+
+Har gapga bitta emotsiya va kuch (0–1) tanlanadi: tinish belgisi, o‘zbekcha kalit so‘zlar va
+gapning o‘rniga qarab (birinchi gap — iliq tabassum, oxirgi chaqiriq — tabassum va bosh irg‘ash).
+Lug‘at va har emotsiyaning yuz qiymatlari `src/face/emotions.json` da: tahrirlasa bo‘ladi.
+`[hayrat]` kabi belgi avtomatik tanlovdan ustun; u ovozda ham, subtitrda ham chiqmaydi.
+Tanlov «Matn» bo‘limida va «Klip» → «Mimika» da har gap yonida ko‘rinadi va o‘zgartiriladi.
 
 ## O‘z ovozingiz bilan
 
@@ -95,12 +114,15 @@ aniq chiqadi, so‘z ichidagi alohida tovushlar taxminiy.
 
 1. «Matn» bo‘limida personajni tanlang va matn yozing. Video shu personajning ovozi va rasmi
    bilan yaratiladi (sahnaga boshqa rasm tanlansa, rasm o‘sha, ovoz personajniki bo‘ladi).
+   **Ekran matni** subtitrga chiqadi (VIZU-Deutsch, A1, 200 000 so‘m), **Ovoz matni** esa
+   o‘qiladi (Vizu Doych, A bir); bo‘sh qolsa, ekran matni o‘qiladi.
 2. O‘z rasmingiz gapirsin desangiz, **O‘z rasmim** ni bosib rasm yuklang. Personajdan faqat ovoz
    olinadi, lab harakati va mimikalar shu rasmga qo‘llanadi (sinov: `npm run e2e:photo`).
 3. **Norasmiy / Rasmiy** tugmasi kiyimni va nutq ohangini almashtiradi, vaqt chizig‘idagi
    personaj kliplari ham yangilanadi.
-4. Mimika matn ichida beriladi: `[hayrat] Voy, qanday chiroyli!`. Yoki sahna yonidagi
-   ro‘yxatdan, yoki «Klip» → «Mimika» dan tanlanadi. Mimika ovoz ohangini ham o‘zgartiradi.
+4. Mimika matn mazmunidan o‘zi tanlanadi. O‘zingiz belgilash uchun matnda
+   `[hayrat] Voy, qanday chiroyli!` yozing yoki gap yonidagi ro‘yxatdan tanlang. Qo‘lda
+   tanlangan mimika ovoz ohangini ham o‘zgartiradi, avtomatigi faqat yuzni.
 
 - Rasmlar uydirma odamlarniki: shu kompyuterda FLUX.2 [klein] 4B (Apache-2.0) modeli bilan
   yaratilgan, real odamlarning surati emas (`public/characters/`).
@@ -122,6 +144,23 @@ Minimal, Retro VHS, Komiks, Bayram**.
 - Ovoz effektlari brauzerda sintez qilinadi (`src/motion/sfx.ts`): tashqi fayl va litsenziya yo‘q.
 - Kliplar, subtitr matni va ovozlar o‘zgarmaydi. **O‘chirish** bosilsa, video oldingi holiga qaytadi.
 
+## Fon
+
+«Fon» bo‘limi (o‘ng tomonda) personajni tanlangan xona ichiga qo‘yadi.
+
+- **Tayyor fonlar:** studiya, shifokor xonasi, palata, sinf, kutubxona, majlis xonasi, mehmonxona,
+  oshxona, kafe, podkast studiyasi. Rasmlar `public/assets/backgrounds/` da, ro‘yxati va kesish
+  markazi `backgrounds.json` da. Rasm topilmasa, o‘rniga gradient chiziladi. **O‘z fonim** tugmasi
+  bilan o‘zingizning rasmingizni yuklaysiz.
+- **Ajratish:** MediaPipe Image Segmenter brauzerning o‘zida ishlaydi, rasm kompyuterdan chiqmaydi.
+  Shaffof PNG yuklansa, ajratilmaydi. Fon yuzli rasm yoki shaffof PNG klip ortida ko‘rinadi;
+  video va yuzsiz rasmlar o‘zgarmaydi.
+- **Joylashtirish:** personaj pastda, markazda turadi. Ko‘rish oynasida suring, g‘ildirak yoki ikki
+  barmoq bilan kattalashtiring. 9:16 va 16:9 uchun joylashuv alohida saqlanadi.
+- **Subtitr:** fon tanlangan 9:16 kadrda subtitr iyakdan pastda, lekin eng pastki 20% dan (Instagram
+  tugmalari) yuqorida turadi. «Subtitr» bo‘limida balandlikni o‘zingiz o‘zgartirsangiz, sizniki qoladi.
+- Sinov: `node tests/backdrop.mjs` (10 ta fon ikkala formatda, natijasi `tests/out/fon-*.png`).
+
 ## Yozuv, xavfsiz zona, loyiha fayli
 
 - **Yozuv** bo‘limidan qo‘shilgan matn videoga chiziladi va vaqt chizig‘ida alohida yo‘lakda turadi.
@@ -137,6 +176,7 @@ npm install
 npm run dev          # http://localhost:5273
 npm test             # unit testlar (vitest)
 npm run e2e:talk     # gapirtirish: ko‘rish va MP4 kadrlarini tekshiradi
+node tests/tabiiy.mjs # 30 s reklama: AI ovoz, alignment, emotsiya, zoom (≈290 MB model)
 npm run e2e          # haqiqiy Chrome’da to‘liq sinov
 npm run e2e:features # yozuv, logo, xavfsiz zona, loyiha fayli
 npm run e2e:motion   # motion: 10 tur, ovoz effektlari, eksport
@@ -185,10 +225,11 @@ src/
   face/      yuzni avtomatik topish, 468 nuqtali to‘r va uni harakatlantirish, mimika
   characters/ tayyor personajlar ro‘yxati: ism, yosh, ovoz
   voice/     o‘z ovozingiz: yozish, o‘rganish, AI nutqini shu ovozga o‘tkazish
-  talk/      gapirtirish: harflar → og‘iz shakli, ovoz tahlili; qo‘lda belgilangan yuz (portret/ dan)
+  talk/      gapirtirish: alignment, og‘iz shakllari, avtomatik emotsiya, ko‘z/bosh/qosh rejasi
   render/    WebGL2 kompozitor (o‘tishlar, rang, LUT), subtitr, yozuv va logo chizish
   audio/     miks, musiqani pasaytirish, tekislash, jimlikni topish
   motion/    «Motion»: turlar, reja, kamera, grafika, animatsiyali subtitr, ovoz effektlari
+  backdrop/  «Fon»: personajni ajratish, kesish va joylashtirish, fon rasmlari
   player/    ko‘rish (ovoz soati bilan sinxron)
   export/    MP4 eksport (ko‘rish bilan bir xil kompozitor va miks)
   ai/        Web Worker’lardagi modellar: mel, CTC, bo‘laklash, ovoz sintezi, kesh
@@ -203,6 +244,7 @@ portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z
 
 - **Subtitr:** [mrmuminov/uzbek-fastconformer-ctc-uz](https://huggingface.co/mrmuminov/uzbek-fastconformer-ctc-uz),
   CC BY 4.0. NVIDIA `stt_uz_fastconformer_hybrid_large_pc` asosida (CC BY 4.0). Fayl versiyasi qotirilgan.
+  Og‘iz harakatini tovushga moslash (forced alignment) uchun ham shu model ishlatiladi.
 - **Ovoz:** [islomov/gapi-uz-gapiring-v2](https://huggingface.co/islomov/gapi-uz-gapiring-v2), Edge modellari.
   “Gapiring by Gapi (https://gapi.uz), an adaptation of Kyutai Pocket TTS, CC BY 4.0”. Brauzer kodi MIT.
 - **O‘z ovozingiz:** [Failing9617/knn-vc-wavlm6-onnx](https://huggingface.co/Failing9617/knn-vc-wavlm6-onnx), MIT.
@@ -210,6 +252,8 @@ portret/     alohida ilova: yuz rasmini ovozga mos gapirtiradigan studiya (o‘z
 - **Yuzni aniqlash:** MediaPipe Face Landmarker (Apache-2.0). Model va WASM `public/mediapipe/` da,
   tashqaridan yuklanmaydi. Paket 0.10.21 versiyasida qotirilgan: yangiroq versiyalar Google’ga
   foydalanish statistikasini yuboradi, yangilashdan oldin buni tekshiring.
+- **Fondan ajratish:** MediaPipe Image Segmenter, `selfie_multiclass_256x256` modeli (Apache-2.0),
+  `public/mediapipe/` da (16 MB). Fon rasmlari FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan.
 - **Kutubxonalar:** Mediabunny va @mediabunny/aac-encoder (MPL-2.0, ichida FFmpeg, LGPL), ONNX Runtime Web (MIT).
 
 Bu ma’lumotlar ilovaning «Haqida» oynasida ham bor.
@@ -222,7 +266,9 @@ Bu ma’lumotlar ilovaning «Haqida» oynasida ham bor.
 - Brauzerning o‘zida AAC kodlovchi bo‘lmasa, FFmpeg asosidagi zaxira kodlovchi yuklanadi (~1 MB).
   U sekinroq ishlaydi.
 - Subtitr modeli tinish belgilarini oz qo‘yadi va raqamlarni so‘z bilan yozadi.
-- Matndan video: subtitrdagi so‘z vaqtlari gap ovozining uzunligiga qarab taqsimlanadi.
-  Gap chegaralari aniq, gap ichidagi so‘zlar taxminiy. Aniqroq vaqt kerak bo‘lsa,
-  «Subtitr» bo‘limida «Subtitr yozish»ni bosing.
+- Alignment modeli ochilmasa, subtitr so‘z vaqtlari va og‘iz harakati gap ovozining
+  uzunligiga qarab taxminiy taqsimlanadi.
+- Ekran va ovoz matnida gaplar soni har xil bo‘lsa, juftlash taxminiy (oynada ogohlantirish chiqadi).
+- Soch, quloq va yelka yuz o‘lchamidan hisoblangan sohada yuradi: juda uzun sochning uchi yoki
+  bosh yonidagi buyum ham biroz siljishi mumkin.
 - Juda uzun (1 soatdan ortiq) video bilan ishlash ko‘p xotira talab qiladi.

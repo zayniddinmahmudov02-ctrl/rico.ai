@@ -1,5 +1,5 @@
 /** Worker va asosiy oqim orasidagi xabarlar. */
-import type { Word } from '../core/types';
+import type { LetterTime, Word } from '../core/types';
 
 export type WorkerMessage<T> =
   | { type: 'progress'; id: number; ratio: number | null; text: string }
@@ -9,9 +9,15 @@ export type WorkerMessage<T> =
 export interface AsrRequest {
   /** 16 kHz mono bo‘laklar */
   parts: Float32Array[];
+  /** berilsa, matn yozilmaydi: har bo‘lakda shu matn harflarining vaqti topiladi (forced alignment) */
+  texts?: string[];
 }
-/** har bo‘lak uchun so‘zlar, vaqtlar bo‘lak boshidan */
-export type AsrResult = Word[][];
+export interface AsrResult {
+  /** har bo‘lak uchun so‘zlar, vaqtlar bo‘lak boshidan (`texts` berilganda bo‘sh) */
+  words: Word[][];
+  /** har bo‘lak uchun harf vaqtlari (probel — so‘z chegarasi); moslab bo‘lmasa bo‘sh */
+  letters: LetterTime[][];
+}
 
 export interface TtsRequest {
   /** har gap o‘z ohangida: rol va uslub */

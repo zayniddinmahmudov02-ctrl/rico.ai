@@ -17,7 +17,14 @@ export interface Asset {
   face?: Face;
   /** tayyor personaj rasmi (src/characters/catalog.ts) */
   character?: { id: string; dress: Dress };
+  /** «Fon» bo‘limida yuklangan fon rasmi: sahnalarga va personaj o‘rniga olinmaydi */
+  backdrop?: boolean;
+  /** ovoz faylida har harfning vaqti (forced alignment): og‘iz shunga qarab qimirlaydi */
+  align?: LetterTime[];
 }
+
+/** [harf, boshlanish, tugash] — fayl vaqtida, soniya; probel — so‘z chegarasi */
+export type LetterTime = [string, number, number];
 
 /** personaj kiyimi: rasmiy yoki norasmiy */
 export type Dress = 'rasmiy' | 'norasmiy';
@@ -26,12 +33,18 @@ export type EmotionId =
   | 'neytral' | 'tabassum' | 'quvonch' | 'kulgi' | 'hayrat' | 'lol' | 'qiziqish' | 'hayajon' | 'mehr' | 'faxr'
   | 'uyalish' | 'ishonch' | 'jiddiy' | 'oylash' | 'shubha' | 'tushunmaslik' | 'xavotir' | 'qorquv' | 'gamgin'
   | 'xafa' | 'jahl' | 'asabiylik' | 'jirkanish' | 'charchoq' | 'uyqu' | 'kozqisish' | 'kinoya' | 'minnatdor'
-  | 'osoyishta';
+  | 'osoyishta' | 'savol' | 'ogohlantirish' | 'taklif' | 'samimiyat' | 'hamdardlik' | 'qatiyat' | 'tantana';
 
 /** `at` — klipning manba vaqti (subtitr va ovoz bilan bir xil o‘lchov), shu paytdan boshlab ifoda */
 export interface Mood {
   at: number;
   emotion: EmotionId;
+  /** 0…1; berilmasa 1 */
+  strength?: number;
+  /** shu ifoda bosh irg‘ash bilan boshlanadi */
+  nod?: boolean;
+  /** shu ifoda tegishli gap (ro‘yxatda ko‘rsatish uchun) */
+  text?: string;
 }
 
 export interface Face {
@@ -46,7 +59,7 @@ export interface Face {
 }
 
 export interface DetectedFace {
-  /** 468 nuqta (MediaPipe Face Mesh), rasm pikselida: [x, y, z, …] */
+  /** 478 nuqta (MediaPipe: 468 yuz + 10 qorachiq), rasm pikselida: [x, y, z, …]; eski loyihalarda 468 */
   mesh: number[];
   /** yon tomonga burilish, gradus */
   yaw: number;
@@ -177,6 +190,29 @@ export interface Logo {
   opacity: number;
 }
 
+/** Personajning fondagi joyi. 0, 0, 1 — o‘z-o‘zidan joylashuv: pastda, markazda. */
+export interface Placement {
+  /** o‘ngga siljish, kadr kengligi ulushida */
+  x: number;
+  /** pastga siljish, kadr balandligi ulushida */
+  y: number;
+  scale: number;
+}
+
+/** «Fon» bo‘limi: yuzli rasm yoki shaffof PNG kliplar ortidagi fon. */
+export interface Backdrop {
+  /** public/assets/backgrounds/backgrounds.json dagi id yoki `asset:<fayl id si>` — yuklangani */
+  id: string;
+  /** xiralik: qisqa tomoni 1080 bo‘lgan kadr pikselida, 0…20 */
+  blur: number;
+  /** −0.5…0.5 */
+  brightness: number;
+  /** −1 sovuq … 1 issiq */
+  temperature: number;
+  /** har kadr nisbati uchun alohida */
+  place: Partial<Record<Aspect, Placement>>;
+}
+
 export interface MixSettings {
   duck: boolean;
   /** nutq paytida musiqa necha dB pasayadi */
@@ -197,6 +233,8 @@ export interface Project {
   mix: MixSettings;
   /** «Motion» bo‘limi; yo‘q bo‘lsa — oddiy montaj */
   motionEdit?: MotionEdit | null;
+  /** «Fon» bo‘limi; yo‘q bo‘lsa — rasm o‘z foni bilan */
+  backdrop?: Backdrop | null;
   /** `voice` — personaj id si, oddiy ovoz («f1», «m1») yoki foydalanuvchining o‘z ovozi («my-…») */
   script: {
     text: string; voice: string; manner: string; dress?: Dress;
@@ -205,6 +243,10 @@ export interface Project {
      * Yo‘q bo‘lsa — personajning o‘z rasmi.
      */
     photo?: string;
+    /** ovozga o‘qiladigan matn («Vizu Doych, A bir»); bo‘sh bo‘lsa `text` o‘qiladi */
+    voiceText?: string;
+    /** qo‘lda tanlangan emotsiya: ekran matnidagi gap → emotsiya */
+    moods?: Record<string, EmotionId>;
   };
 }
 

@@ -33,7 +33,8 @@ precision highp float;
 in vec2 vExtra;
 uniform sampler2D uTex;
 out vec4 color;
-void main() { color = vec4(texture(uTex, vExtra).rgb, 1.0); }`;
+// shaffof bo‘lmagan rasmda alfa 1; shaffofida (rico ai «Fon») o‘zi saqlanadi
+void main() { color = texture(uTex, vExtra); }`;
 
 const FS_EYE = `#version 300 es
 precision highp float;
@@ -150,9 +151,9 @@ export class Renderer {
   private idxBuf: WebGLBuffer;
   private restBuf: WebGLBuffer;
 
-  constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, preserve = false) {
+  constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, preserve = false, private alpha = false) {
     const gl = canvas.getContext('webgl2', {
-      antialias: true, alpha: false, preserveDrawingBuffer: preserve,
+      antialias: true, alpha, preserveDrawingBuffer: preserve,
     }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('Brauzerda WebGL2 ishlamayapti.');
     this.gl = gl;
@@ -215,7 +216,9 @@ export class Renderer {
 
   setImage(source: HTMLCanvasElement) {
     if (this.imageTex) this.gl.deleteTexture(this.imageTex);
+    this.gl.pixelStorei(this.gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, this.alpha);
     this.imageTex = this.texture(source);
+    this.gl.pixelStorei(this.gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.imageW = source.width;
     this.imageH = source.height;
     this.source = source;
@@ -336,7 +339,7 @@ export class Renderer {
     const width = this.canvas.width;
     const height = this.canvas.height;
     gl.viewport(0, 0, width, height);
-    gl.clearColor(...clear, 1);
+    gl.clearColor(...clear, this.alpha ? 0 : 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (!frame || !mesh || !this.imageTex) return;
     gl.bindVertexArray(this.vao);

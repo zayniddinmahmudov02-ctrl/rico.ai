@@ -36,7 +36,8 @@ const rgbOf = (hex: string): [number, number, number] => {
   return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
 };
 
-export function cameraAt({ style, beats, total }: MotionFrame, t: number): Fx {
+/** `calm` — gapiruvchi video: sekin yaqinlashish va urg‘udagi zoom o‘chiriladi (zoom bitta, sahnada). */
+export function cameraAt({ style, beats, total }: MotionFrame, t: number, calm = false): Fx {
   const { camera, look } = style;
   const fx: Fx = {
     zoom: 1, x: 0, y: 0, angle: 0, rgb: look.rgb, slice: 0, blur: 0, flash: [0, 0, 0, 0],
@@ -70,10 +71,10 @@ export function cameraAt({ style, beats, total }: MotionFrame, t: number): Fx {
 
   // sekin harakat: kliplar navbat bilan yaqinlashadi va uzoqlashadi
   const u = clamp(since / Math.max(1, (next?.t ?? total) - cut.t));
-  fx.zoom = 1 + camera.drift * (cuts % 2 ? u : 1 - u);
+  if (!calm) fx.zoom = 1 + camera.drift * (cuts % 2 ? u : 1 - u);
 
   // urg‘uda keskin yaqinlashadi, keyingisida qaytadi
-  if (count && accent) {
+  if (count && accent && !calm) {
     const age = t - accent.t;
     const e = out(age / 0.2);
     fx.zoom *= count % 2 ? 1 + (camera.punch - 1) * e : camera.punch - (camera.punch - 1) * e;

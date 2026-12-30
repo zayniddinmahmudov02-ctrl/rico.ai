@@ -1,9 +1,10 @@
 /** Yuklangan fayllar: o‘qish, keshlash va brauzer xotirasida saqlash. */
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { cutOut, fromTransparent, type Cutout } from '../backdrop/segment';
 import { dbDelete, dbGet, dbKeys, dbPut } from '../core/db';
 import { uid, type Asset, type AssetKind, type Project } from '../core/types';
 import { findFaces } from '../face/detect';
-import { largest, manualFace } from '../face/face';
+import { hasFace, largest, manualFace } from '../face/face';
 import { parseCube, type Lut } from '../render/lut';
 import { decodeAudio, type Pcm } from './decode';
 
@@ -19,6 +20,22 @@ export interface MediaEntry {
   pcm?: Promise<Pcm | null>;
   /** pcm tayyor bo‘lgach */
   decoded?: Pcm | null;
+  /** rasmda shaffof joy bor */
+  transparent?: boolean;
+  cutout?: Promise<Cutout | null>;
+  /** cutout tayyor bo‘lgach */
+  cut?: Cutout | null;
+}
+
+/** Rasmning sezilarli qismi shaffofmi (kichik nusxada tekshiriladi). */
+function seeThrough(bitmap: ImageBitmap): boolean {
+  const canvas = new OffscreenCanvas(64, 64);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bitmap, 0, 0, 64, 64);
+  const { data } = ctx.getImageData(0, 0, 64, 64);
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
+  return clear > 64 * 64 * 0.02;
 }
 
 function thumb(source: CanvasImageSource, width: number, height: number): string {
@@ -91,10 +108,11 @@ export class Media {
     }
   }
 
-  async import(file: File, options: { faces?: boolean } = {}): Promise<Asset> {
+  async import(file: File, options: { faces?: boolean; backdrop?: boolean } = {}): Promise<Asset> {
     if (/\.srt$/i.test(file.name)) throw new Error('SRT faylni «Subtitr» bo‘limidan yuklang.');
     const id = uid();
     const { asset, entry } = await this.read(id, file, file.name);
+    if (options.backdrop) asset.backdrop = true;
     this.entries.set(id, entry);
     if (options.faces !== false) await this.scan(asset, entry);
     await dbPut('files', id, file);
@@ -134,8 +152,35 @@ export class Media {
       if (keep.has(id)) continue;
       URL.revokeObjectURL(e.url);
       e.bitmap?.close();
+      e.cut?.bitmap.close();
       this.entries.delete(id);
     }
+  }
+
+  /**
+   * «Fon» uchun personaj: shaffof rasm o‘zicha, yuzli rasm — fondan ajratilib.
+   * Boshqa fayllarga null (ular o‘z holicha ko‘rsatiladi). Bir marta hisoblanadi.
+   */
+  cutout(asset: Asset): Promise<Cutout | null> {
+    const entry = this.entries.get(asset.id);
+    if (!entry?.bitmap || asset.backdrop || !(entry.transparent || hasFace(asset.face))) return Promise.resolve(null);
+    if (!entry.cutout) {
+      const { bitmap, transparent } = entry;
+      if (!transparent) this.onStatus(`Personaj fondan ajratilmoqda: ${asset.name}`);
+      entry.cutout = (transparent ? fromTransparent(bitmap) : cutOut(bitmap)).then(
+        (cut) => {
+          entry.cut = cut;
+          if (!cut) this.onStatus(`«${asset.name}»da odam ajratilmadi — rasm o‘z foni bilan ko‘rsatiladi.`);
+          return cut;
+        },
+        (e: unknown) => {
+          console.warn(e);
+          this.onStatus(`Personajni fondan ajratib bo‘lmadi: ${asset.name}`);
+          throw new Error(`Personajni fondan ajratib bo‘lmadi: ${asset.name}. Sahifani yangilab qayta urinib ko‘ring.`);
+        },
+      );
+    }
+    return entry.cutout;
   }
 
   /** Fayl ovozi (48 kHz stereo); bir marta dekodlanadi. */
@@ -168,6 +213,7 @@ export class Media {
       asset.width = entry.bitmap.width;
       asset.height = entry.bitmap.height;
       entry.thumbnail = thumb(entry.bitmap, asset.width, asset.height);
+      entry.transparent = seeThrough(entry.bitmap);
     } else {
       const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
       try {

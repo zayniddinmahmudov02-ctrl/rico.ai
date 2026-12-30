@@ -38,10 +38,25 @@ describe('yuz to‘ri', () => {
     expect(y(p, 145) - y(p, 159)).toBeLessThan((y(warp.rest, 145) - y(warp.rest, 159)) * 0.15);
   });
 
-  it('bosh harakati yuzni suradi, tashqi halqa joyida qoladi', () => {
-    const p = warp.apply({ ...still(), yaw: 0.04, pitch: 0.03 });
+  it('bosh harakati yuz, soch va quloqni birga suradi; uzoqdagi fon joyida qoladi', () => {
+    const move = { ...still(), yaw: 0.04, pitch: 0.03 };
+    const p = warp.apply(move);
     expect(moved(p, 1)).toBeGreaterThan(0.5);
-    expect(moved(p, VERTICES - 1)).toBeLessThan(0.001);
+    const iod = warp.eyeDistance;
+    const [x, top] = [warp.rest[10 * 2], warp.rest[10 * 2 + 1]];
+    // peshona ustidagi soch va quloq atrofi
+    expect(Math.hypot(...warp.shift(x, top - 0.4 * iod, move))).toBeGreaterThan(0.02 * iod);
+    expect(Math.hypot(...warp.shift(warp.rest[234 * 2] - 0.2 * iod, warp.rest[234 * 2 + 1], move))).toBeGreaterThan(0.02 * iod);
+    // ko‘krakdan pastda va yon fonda bosh harakati yo‘q
+    expect(Math.hypot(...warp.shift(x, warp.rest[152 * 2 + 1] + 3 * iod, move))).toBeLessThan(0.001);
+    expect(Math.hypot(...warp.shift(x + 6 * iod, top, move))).toBeLessThan(0.001);
+  });
+
+  it('nafasda yelka ko‘tariladi', () => {
+    const iod = warp.eyeDistance;
+    const [x, chin] = [warp.rest[152 * 2], warp.rest[152 * 2 + 1]];
+    const [, dy] = warp.shift(x + 1.5 * iod, chin + 1.5 * iod, { ...still(), breath: 1 });
+    expect(dy).toBeLessThan(-0.015 * iod);
   });
 });
 

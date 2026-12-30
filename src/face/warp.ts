@@ -1,19 +1,25 @@
 /**
- * Avtomatik topilgan yuz (468 nuqta) uchun deformatsiya to‘ri. Faqat matematika.
+ * Avtomatik topilgan yuz (468 nuqta + qorachiqlar) uchun deformatsiya to‘ri. Faqat matematika.
  *
  * Har bir harakat (jag‘, lab, ko‘z, qosh, yonoq, burun) birinchi kerak bo‘lganda
  * «1 birlik» siljish maydoni sifatida hisoblanadi: boshqaruvchi nuqtalarga siljish beriladi, qolganlari
  * qo‘shnilarining o‘rtachasi bo‘lib silliq ergashadi. Ko‘z va og‘iz to‘rda
  * teshik, shuning uchun yuqori va pastki lab (qovoq) bir-birini tortmaydi.
- * Kadrda maydonlar qo‘shiladi va ustiga bosh harakati beriladi.
+ * Kadrda maydonlar qo‘shiladi va ustiga bosh harakati (./head.ts) beriladi.
  */
 import type { DetectedFace } from '../core/types';
+import { headShift, type HeadShape } from './head';
 import { OVAL, TESSELATION } from './topology';
 
 const COUNT = 468;
-/** yuz atrofidagi halqalar: kattalik va bosh harakatiga ergashish ulushi */
-const RINGS = [{ scale: 1.16, head: 0.75 }, { scale: 1.42, head: 0.3 }, { scale: 1.75, head: 0 }];
+/** yuz atrofidagi halqalar kattaligi: ifoda siljishi shu oraliqda so‘nadi */
+const RINGS = [1.16, 1.42, 1.75];
 export const VERTICES = COUNT + RINGS.length * OVAL.length;
+/** qorachiq nuqtalari (478 nuqtali natijada): [markaz, cheti] */
+const IRIS = [[468, 469], [473, 474]];
+/** ko‘z yamog‘i to‘ri: ustun va qator */
+const EYE_COLUMNS = 17;
+const EYE_ROWS = 7;
 
 /* Ichki lab, chapdan o‘ngga (rasmda); birinchi va oxirgisi — og‘iz burchagi. */
 export const UPPER_LIP = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308];
@@ -75,6 +81,12 @@ export interface Motion {
   smile: number;
   /** qosh ko‘tarilishi, −1…1 */
   brow: number;
+  /** har qosh alohida (urg‘u, savol, hayrat) */
+  browL: number;
+  browR: number;
+  /** pastki lab yuqori tishga (f, v) va lablar cho‘chchayishi (sh, ch, j), 0…1 */
+  tuck: number;
+  pucker: number;
   /** ko‘z yumilishi 0…1 */
   blink: number;
   /** bosh burilishi, engashishi, og‘ishi — radian */
@@ -109,12 +121,12 @@ export interface Motion {
 export const still = (): Motion => ({
   gap: 0, seal: 0, wide: 0, round: 0, smile: 0, brow: 0, blink: 0, yaw: 0, pitch: 0, roll: 0, breath: 0,
   smirk: 0, press: 0, pout: 0, browInner: 0, browOuter: 0, knit: 0, skew: 0, eyeWide: 0, squint: 0, wink: 0,
-  cheek: 0, nose: 0, sneer: 0, gazeX: 0, gazeY: 0,
+  cheek: 0, nose: 0, sneer: 0, gazeX: 0, gazeY: 0, browL: 0, browR: 0, tuck: 0, pucker: 0,
 });
 
 type FieldName = 'jaw' | 'upper' | 'seal' | 'wide' | 'round' | 'smile' | 'brow' | 'blinkL' | 'blinkR'
   | 'browInner' | 'browOuter' | 'knit' | 'browL' | 'browR' | 'eyeWide' | 'squint' | 'cheek' | 'nose'
-  | 'smirkL' | 'smirkR' | 'press' | 'pout';
+  | 'smirkL' | 'smirkR' | 'press' | 'pout' | 'tuck' | 'pucker';
 
 type Handles = Map<number, [number, number]>;
 
@@ -172,11 +184,14 @@ export class Warp {
   private readonly v: [number, number];
   private readonly local = new Float32Array(VERTICES * 2);
   private readonly depth = new Float32Array(VERTICES);
-  private readonly weight = new Float32Array(VERTICES);
+  /** bosh va yelka harakati maydoni */
+  private readonly shape: HeadShape;
+  /** bosh burilganda nuqta yuz chetiga nisbatan qancha oldinda */
+  private readonly forward = new Float32Array(VERTICES);
   private readonly around: number[][];
   private readonly fields = new Map<FieldName, Float32Array>();
 
-  constructor(face: DetectedFace) {
+  constructor(private readonly face: DetectedFace, width = Infinity, height = Infinity) {
     const x = (i: number) => face.mesh[i * 3];
     const y = (i: number) => face.mesh[i * 3 + 1];
     const eye = (e: number) => {
@@ -202,7 +217,6 @@ export class Warp {
       this.rest[i * 2] = x(i);
       this.rest[i * 2 + 1] = y(i);
       this.depth[i] = face.mesh[i * 3 + 2];
-      this.weight[i] = 1;
     }
     const tris = [...TESSELATION];
     let inner: number[] = [...OVAL];
@@ -210,10 +224,9 @@ export class Warp {
       const outer = OVAL.map((_, k) => COUNT + r * OVAL.length + k);
       OVAL.forEach((source, k) => {
         const n = outer[k];
-        this.rest[n * 2] = cx + (x(source) - cx) * ring.scale;
-        this.rest[n * 2 + 1] = cy + (y(source) - cy) * ring.scale;
+        this.rest[n * 2] = cx + (x(source) - cx) * ring;
+        this.rest[n * 2 + 1] = cy + (y(source) - cy) * ring;
         this.depth[n] = face.mesh[source * 3 + 2];
-        this.weight[n] = ring.head;
         const next = (k + 1) % OVAL.length;
         tris.push(inner[k], outer[k], outer[next], inner[k], outer[next], inner[next]);
       });
@@ -227,6 +240,20 @@ export class Warp {
       this.local[i * 2 + 1] = dx * this.v[0] + dy * this.v[1];
     }
     this.around = neighbors(tris);
+
+    const rim = OVAL.reduce((n, i) => n + face.mesh[i * 3 + 2], 0) / OVAL.length;
+    for (let i = 0; i < COUNT; i++) this.forward[i] = rim - this.depth[i];
+    const [chin, top] = [this.local[CHIN * 2 + 1], this.local[10 * 2 + 1]];
+    const [sideL, sideR] = [this.local[234 * 2], this.local[454 * 2]];
+    this.shape = {
+      origin: this.origin, u: this.u, iod, center: (sideL + sideR) / 2, width: Math.abs(sideR - sideL), top, chin,
+      image: [width, height],
+    };
+  }
+
+  /** Rasmning (x, y) nuqtasi bosh va nafas bilan qayoqqa siljiydi: yuz to‘ridan tashqaridagi soch, fon, yelka. */
+  shift(x: number, y: number, m: Motion): [number, number] {
+    return headShift(this.shape, x, y, 0, m);
   }
 
   private field(name: FieldName): Float32Array {
@@ -360,8 +387,8 @@ export class Warp {
       }
       // qoshlar 1 piksel tepaga; qovoq va pastki yuz joyida
       case 'brow': return brows([1, 1, 1, 1, 1], () => [0, -1]);
-      case 'browL': return brows([1, 1, 1, 1, 1], () => [0, -1], [0]);
-      case 'browR': return brows([1, 1, 1, 1, 1], () => [0, -1], [1]);
+      case 'browL': return brows([0.85, 1, 1, 1, 0.9], () => [0, -1], [0]);
+      case 'browR': return brows([0.85, 1, 1, 1, 0.9], () => [0, -1], [1]);
       case 'browInner': return brows(INNER, (_, w) => [0, -w]);
       case 'browOuter': return brows(OUTER, (_, w) => [0, -w]);
       // chimirilish: ichki uchlar pastga va markazga
@@ -400,23 +427,24 @@ export class Warp {
         for (const [i, w] of NOSE) nose.set(i, [0, -w]);
         return nose;
       }
+      // f, v: pastki lab yuqori tishga ko‘tariladi, yuqori lab biroz ochiladi
+      case 'tuck': {
+        const tuck = fixed(upperFace, outer, [CHIN]);
+        lips(LOWER_ROWS, (k, r) => [0, -profile[k] * [1, 0.9, 0.6, 0.3][r]], tuck);
+        lips(UPPER_ROWS, (k) => [0, -profile[k] * 0.3], tuck);
+        corners(tuck, () => [0, 0]);
+        return tuck;
+      }
+      // sh, ch, j: burchaklar ichkariga, lablar karnaysimon oldinga chiqadi
+      case 'pucker': {
+        const pucker = fixed(upperFace, outer, [CHIN]);
+        const puff = [0.05, 0.35, 0.65, 0.9];
+        lips(UPPER_ROWS, (k, r) => [-0.65 * side[k], -puff[r] * (0.5 + 0.5 * profile[k])], pucker);
+        lips(LOWER_ROWS, (k, r) => [-0.65 * side[k], puff[r] * (0.5 + 0.5 * profile[k])], pucker);
+        corners(pucker, (s) => [-0.75 * s, 0]);
+        return pucker;
+      }
     }
-  }
-
-  /** Bosh harakati: tinch nuqtaga qo‘shiladigan siljish (mahalliy o‘qlarda). */
-  private head(a: number, b: number, z: number, w: number, m: Motion): [number, number] {
-    if (!w) return [0, 0];
-    const iod = this.eyeDistance;
-    // aylanish o‘qi bo‘yin tepasida, yuz ortida
-    const px = a;
-    const py = b - 1.3 * iod;
-    const pz = 0.9 * iod - z;
-    const x1 = px * Math.cos(m.yaw) + pz * Math.sin(m.yaw);
-    const z1 = -px * Math.sin(m.yaw) + pz * Math.cos(m.yaw);
-    const y1 = py * Math.cos(m.pitch) - z1 * Math.sin(m.pitch);
-    const x2 = x1 * Math.cos(m.roll) - y1 * Math.sin(m.roll);
-    const y2 = x1 * Math.sin(m.roll) + y1 * Math.cos(m.roll);
-    return [(x2 - px) * w, (y2 - py - 0.006 * iod * m.breath) * w];
   }
 
   private image(a: number, b: number, out: Float32Array, at: number) {
@@ -439,8 +467,9 @@ export class Warp {
       ['press', m.press * 0.05 * mw], ['pout', m.pout * 0.08 * mw],
       ['brow', m.brow * 0.11 * iod], ['browInner', m.browInner * 0.13 * iod], ['browOuter', m.browOuter * 0.12 * iod],
       ['knit', m.knit * 0.085 * iod],
-      ['browL', (m.skew > 0 ? m.skew : m.skew * 0.35) * 0.11 * iod],
-      ['browR', (m.skew < 0 ? -m.skew : -m.skew * 0.35) * 0.11 * iod],
+      ['browL', ((m.skew > 0 ? m.skew : m.skew * 0.35) * 0.11 + m.browL * 0.12) * iod],
+      ['browR', ((m.skew < 0 ? -m.skew : -m.skew * 0.35) * 0.11 + m.browR * 0.12) * iod],
+      ['tuck', m.tuck * 0.05 * mw], ['pucker', m.pucker * 0.085 * mw],
       // yumilgan ko‘zda pastki qovoq ko‘tarilmaydi: qovoqlar kesishib qolmasin
       ['eyeWide', m.eyeWide * 0.32 * (1 - blinkR)], ['squint', m.squint * 0.34 * (1 - blinkR)],
       ['blinkL', blinkL], ['blinkR', blinkR],
@@ -450,52 +479,86 @@ export class Warp {
     for (let i = 0; i < VERTICES; i++) {
       let a = this.local[i * 2];
       let b = this.local[i * 2 + 1];
-      const [hx, hy] = this.head(a, b, this.depth[i], this.weight[i], m);
       for (const [field, k] of parts) {
         a += field[i * 2] * k;
         b += field[i * 2 + 1] * k;
       }
-      this.image(a + hx, b + hy, out, i * 2);
+      this.image(a, b, out, i * 2);
+      const [hx, hy] = headShift(this.shape, this.rest[i * 2], this.rest[i * 2 + 1], this.forward[i], m);
+      out[i * 2] += hx;
+      out[i * 2 + 1] += hy;
     }
     return out;
   }
 
   /**
-   * Ko‘z soqqasi yamog‘i: qovoqlar ortida turadi, faqat bosh bilan qimirlaydi.
-   * Ikki qator (yuqori, pastki): tinch va hozirgi o‘rni.
+   * Ko‘z soqqasi yamog‘i: qovoqlar ortida turadi va bosh bilan yuradi. Nigoh
+   * o‘zgarganda faqat qorachiq atrofi suriladi, ko‘z oqi cho‘zilib ergashadi.
    */
-  eyeStrip(e: number, m: Motion): { rest: [number, number][][]; now: Float32Array[] } {
+  eyePatch(e: number, m: Motion): { rest: Float32Array; now: Float32Array; tris: Uint16Array } {
     const { upper, lower } = EYES[e];
     const ids = [...upper, ...lower];
     let ca = 0;
     let cb = 0;
-    let cz = 0;
     for (const i of ids) {
       ca += this.local[i * 2] / ids.length;
       cb += this.local[i * 2 + 1] / ids.length;
-      cz += this.depth[i] / ids.length;
     }
-    const rows = [upper, lower].map((row) => row.map((i): [number, number] => [
-      ca + (this.local[i * 2] - ca) * 1.2, cb + (this.local[i * 2 + 1] - cb) * 1.5,
-    ]));
+    const iod = this.eyeDistance;
+    const [center, edge] = IRIS[e];
+    const mesh = this.face.mesh;
+    const found = mesh.length >= (edge + 1) * 3;
+    const iris = found ? [mesh[center * 3], mesh[center * 3 + 1]] : [0, 0];
+    if (!found) {
+      const at = new Float32Array(2);
+      this.image(ca, cb, at, 0);
+      iris[0] = at[0];
+      iris[1] = at[1];
+    }
+    const radius = found ? Math.hypot(mesh[edge * 3] - iris[0], mesh[edge * 3 + 1] - iris[1]) : 0.093 * iod;
     // kattalashgan ko‘zda soqqa biroz cho‘ziladi, aks holda ochilgan joyda qovoq terisi ko‘rinadi
     const stretch = 1 + 0.24 * m.eyeWide;
-    const [gx, gy] = [m.gazeX * 0.055 * this.eyeDistance, m.gazeY * 0.035 * this.eyeDistance];
-    return {
-      rest: rows.map((row) => row.map(([a, b]) => {
-        const p = new Float32Array(2);
-        this.image(a, cb + (b - cb) / stretch, p, 0);
-        return [p[0], p[1]];
-      })),
-      now: rows.map((row) => {
-        const p = new Float32Array(row.length * 2);
-        row.forEach(([a, b], k) => {
-          const [hx, hy] = this.head(a, b, cz, 1, m);
-          this.image(a + hx + gx, b + hy + gy, p, k * 2);
-        });
-        return p;
-      }),
+    const gaze = [m.gazeX * 0.065 * iod, m.gazeY * 0.035 * iod];
+    const gx = gaze[0] * this.u[0] + gaze[1] * this.v[0];
+    const gy = gaze[0] * this.u[1] + gaze[1] * this.v[1];
+
+    const rest = new Float32Array(EYE_COLUMNS * EYE_ROWS * 2);
+    const now = new Float32Array(rest.length);
+    const tris = new Uint16Array((EYE_COLUMNS - 1) * (EYE_ROWS - 1) * 6);
+    /** qovoq chizig‘idagi oraliq nuqta, kattalashtirilgan */
+    const along = (row: number[], column: number): [number, number] => {
+      const at = (column / (EYE_COLUMNS - 1)) * (row.length - 1);
+      const i = Math.min(row.length - 2, Math.floor(at));
+      const k = at - i;
+      const a = this.local[row[i] * 2] * (1 - k) + this.local[row[i + 1] * 2] * k;
+      const b = this.local[row[i] * 2 + 1] * (1 - k) + this.local[row[i + 1] * 2 + 1] * k;
+      return [ca + (a - ca) * 1.2, cb + (b - cb) * 1.5];
     };
+    const p = new Float32Array(2);
+    let t = 0;
+    for (let c = 0; c < EYE_COLUMNS; c++) {
+      const top = along(upper, c);
+      const bottom = along(lower, c);
+      for (let r = 0; r < EYE_ROWS; r++) {
+        const k = r / (EYE_ROWS - 1);
+        const a = top[0] + (bottom[0] - top[0]) * k;
+        const b = top[1] + (bottom[1] - top[1]) * k;
+        const n = c * EYE_ROWS + r;
+        this.image(a, cb + (b - cb) / stretch, rest, n * 2);
+        this.image(a, b, p, 0);
+        const d = Math.hypot(rest[n * 2] - iris[0], rest[n * 2 + 1] - iris[1]) / (radius || 1);
+        const x = Math.max(0, Math.min(1, (d - 1.1) / 1.1));
+        const follow = 1 - x * x * (3 - 2 * x);
+        const [hx, hy] = headShift(this.shape, p[0], p[1], 0, m);
+        now[n * 2] = p[0] + hx + gx * follow;
+        now[n * 2 + 1] = p[1] + hy + gy * follow;
+        if (c < EYE_COLUMNS - 1 && r < EYE_ROWS - 1) {
+          tris.set([n, n + 1, n + EYE_ROWS, n + EYE_ROWS, n + 1, n + EYE_ROWS + 1], t);
+          t += 6;
+        }
+      }
+    }
+    return { rest, now, tris };
   }
 
   /** Ichki lablar orasining tinch holatga nisbatan ochilishi, og‘iz kengligi ulushida. */

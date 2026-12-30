@@ -4,8 +4,8 @@ import type { Asset, Dress, EmotionId, Project } from '../core/types';
 import { EMOTIONS } from '../face/emotions';
 import { hasFace } from '../face/face';
 import { applyDress, characterAsset, dressAssets } from '../features/characters';
-import { applyScenes, splitScenes } from '../features/script';
-import { createScenes, sceneMedia } from '../features/script2video';
+import { applyScenes } from '../features/script';
+import { createScenes, pairScript, sceneMedia, scriptSentences, type SceneInput } from '../features/script2video';
 import { myVoices } from '../voice/picker';
 import { ACCEPT } from './mediaPanel';
 import type { Ctx, Panel } from './context';
@@ -37,10 +37,13 @@ function matchTeeth(p: Project) {
 export class ScriptPanel implements Panel {
   element = h('div', { class: 'panel-body' });
   private picks: (string | null)[] = [];
-  private moods: EmotionId[] = [];
   private replace = true;
   // boshqaruvlar bir marta yaratiladi: qayta chizish matndagi kursorni va bosishni buzmasin
   private text = h('textarea', { id: 'script', rows: 7, spellcheck: false, placeholder: 'Ssenariyni yozing.\nBo‘sh qator — yangi sahna.' });
+  private spoken = h('textarea', {
+    id: 'voiceText', rows: 4, spellcheck: false,
+    placeholder: 'Talaffuz boshqacha bo‘lsa: VIZU-Deutsch → Vizu Doych, A1 → A bir.\nBo‘sh qolsa, ekran matni o‘qiladi.',
+  });
   private voice = select([
     ...CHARACTERS.map((c) => [c.id, `${c.name} — ${c.age} yosh`] as [string, string]),
     ['f1', 'Ayol ovozi (rasmsiz)'], ['m1', 'Erkak ovozi (rasmsiz)'],
@@ -70,6 +73,11 @@ export class ScriptPanel implements Panel {
       this.renderScenes();
     });
     this.text.addEventListener('change', () => ctx.store.commit());
+    this.spoken.addEventListener('input', () => {
+      ctx.store.project.script.voiceText = this.spoken.value;
+      this.renderScenes();
+    });
+    this.spoken.addEventListener('change', () => ctx.store.commit());
     this.element.append(
       h('h3', {}, 'Kim gapiradi'),
       this.source,
@@ -79,8 +87,9 @@ export class ScriptPanel implements Panel {
       this.dress,
       this.place,
       h('h3', {}, 'Ssenariy'),
-      this.text,
-      h('p', { class: 'hint' }, 'Mimikani matnning o‘zida almashtirish mumkin: [tabassum], [hayrat], [kulgi], [g‘amgin]…'),
+      field('Ekran matni (subtitrda shu chiqadi)', this.text),
+      field('Ovoz matni (ixtiyoriy — ovoz shuni o‘qiydi)', this.spoken),
+      h('p', { class: 'hint' }, 'Emotsiya matn mazmunidan o‘zi tanlanadi. O‘zingiz belgilash uchun gap oldiga [tabassum], [hayrat], [kulgi]… yozing — bu belgilar ovozda ham, subtitrda ham chiqmaydi.'),
       field('Ovoz', this.voice),
       this.mine.button,
       field('O‘qish uslubi', this.manner),
@@ -89,13 +98,15 @@ export class ScriptPanel implements Panel {
       this.scenes,
       checkbox('Vaqt chizig‘i almashtirilsin', this.replace, (v) => (this.replace = v)),
       this.create,
-      h('p', { class: 'hint' }, 'Ovoz shu kompyuterda yaratiladi. Birinchi safar ≈118 MB model yuklanadi. Raqamlar o‘zi so‘zga aylantiriladi.'),
+      h('p', { class: 'hint' }, 'Ovoz shu kompyuterda yaratiladi. Birinchi safar ≈290 MB model yuklanadi (ovoz va og‘izni tovushga moslash). Raqamlar o‘zi so‘zga aylantiriladi.'),
     );
   }
 
   update() {
     const { script } = this.ctx.store.project;
     if (document.activeElement !== this.text && this.text.value !== script.text) this.text.value = script.text;
+    const spoken = script.voiceText ?? '';
+    if (document.activeElement !== this.spoken && this.spoken.value !== spoken) this.spoken.value = spoken;
     this.voice.value = script.voice;
     this.mine.sync();
     this.manner.value = script.manner;
@@ -224,22 +235,53 @@ export class ScriptPanel implements Panel {
     }
   }
 
+  /** ekran va ovoz matnidan sahnalar; `matched` — gaplar birma-bir juftlandi */
+  private inputs(): { inputs: SceneInput[]; matched: boolean } {
+    const { script } = this.ctx.store.project;
+    const { scenes, matched } = pairScript(script.text, script.voiceText);
+    return { inputs: scenes.map((s, i) => ({ ...s, assetId: this.picks[i] ?? null })), matched };
+  }
+
   private renderScenes() {
     const { project } = this.ctx.store;
-    const scenes = splitScenes(project.script.text);
-    const { voice, photo } = project.script;
+    const { inputs, matched } = this.inputs();
+    const { voice, photo, manner, moods = {} } = project.script;
     const media = sceneMedia(project).filter((a) => !a.character);
     const usual = photo === undefined ? character(voice)?.name ?? 'Avtomatik' : media.find((a) => a.id === photo)?.name ?? 'Rasm tanlanmagan';
     const options: [string, string][] = [['', usual], ...media.map((a) => [a.id, a.name] as [string, string])];
-    this.heading.textContent = `Sahnalar (${scenes.length})`;
-    this.create.disabled = !scenes.length;
-    this.scenes.replaceChildren(...scenes.map((text, i) => {
-      const picked = options.some(([id]) => id === this.picks[i]) ? this.picks[i]! : '';
-      return h('div', { class: 'scene' },
-        h('p', {}, `${i + 1}. ${text}`),
-        select(options, picked, (v) => (this.picks[i] = v || null), { 'aria-label': `${i + 1}-sahna rasmi` }),
-        select(MOODS, this.moods[i] ?? 'neytral', (v) => (this.moods[i] = v), { 'aria-label': `${i + 1}-sahna mimikasi` }));
-    }));
+    // ro‘yxatdagi tanlovsiz qiymat: matndagi belgidan yoki avtomatik
+    const sentences = scriptSentences(inputs, manner);
+    this.heading.textContent = `Sahnalar (${inputs.length})`;
+    this.create.disabled = !inputs.length;
+    this.scenes.replaceChildren(
+      ...(matched ? [] : [h('p', { class: 'warn', role: 'alert' }, '⚠ Ekran va ovoz matnidagi gaplar soni har xil — juftliklarni tekshiring.')]),
+      ...inputs.map((scene, i) => {
+        const picked = options.some(([id]) => id === this.picks[i]) ? this.picks[i]! : '';
+        return h('div', { class: 'scene' },
+          h('b', {}, `${i + 1}-sahna`),
+          select(options, picked, (v) => (this.picks[i] = v || null), { 'aria-label': `${i + 1}-sahna rasmi` }),
+          ...sentences[i].map((s, k) => {
+            const said = scene.pairs?.[k]?.said;
+            const label = EMOTIONS.find((e) => e.id === s.emotion)!.label;
+            return h('div', { class: 'line' },
+              h('p', {}, s.text),
+              said && said !== s.text && project.script.voiceText?.trim() ? h('p', { class: 'said' }, `🔊 ${said}`) : null,
+              select([['', `${s.source === 'belgi' ? 'Matndan' : 'Avto'}: ${label}`], ...MOODS], moods[s.text] ?? '', (v) => this.pickMood(s.text, v), {
+                'aria-label': `${i + 1}-sahna, ${k + 1}-gap emotsiyasi`,
+              }));
+          }));
+      }),
+    );
+  }
+
+  /** gap uchun emotsiya: bo‘sh qiymat — avtomatik */
+  private pickMood(text: string, id: string) {
+    this.ctx.store.update((p) => {
+      const moods = { ...p.script.moods };
+      if (id) moods[text] = id as EmotionId;
+      else delete moods[text];
+      p.script.moods = moods;
+    });
   }
 
   private async upload() {
@@ -249,7 +291,7 @@ export class ScriptPanel implements Panel {
 
   private async generate() {
     const { store, media, player } = this.ctx;
-    const inputs = splitScenes(store.project.script.text).map((text, i) => ({ text, assetId: this.picks[i] ?? null, emotion: this.moods[i] }));
+    const { inputs } = this.inputs();
     const { photo } = store.project.script;
     if (photo !== undefined && !photosOf(store.project).some((a) => a.id === photo) && inputs.some((s) => !store.project.assets.some((a) => a.id === s.assetId))) {
       return this.ctx.toast('Avval gapiradigan rasmni yuklang («O‘z rasmim»).', true);
@@ -260,6 +302,7 @@ export class ScriptPanel implements Panel {
     player.pause();
     store.update((p) => applyScenes(p, built, this.replace));
     player.seek(0);
-    this.ctx.toast(`Video tayyor: ${built.length} ta sahna.`);
+    const rough = built.some((b) => !b.voice.align);
+    this.ctx.toast(`Video tayyor: ${built.length} ta sahna.${rough ? ' Moslash modeli ochilmadi — og‘iz harakati taxminiy.' : ''}`);
   }
 }

@@ -1,9 +1,13 @@
 /** t vaqtidagi kadr rejasi. Manba tasvirlarini kim berishidan qat’i nazar bir xil. */
-import { clipsAt, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
+import { subtitleStyle } from '../backdrop/layout';
+import { plateOf } from '../backdrop/library';
+import { BackdropPainter } from '../backdrop/paint';
+import { clipsAt, duration, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
 import type { Asset, Aspect, Clip, Project } from '../core/types';
 import type { Media } from '../media/library';
 import { expressionAt } from '../face/emotions';
-import { talks, voicedClips } from '../face/face';
+import { autoFace, calmVideo, faceBox, manualFace, talkingClips, videoZoom } from '../face/face';
+import { GENERATED } from '../features/script';
 import { cameraAt } from '../motion/camera';
 import { motionFrame, type MotionFrame } from '../motion/plan';
 import { buildSpeech, type Speech } from '../talk/speech';
@@ -44,13 +48,19 @@ export class Scene {
   private overlay = new OffscreenCanvas(2, 2);
   private overlayState = { key: '', drawn: false };
   private speech: Speech | null = null;
-  private voiced: Set<string> | null = null;
+  private talking: Set<string>;
+  /** gapiruvchi video: bitta sekin zoom, klip harakati va urg‘u zoomlarisiz */
+  private calm: boolean;
+  private length: number;
 
-  constructor(readonly project: Project, private media: Media, private talker: Talker) {
+  constructor(readonly project: Project, private media: Media, private talker: Talker, private painter = new BackdropPainter()) {
     this.placed = place(project.clips);
     this.cues = placeCues(project, this.placed);
     this.motion = motionFrame(project, this.placed, this.cues);
     this.assets = new Map(project.assets.map((a) => [a.id, a]));
+    this.talking = talkingClips(project, this.placed);
+    this.calm = calmVideo(project, this.talking);
+    this.length = duration(project);
   }
 
   asset(id: string): Asset | undefined {
@@ -60,38 +70,65 @@ export class Scene {
   /**
    * «Gapirtirish» yoqilgan rasmning t vaqtdagi harakatlangan nusxasi (rasm
    * o‘lchamida). Yuz belgilanmagan bo‘lsa null — asl rasm chiziladi.
-   * Ko‘rish ham, eksport ham shu funksiyadan foydalanadi.
+   * Ko‘rish ham, eksport ham shu funksiyadan foydalanadi. `cut` — foni
+   * ajratilgan nusxa: berilsa, natija ham shaffof bo‘ladi.
    */
-  animatedImage(clip: Clip, t: number): HTMLCanvasElement | null {
+  animatedImage(clip: Clip, t: number, cut?: ImageBitmap): HTMLCanvasElement | null {
     const asset = this.assets.get(clip.assetId);
     if (asset?.kind !== 'image' || !asset.face) return null;
-    this.voiced ??= voicedClips(this.project, this.placed);
-    if (!talks(clip, asset.face, this.voiced.has(clip.id))) return null;
-    const bitmap = this.media.get(asset.id)?.bitmap;
+    if (!this.talking.has(clip.id)) return null;
+    const bitmap = cut ?? this.media.get(asset.id)?.bitmap;
     if (!bitmap) return null;
     // ovoz hali dekodlanmagan bo‘lsa, keyingi kadrda qayta hisoblanadi
     if (!this.speech || this.speech.pending) {
       this.speech = buildSpeech(this.project, (id) => this.media.get(id)?.decoded, this.placed, this.cues);
     }
-    // ifoda vaqtlari klipning manba vaqtida: bo‘lish va qisqartirishda joyida qoladi
-    const host = this.placed.find((p) => p.clip.id === clip.id);
-    const face = expressionAt(clip.mood, clip.in + t - (host?.start ?? 0));
-    return this.talker.draw({ ...asset, face: asset.face }, bitmap, this.speech, t, face);
+    // emotsiyalar butun vaqt chizig‘ida: kliplar o‘tishida ham sakramaydi
+    const face = expressionAt(this.speech.moods, t);
+    return this.talker.draw({ ...asset, face: asset.face }, bitmap, this.speech, t, face, !!cut);
+  }
+
+  /**
+   * «Fon» yoqilgan bo‘lsa — fon ustidagi personaj, kadr o‘lchamida.
+   * Fon tegmaydigan klipda (video, yuzsiz rasm, hali ajratilmagan) null.
+   */
+  private backdropFrame(clip: Clip, asset: Asset, t: number, slot: number, width: number, height: number): OffscreenCanvas | null {
+    const { backdrop, aspect } = this.project;
+    if (!backdrop || asset.kind !== 'image' || asset.backdrop) return null;
+    const plate = plateOf(backdrop, this.media);
+    // matndan video: rasmsiz sahnadagi vaqtinchalik gradient o‘rniga tanlangan fon
+    if (GENERATED.test(asset.name)) return this.painter.compose(slot, backdrop, aspect, width, height, plate, null);
+    const cut = this.media.get(asset.id)?.cut;
+    if (!cut) return null;
+    const auto = autoFace(asset.face);
+    let center = cut.box.x + cut.box.w / 2;
+    if (auto) {
+      const face = faceBox(auto);
+      center = face.x + face.w / 2;
+    } else if (manualFace(asset.face)) center = asset.face.points.reduce((n, p) => n + p.x, 0) / asset.face.points.length;
+    const source = this.animatedImage(clip, t, cut.bitmap) ?? cut.bitmap;
+    const person = { source, width: cut.bitmap.width, height: cut.bitmap.height, box: cut.box, center };
+    return this.painter.compose(slot, backdrop, aspect, width, height, plate, person);
   }
 
   /** `picture` — video kadrini beradi; rasm kutubxonadan olinadi. */
   draw(compositor: Compositor, t: number, picture: (p: Placed, asset: Asset) => Picture | null) {
     const { project } = this;
     const { width, height } = compositor.canvas;
-    const layer = (p: Placed): Layer | null => {
+    const layer = (p: Placed, slot: number): Layer | null => {
       const asset = this.assets.get(p.clip.assetId);
       if (!asset) return null;
       const bitmap = asset.kind === 'image' ? this.media.get(asset.id)?.bitmap : undefined;
+      const composed = this.backdropFrame(p.clip, asset, t, slot, width, height);
       // zoom, rang va o‘tishlar asl rasm o‘rniga harakatlangan nusxani oladi
-      const found = bitmap ? { source: this.animatedImage(p.clip, t) ?? bitmap, width: bitmap.width, height: bitmap.height } : picture(p, asset);
+      const found = composed ? { source: composed, width, height }
+        : bitmap ? { source: this.animatedImage(p.clip, t) ?? bitmap, width: bitmap.width, height: bitmap.height } : picture(p, asset);
       if (!found) return null;
       const progress = Math.max(0, Math.min(1, (t - p.start) / p.clip.duration));
-      const zoom = p.clip.motion === 'zoomIn' ? 1 + 0.14 * progress : p.clip.motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
+      // gapirayotgan rasm faqat butun video zoomi bilan yaqinlashadi
+      const motion = this.talking.has(p.clip.id) ? 'none' : p.clip.motion;
+      const own = motion === 'zoomIn' ? 1 + 0.14 * progress : motion === 'zoomOut' ? 1.14 - 0.14 * progress : 1;
+      const zoom = this.calm ? own * videoZoom(t, this.length) : own;
       const lut = p.clip.color.lut ? (this.media.get(p.clip.color.lut)?.lut ?? null) : null;
       // yotiq video tik kadrda (yoki aksincha) kesib yuborilmaydi
       const difference = Math.abs(Math.log((found.width / found.height) / (width / height)));
@@ -101,13 +138,13 @@ export class Scene {
 
     const [first, second] = clipsAt(this.placed, t);
     const plan: FramePlan = {
-      from: first ? layer(first) : null,
-      to: second ? layer(second) : null,
+      from: first ? layer(first, 0) : null,
+      to: second ? layer(second, 1) : null,
       transition: second?.clip.transition.type ?? 'none',
       progress: second ? Math.max(0, Math.min(1, (t - second.start) / (second.overlap || 1))) : 0,
       overlay: null,
       overlayKey: '',
-      fx: this.motion ? cameraAt(this.motion, t) : null,
+      fx: this.motion ? cameraAt(this.motion, t, this.calm) : null,
     };
 
     if (this.overlay.width !== width || this.overlay.height !== height) {
@@ -116,11 +153,12 @@ export class Scene {
       this.overlayState.key = '';
     }
     const logoImage = project.logo ? (this.media.get(project.logo.assetId)?.bitmap ?? null) : null;
-    const key = overlayKey(this.cues, t, project.subtitle, logoImage ? project.logo : null, width, height, project.titles, this.motion);
+    const subtitle = subtitleStyle(project);
+    const key = overlayKey(this.cues, t, subtitle, logoImage ? project.logo : null, width, height, project.titles, this.motion);
     if (key !== this.overlayState.key) {
       this.overlayState = {
         key,
-        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, project.subtitle, project.logo, logoImage, project.titles, this.motion),
+        drawn: drawOverlay(this.overlay.getContext('2d')!, width, height, t, this.cues, subtitle, project.logo, logoImage, project.titles, this.motion),
       };
     }
     if (this.overlayState.drawn) {

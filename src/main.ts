@@ -5,6 +5,7 @@ import { runSplash } from './splash/splash';
 import { setupMobile } from './ui/mobile';
 import { App } from './ui/app';
 import { AutoPanel } from './ui/autoPanel';
+import { BackdropPanel } from './ui/backdropPanel';
 import { ColorPanel } from './ui/colorPanel';
 import { MotionPanel } from './ui/motionPanel';
 import { ScriptPanel } from './ui/scriptPanel';
@@ -18,6 +19,7 @@ try {
     { id: 'motion', label: 'Motion', side: 'left', create: (ctx) => new MotionPanel(ctx) },
     { id: 'auto', label: 'Avto', side: 'left', create: (ctx) => new AutoPanel(ctx) },
     { id: 'script', label: 'Matn', side: 'left', create: (ctx) => new ScriptPanel(ctx) },
+    { id: 'backdrop', label: 'Fon', side: 'right', create: (ctx) => new BackdropPanel(ctx) },
     { id: 'color', label: 'Rang', side: 'right', create: (ctx) => new ColorPanel(ctx) },
   ]);
   setupMobile(app);

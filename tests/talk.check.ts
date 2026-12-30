@@ -5,6 +5,7 @@ import { SR } from '../src/media/decode';
 import { wordSounds } from '../src/talk/letters';
 import { buildSpeech, talkFrame } from '../src/talk/speech';
 import { analyzeVoice, loudAt, spread, voicedRanges, withPauses } from '../src/talk/track';
+import { LEAD } from '../src/talk/visemes';
 
 /** berilgan oraliqlarda 200 Hz, qolgan joyda jimlik */
 const tone = (seconds: number, ranges: [number, number][]) => {
@@ -18,16 +19,16 @@ const tone = (seconds: number, ranges: [number, number][]) => {
 describe('harflar', () => {
   it('har qanday tutuq belgisi bilan o‘ va g‘ bitta tovush', () => {
     for (const q of ['‘', '’', 'ʻ', 'ʼ', "'", '`']) {
-      expect(wordSounds(`o${q}g${q}il`)).toEqual(['o', 'kg', 'i', 'l']);
+      expect(wordSounds(`o${q}g${q}il`)).toEqual(['oo', 'kg', 'i', 'l']);
     }
   });
   it('sh, ch, ng bitta; qolganlari guruhiga tushadi', () => {
-    expect(wordSounds('shching')).toEqual(['sz', 'sz', 'i', 'kg']);
+    expect(wordSounds('shching')).toEqual(['sh', 'sh', 'i', 'kg']);
     expect(wordSounds('bepul')).toEqual(['bmp', 'e', 'bmp', 'u', 'l']);
-    expect(wordSounds('yaxshi')).toEqual(['i', 'a', 'kg', 'sz', 'i']);
+    expect(wordSounds('yaxshi')).toEqual(['i', 'a', 'kg', 'sh', 'i']);
   });
   it('raqam o‘qilganidek: A1 → a bir', () => {
-    expect(wordSounds('A1')).toEqual(['a', 'bmp', 'i', 'tdn']);
+    expect(wordSounds('A1')).toEqual(['a', 'bmp', 'i', 'r']);
   });
 });
 
@@ -73,8 +74,9 @@ describe('kadr', () => {
   const frames = Array.from({ length: Math.ceil(speech.duration * 30) }, (_, i) => i / 30);
 
   it('ovoz klipi vaqti vaqt chizig‘iga o‘tkaziladi', () => {
-    expect(speech.track.find((s) => s.v !== 'sil')!.start).toBeCloseTo(lead + 0.2, 1);
-    expect(speech.stresses[0].t).toBeCloseTo(lead + 0.2, 1);
+    expect(speech.track[0].start).toBeCloseTo(lead + 0.2, 1);
+    // birinchi urg‘uli so‘zda bosh irg‘aladi
+    expect(speech.plan.nods[0].t).toBeCloseTo(lead, 1);
   });
 
   it('pauzada yopiq, nutqda ochiladi va 35% dan oshmaydi', () => {
@@ -88,7 +90,9 @@ describe('kadr', () => {
     const lips = speech.track.filter((s) => s.v === 'bmp');
     expect(lips.length).toBeGreaterThan(2);
     for (const s of lips) {
-      expect(frames.some((t) => t + 0.035 >= s.start - 0.013 && t + 0.035 <= s.end + 0.013 && openAt(t) === 0)).toBe(true);
+      const half = Math.max((s.end - s.start) / 2, 0.022);
+      const middle = (s.start + s.end) / 2;
+      expect(frames.some((t) => Math.abs(t + LEAD - middle) <= half && openAt(t) === 0 && talkFrame(speech, t).shut === 1)).toBe(true);
     }
   });
 
