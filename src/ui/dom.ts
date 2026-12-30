@@ -20,6 +20,12 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** fokus yozish mumkin bo‘lgan maydondami (parol ham): u yerda klaviatura yorliqlari ishlamasligi kerak */
+export const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLTextAreaElement
+  || (target instanceof HTMLElement && target.isContentEditable)
+  || (target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(target.type));
+
 export const button = (label: Child | Child[], onClick: () => void, props: Record<string, unknown> = {}) =>
   h('button', { type: 'button', onClick, ...props }, label);
 

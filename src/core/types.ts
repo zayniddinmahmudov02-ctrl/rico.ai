@@ -206,6 +206,9 @@ export interface Clip {
   /** muzlatilgan kadr: butun klip davomida `in` dagi kadr */
   freeze?: boolean;
   opacity?: number;
+  /** boshida qorong‘idan paydo bo‘lish va oxirida so‘nish, soniya */
+  fadeIn?: number;
+  fadeOut?: number;
   keys?: Keyframe[];
   mask?: Mask;
   chroma?: Chroma;
@@ -250,6 +253,8 @@ export interface Overlay {
   in: number;
   volume: number;
   opacity: number;
+  fadeIn?: number;
+  fadeOut?: number;
   transform: Transform;
   keys?: Keyframe[];
   mask?: Mask;

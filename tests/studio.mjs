@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { ALL_FORMATS, EncodedPacketSink, FilePathSource, Input } from 'mediabunny';
-import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 const real = process.env.REAL && existsSync(process.env.REAL) ? process.env.REAL : null;
@@ -33,7 +33,7 @@ const element = () => rico(() => {
   return Array.from(g.getImageData(0, 0, 96, 54).data);
 });
 const differs = (a, b) => (a.length === b.length ? a.reduce((n, v, i) => n + (Math.abs(v - b[i]) > 16 ? 1 : 0), 0) / a.length : 1);
-const tab = (side, id) => page.click(`#${side} [data-tab="${id}"]`);
+const tab = (side, id) => openPanel(page, id);
 const open = async (id) => {
   const el = page.locator(`details[data-section="${id}"]`);
   if (!(await el.getAttribute('open') !== null)) await el.locator('summary').click();
@@ -77,7 +77,6 @@ async function freshProject(files) {
   await page.click('#newProject');
   await page.waitForFunction(() => !window.rico.store.project.assets.length);
   await tab('left', 'media');
-  await page.click('#left [data-view="files"]');
   await choose('#addMedia', files);
   await page.waitForFunction((n) => window.rico.store.project.assets.length === n, files.length, { timeout: 120_000 });
   await idle(1200);
@@ -117,7 +116,6 @@ async function exportMp4(name, { quality = '720', fps = '30' } = {}) {
 /** eksport qilingan fayldagi oq chaqnashlar va signallar vaqti */
 async function flashTimes(path) {
   await tab('left', 'media');
-  await page.click('#left [data-view="files"]');
   await choose('#addMedia', [path]);
   await page.waitForFunction((name) => window.rico.store.project.assets.at(-1).name === name, basename(path), { timeout: 120_000 });
   const result = await rico(async () => {
@@ -315,7 +313,7 @@ try {
 
   section('4: ovoz');
   await freshProject([source]);
-  await tab('right', 'audio');
+  await tab('left', 'music');
   await open('ready');
   await page.click('[data-music="tong"]');
   await page.waitForFunction(() => window.rico.store.project.audio.some((a) => a.role === 'music'));
@@ -327,6 +325,7 @@ try {
   p = await project();
   check(p.markers?.length > 5 && (await page.locator('.tl-marker').count()) === p.markers.length, 'ritm belgilari', `${p.markers?.length} ta`);
   await seek(1);
+  await tab('left', 'audio');
   await open('sfx');
   await page.click('[data-sfx="whoosh"]');
   await page.waitForFunction(() => window.rico.store.project.audio.some((a) => a.role === 'sfx'));
@@ -441,7 +440,7 @@ try {
   check((await total()) < long - 0.5, '«eee» kesildi', `${long.toFixed(2)} → ${(await total()).toFixed(2)} s`);
   await press('Control+z');
   await rico(() => window.rico.store.update((q) => (q.cues = [])));
-  await tab('right', 'audio');
+  await tab('left', 'music');
   await open('ready');
   await page.click('[data-music="shiddat"]');
   await page.waitForFunction(() => window.rico.store.project.audio.some((a) => a.role === 'music'));

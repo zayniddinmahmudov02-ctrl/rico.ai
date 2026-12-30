@@ -2,7 +2,7 @@
  * Har qanday element ustidagi tahrirlash amallari: bo‘lish, kursorgacha kesish,
  * birlashtirish, nusxalash, qo‘yish, o‘chirish. Toza funksiyalar.
  */
-import { animated, windowKeys } from './keys';
+import { animated, valuesAt, windowKeys } from './keys';
 import { freeLayer, layerOf, pruneLayers, removeOverlay, trackFlags } from './layers';
 import { anchorTime, curveAt, isPlain, sourceAt, sourceLength } from './speed';
 import {
@@ -107,6 +107,8 @@ export function splitItem(project: Project, ref: ItemRef, t: number): ItemRef | 
     };
     item.keys = windowKeys(item.keys, 0, local);
     item.duration = local;
+    delete item.fadeOut;
+    delete rest.fadeIn;
     project.overlays.push(rest);
     return made(rest.id);
   }
@@ -246,7 +248,7 @@ function joinClips(project: Project, a: Clip, b: Clip): boolean {
   // rasmning «manba vaqti» yo‘q: u istalgan joydan ulanadi
   const gap = a.speed?.reverse ? b.in + sourceLength(b) - a.in : a.freeze ? a.in - b.in : a.in + sourceLength(a) - b.in;
   if (video && Math.abs(gap) > TOUCH) return false;
-  const joined: Clip = { ...a, in: a.speed?.reverse ? b.in : a.in, duration: a.duration + b.duration, speed };
+  const joined: Clip = { ...a, in: a.speed?.reverse ? b.in : a.in, duration: a.duration + b.duration, speed, fadeOut: b.fadeOut };
   if (a.keys || b.keys) joined.keys = [...(a.keys ?? []), ...(b.keys ?? []).map((k) => ({ ...k, at: k.at + a.duration }))];
   /** b dagi bog‘langan vaqt → birlashgan klipdagi vaqt */
   const shift = (time: number) => (video ? time : anchorTime(joined, a.duration + time - b.in));
@@ -412,10 +414,12 @@ export function freezeFrame(project: Project, clipId: string, t: number): ItemRe
     ...structuredClone(host.clip),
     id: uid(), in: Math.max(0, source), duration: FREEZE_SECONDS, freeze: true, volume: 0, motion: 'none',
     transform: host.clip.transform || host.clip.keys ? { ...look.transform } : undefined,
-    opacity: look.opacity,
+    opacity: valuesAt(host.clip, local).opacity,
     transition: { type: 'none', duration: 0.5 },
   };
   delete frozen.speed;
+  delete frozen.fadeIn;
+  delete frozen.fadeOut;
   delete frozen.keys;
   delete frozen.mood;
   const split = splitAt(project, t, clipId);

@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { ALL_FORMATS, EncodedPacketSink, FilePathSource, Input } from 'mediabunny';
-import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 const real = process.env.REAL && existsSync(process.env.REAL) ? process.env.REAL : null;
@@ -36,7 +36,7 @@ const choose = async (selector, files) => {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(selector)]);
   await chooser.setFiles(files);
 };
-const tab = (side, id) => page.click(`#${side} [data-tab="${id}"]`);
+const tab = (side, id) => openPanel(page, id);
 const drag = async (from, to, steps = 10) => {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -87,7 +87,6 @@ async function freshProject(files) {
   await page.click('#newProject');
   await page.waitForFunction(() => !window.rico.store.project.assets.length);
   await tab('left', 'media');
-  await page.click('#left [data-view="files"]');
   await choose('#addMedia', files);
   await page.waitForFunction((n) => window.rico.store.project.assets.length === n, files.length, { timeout: 120_000 });
   await idle(1000);
@@ -96,7 +95,6 @@ async function freshProject(files) {
 /** eksport qilingan faylni ilovaning o‘ziga qaytarib, kadr va ovozini o‘qiydi */
 async function readBack(path, times) {
   await tab('left', 'media');
-  await page.click('#left [data-view="files"]');
   await choose('#addMedia', [path]);
   await page.waitForFunction((name) => window.rico.store.project.assets.at(-1).name === name, basename(path), { timeout: 120_000 });
   const result = await rico(async (list) => {
@@ -200,7 +198,8 @@ try {
   check((await project()).clips.length === 1, 'qaytarish');
   await rico(() => window.rico.select(null));
   await seek(1);
-  await page.click('#trimStart');
+  await page.click('#tool-trim');
+  await page.click('[data-menu="trimStart"]');
   await idle(300);
   p = await project();
   check(Math.abs(p.clips[0].in - 1) < 0.04, 'kursordan oldingisi kesildi', `in = ${p.clips[0].in.toFixed(2)}`);
@@ -279,7 +278,7 @@ try {
   check(p.overlays.length === 1 && p.layers.length === 1 && Math.abs(p.overlays[0].start - 1) < 0.04, 'ustki video qatlamga qo‘shildi');
   await seek(2);
   const withVideo = await frame();
-  await page.click('#left [data-view="stickers"]');
+  await tab('left', 'stickers');
   check(await page.locator('.sticker-card').count() >= 12, 'o‘z stikerlarimiz bor', String(await page.locator('.sticker-card').count()));
   await shot(page, 'montaj-2-stikerlar');
   await seek(1.5);
@@ -387,7 +386,6 @@ try {
   await rico(() => window.rico.select(null));
 
   section('Ovoz qatlamlari');
-  await page.click('#left [data-view="files"]');
   const mixOf = () => rico(async () => {
     const { buildMix, prepareAudio } = await import('/src/audio/plan.ts');
     await prepareAudio(window.rico.store.project, window.rico.media);

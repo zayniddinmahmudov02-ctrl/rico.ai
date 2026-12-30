@@ -2,6 +2,7 @@
 import { peaks } from '../audio/analyze';
 import { moveOverlay, pruneLayers } from '../core/layers';
 import { edgesOf, isLocked } from '../core/ops';
+import { sourceAt } from '../core/speed';
 import {
   anchorAt, duration, FPS, MIN_CLIP, moveClip, place, placeAudio, placeCues, toFrame, trimClip,
   type Placed, type PlacedAudio, type PlacedCue,
@@ -13,6 +14,8 @@ import { sticker, stickerImage } from '../render/stickers';
 import { toggleTrack } from './actions';
 import type { Ctx, Selection } from './context';
 import { clock, h, timecode } from './dom';
+import { filmstrip, stripCanvas } from './filmstrip';
+import { icon, type IconName } from './icons';
 import { timelineTouch } from './mobileTimeline';
 
 const PEAK_RATE = 50;
@@ -27,11 +30,22 @@ interface Row {
   key: string;
   cls: string;
   name: string;
-  icon: string;
+  /** yo‘lak belgisi; ustki qatlamda — raqami */
+  icon: IconName | number;
   flags: TrackFlags;
   items: HTMLElement[];
   hint?: string;
   level?: number;
+  /** bo‘sh yo‘lakdagi «qo‘shish» tugmasi */
+  add?: { kind: AddKind; label: string };
+}
+
+export type AddKind = 'music' | 'cue' | 'sticker';
+
+function peaksOf(pcm: Pcm): Float32Array {
+  let data = peakCache.get(pcm);
+  if (!data) peakCache.set(pcm, (data = peaks(pcm.left, SR, PEAK_RATE)));
+  return data;
 }
 
 /** ustma-ust tushadigan elementlar alohida qatorchalarga ajratiladi */
@@ -72,6 +86,14 @@ export class TimelineView {
   /** sudrash paytidagi magnit chizig‘i va ustki element tushadigan qatlam */
   private guide: number | null = null;
   private drop: number | null = null;
+  /** telefon: kursor o‘rtada turadi, chiziq uning ostida suriladi */
+  private centered = false;
+  /** o‘zimiz qo‘ygan surilish: boshqa qiymat — foydalanuvchi surgan */
+  private expected = 0;
+  private scrolled = false;
+  onAdd: (kind: AddKind) => void = () => {};
+  /** masshtab o‘zgarganda (surgich uchun) */
+  onScale: () => void = () => {};
 
   constructor(readonly element: HTMLElement, private ctx: Ctx) {
     this.rows = h('div', { class: 'tl-rows' });
@@ -86,12 +108,17 @@ export class TimelineView {
       scrub: (clientX) => this.seek(clientX),
       edit: (e, item, edge) => this.edit(e, item, edge),
       zoom: (factor, atClientX) => this.zoom(factor, atClientX),
+      centered: () => this.centered,
     });
     let finger = false;
     this.content.addEventListener('pointerdown', (e) => {
       finger = e.pointerType !== 'mouse';
       if (finger) touch(e);
-      else this.down(e);
+      else if (!(e.target as HTMLElement).closest('[data-add]')) this.down(e);
+    });
+    this.content.addEventListener('click', (e) => {
+      const add = (e.target as HTMLElement).closest<HTMLElement>('[data-add]');
+      if (add) this.onAdd(add.dataset.add as AddKind);
     });
     // bosib turganda brauzer menyusi chiqmasin
     this.content.addEventListener('contextmenu', (e) => finger && e.preventDefault());
@@ -100,28 +127,70 @@ export class TimelineView {
       e.preventDefault();
       this.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX);
     }, { passive: false });
-    this.scroll.addEventListener('scroll', () => this.syncLabels(), { passive: true });
+    this.scroll.addEventListener('scroll', () => this.scrollSeek(), { passive: true });
     this.labels.addEventListener('wheel', (e) => (this.scroll.scrollTop += e.deltaY), { passive: true });
     new ResizeObserver(() => this.update()).observe(this.scroll);
   }
 
+  /** kursor o‘rtada turadigan (telefon) yoki oddiy ko‘rinish */
+  setCentered(on: boolean) {
+    if (on === this.centered) return;
+    this.centered = on;
+    this.element.classList.toggle('centered', on);
+    this.fitted = false;
+    this.update();
+  }
+
+  private get pad() {
+    return this.centered ? Math.round(this.scroll.clientWidth / 2) : 0;
+  }
+
+  /** butun loyiha sig‘adigan masshtab (telefonda — qulay o‘qiladigani) */
+  private fitScale(total: number): number {
+    const width = this.scroll.clientWidth;
+    return this.centered ? Math.max(20, Math.min(120, width / 8)) : Math.max(MIN_SCALE, Math.min(120, (width - 60) / total));
+  }
+
+  /** masshtab 0…1 oralig‘ida (logarifmik) */
+  get level(): number {
+    return Math.log(this.scale / MIN_SCALE) / Math.log(MAX_SCALE / MIN_SCALE);
+  }
+
+  setLevel(value: number) {
+    this.zoom((MIN_SCALE * (MAX_SCALE / MIN_SCALE) ** value) / this.scale);
+  }
+
   zoom(factor: number, atClientX?: number) {
     const rect = this.scroll.getBoundingClientRect();
+    const { pad } = this;
     // tugma va klavish bilan kursor turgan joy atrofida yaqinlashadi
-    const head = this.ctx.player.time * this.scale - this.scroll.scrollLeft;
-    const x = atClientX !== undefined ? atClientX - rect.left : head >= 0 && head <= rect.width ? head : rect.width / 2;
-    const t = (this.scroll.scrollLeft + x) / this.scale;
+    const head = pad + this.ctx.player.time * this.scale - this.scroll.scrollLeft;
+    const x = this.centered ? pad : atClientX !== undefined ? atClientX - rect.left : head >= 0 && head <= rect.width ? head : rect.width / 2;
+    const t = (this.scroll.scrollLeft + x - pad) / this.scale;
     this.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, this.scale * factor));
     this.update();
-    this.scroll.scrollLeft = t * this.scale - x;
+    this.scroll.scrollLeft = t * this.scale + pad - x;
+    this.expected = this.scroll.scrollLeft;
   }
 
   fit() {
     const total = duration(this.ctx.store.project);
-    const width = this.scroll.clientWidth - 60;
-    if (total && width > 0) this.scale = Math.max(MIN_SCALE, Math.min(120, width / total));
+    if (total && this.scroll.clientWidth > 60) this.scale = this.fitScale(total);
     this.update();
-    this.scroll.scrollLeft = 0;
+    if (!this.centered) this.scroll.scrollLeft = 0;
+  }
+
+  /** telefonda surilgan chiziq kursorni ham suradi */
+  private scrollSeek() {
+    this.syncLabels();
+    if (!this.centered || Math.abs(this.scroll.scrollLeft - this.expected) < 1.5) return;
+    this.expected = this.scroll.scrollLeft;
+    const { player } = this.ctx;
+    player.pause();
+    // kursor surilgan joyga kadr aniqligida qo‘yiladi, chiziqning o‘zi qaytarib tortilmaydi
+    this.scrolled = true;
+    player.seek(toFrame(Math.max(0, this.scroll.scrollLeft / this.scale)));
+    this.scrolled = false;
   }
 
   toggleSnap() {
@@ -135,11 +204,12 @@ export class TimelineView {
     // bo‘sh loyihaga birinchi klip qo‘shilganda chiziqqa sig‘diriladi
     if (total && !this.fitted && this.scroll.clientWidth > 0) {
       this.fitted = true;
-      this.scale = Math.max(MIN_SCALE, Math.min(120, (this.scroll.clientWidth - 60) / total));
+      this.scale = this.fitScale(total);
       return this.update();
     }
     if (!total) this.fitted = false;
-    const width = Math.max(this.scroll.clientWidth, total * this.scale + 200);
+    const { pad } = this;
+    const width = Math.max(this.scroll.clientWidth, total * this.scale + (this.centered ? 2 * pad : 200));
 
     const { project } = this.ctx.store;
     // yozuv yo‘lagi faqat yozuv bor paytda ko‘rinadi
@@ -148,17 +218,21 @@ export class TimelineView {
     document.body.style.setProperty('--tl-layers', String(project.layers.length));
     this.rows.replaceChildren(...rows.map((row) => this.label(row)));
     this.content.style.width = `${width}px`;
+    this.content.style.paddingLeft = `${pad}px`;
     const tracks = rows.map((row) => h('div', {
       class: `tl-track ${row.cls}${row.flags.hidden ? ' off' : ''}${row.flags.locked ? ' locked' : ''}`
         + (row.level !== undefined && this.drop === row.level ? ' drop' : ''),
       'data-track': row.key, ...(row.level !== undefined ? { 'data-level': row.level } : {}),
-    }, row.items.length || !row.hint ? row.items : h('span', { class: 'tl-hint' }, row.hint)));
-    this.content.replaceChildren(this.ruler(width), ...tracks, this.playhead);
-    if (this.guide !== null) this.content.append(h('div', { class: 'tl-snap', style: `left:${this.guide * this.scale}px` }));
+    }, row.items.length || !row.hint ? row.items : h('span', { class: 'tl-hint' }, row.hint),
+    row.add && !row.items.some((el) => el.classList.contains('tl-item'))
+      ? h('button', { type: 'button', class: 'tl-add', 'data-add': row.add.kind }, icon('plus', 14), row.add.label) : null));
+    this.content.replaceChildren(this.ruler(width - pad), ...tracks, this.playhead);
+    if (this.guide !== null) this.content.append(h('div', { class: 'tl-snap', style: `left:${pad + this.guide * this.scale}px` }));
     // yangi qatlam ochiladigan joy
     if (this.drop === project.layers.length) this.content.querySelector('.tl-track.layer, .tl-track.main')?.classList.add('new-layer');
     this.movePlayhead();
     this.syncLabels();
+    this.onScale();
   }
 
   private build(): Row[] {
@@ -168,50 +242,85 @@ export class TimelineView {
     const cues = placeCues(project, placed);
     const rows: Row[] = [];
     const flags = (key: keyof typeof project.tracks) => project.tracks[key] ?? {};
+    const sound = (role: 'voice' | 'sfx' | 'music') => {
+      const own = audio.filter((a) => a.item.role === role);
+      return stacked(own.map((a) => this.audioItem(a)), own);
+    };
 
+    rows.push({ key: 'music', cls: 'music', name: 'Musiqa', icon: 'eighth-notes', flags: flags('music'), items: sound('music'), add: { kind: 'music', label: 'Musiqa qo‘shish' } });
+    // tovush effektlari, effekt va yozuv yo‘laklari faqat kerak bo‘lganda ko‘rinadi
+    const sfx = sound('sfx');
+    if (sfx.length) rows.push({ key: 'sfx', cls: 'sfx', name: 'Tovush', icon: 'audio-lines', flags: flags('sfx'), items: sfx });
     const effects = project.effects ?? [];
     if (effects.length) {
       const spans = effects.map((e) => ({ start: e.start, end: e.start + e.duration }));
-      rows.push({ key: 'effect', cls: 'effect', name: 'Effekt', icon: '✨', flags: flags('effect'), items: stacked(effects.map((e) => this.effectItem(e)), spans) });
+      rows.push({ key: 'effect', cls: 'effect', name: 'Effekt', icon: 'sparkles', flags: flags('effect'), items: stacked(effects.map((e) => this.effectItem(e)), spans) });
     }
     if (project.titles.length) {
       const spans = project.titles.map((t) => ({ start: t.start, end: t.start + t.duration }));
-      rows.push({ key: 'title', cls: 'title', name: 'Yozuv', icon: 'Aa', flags: flags('title'), items: stacked(project.titles.map((t) => this.titleItem(t)), spans) });
+      rows.push({ key: 'title', cls: 'title', name: 'Yozuv', icon: 'type', flags: flags('title'), items: stacked(project.titles.map((t) => this.titleItem(t)), spans) });
     }
-    rows.push({ key: 'cue', cls: 'cue', name: 'Subtitr', icon: '💬', flags: flags('cue'), items: cues.map((c) => this.cueItem(c)) });
+    rows.push({ key: 'cue', cls: 'cue', name: 'Subtitr', icon: 'captions', flags: flags('cue'), items: cues.map((c) => this.cueItem(c)), add: { kind: 'cue', label: 'Subtitr qo‘shish' } });
     // eng ustki qatlam tepada turadi
     for (let level = project.layers.length - 1; level >= 0; level--) {
       const layer = project.layers[level];
       rows.push({
-        key: layer.id, cls: 'layer', name: 'Qatlam', icon: `${level + 1}`, flags: layer, level,
+        key: layer.id, cls: 'layer', name: 'Qatlam', icon: level + 1, flags: layer, level,
         items: project.overlays.filter((o) => o.layerId === layer.id).map((o) => this.overlayItem(o)),
       });
     }
+    // qatlam hali yo‘q: stiker qo‘shish joyi
+    if (!project.layers.length) rows.push({ key: 'sticker', cls: 'sticker-add', name: 'Stiker', icon: 'sticker', flags: {}, items: [], add: { kind: 'sticker', label: 'Stiker qo‘shish' } });
     rows.push({
-      key: 'main', cls: 'main', name: 'Video', icon: '🎬', flags: flags('main'),
+      key: 'main', cls: 'main', name: 'Video', icon: 'film', flags: flags('main'),
       items: placed.flatMap((p) => this.clipItem(p)), hint: 'Video yoki rasm qo‘shing',
     });
-    for (const [role, name, icon] of [['voice', 'Nutq', '🎤'], ['sfx', 'Tovush', '🔔'], ['music', 'Musiqa', '♫']] as const) {
-      const own = audio.filter((a) => a.item.role === role);
-      // tovush effektlari yo‘lagi faqat kerak bo‘lganda ko‘rinadi
-      if (role === 'sfx' && !own.length) continue;
-      rows.push({ key: role, cls: role, name, icon, flags: flags(role), items: stacked(own.map((a) => this.audioItem(a)), own) });
-    }
+    // ovoz to‘lqini: kliplarning o‘z ovozi, ustida — yozuv va AI ovozlar
+    const waves = project.tracks.main?.hidden ? [] : placed.flatMap((p) => this.clipWave(p) ?? []);
+    rows.push({ key: 'voice', cls: 'voice', name: 'Ovoz', icon: 'audio-waveform', flags: flags('voice'), items: [...waves, ...sound('voice')] });
     return rows;
   }
 
+  /** klip ovozining to‘lqini (faqat ko‘rsatish uchun) */
+  private clipWave(p: Placed): HTMLElement | null {
+    const { clip } = p;
+    const asset = this.ctx.store.project.assets.find((a) => a.id === clip.assetId);
+    const pcm = asset?.hasAudio && clip.volume && !clip.freeze ? this.ctx.media.get(asset.id)?.decoded : null;
+    if (!pcm) return null;
+    const width = Math.min(8000, Math.max(2, Math.round((p.end - p.start) * this.scale)));
+    const canvas = h('canvas', { width, height: 34 });
+    const data = peaksOf(pcm);
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = 'rgba(56, 217, 169, 0.75)';
+    for (let x = 0; x < width; x += 3) {
+      const at = sourceAt(clip, (x / width) * clip.duration);
+      const y = Math.max(1, (data[Math.floor(at * PEAK_RATE)] ?? 0) * 30);
+      g.fillRect(x, 17 - y / 2, 2, y);
+    }
+    return h('div', { class: 'tl-wave', style: this.box(p.start, p.end) }, canvas);
+  }
+
   private label(row: Row): HTMLElement {
-    const toggle = (flag: 'hidden' | 'locked', icon: string, title: string) => h('button', {
+    const toggle = (flag: 'hidden' | 'locked', name: IconName, title: string) => h('button', {
       type: 'button', title, 'aria-label': `${row.name}: ${title}`, 'aria-pressed': String(!!row.flags[flag]), 'data-flag': flag,
       onclick: () => toggleTrack(this.ctx, row.key, flag),
-    }, icon);
+    }, icon(name, 14));
     const audio = row.cls === 'voice' || row.cls === 'music' || row.cls === 'sfx';
-    return h('div', { class: `tl-label ${row.cls}`, 'data-track': row.key, title: row.level === undefined ? row.name : `${row.level + 1}-qatlam` },
-      h('span', { class: 'icon', 'aria-hidden': 'true' }, row.icon),
-      h('span', { class: 'text' }, row.name),
-      toggle('hidden', audio ? (row.flags.hidden ? '🔇' : '🔊') : '👁',
+    const buttons = row.cls === 'sticker-add' ? [] : [
+      toggle('hidden', audio ? (row.flags.hidden ? 'volume-x' : 'volume-2') : (row.flags.hidden ? 'eye-off' : 'eye'),
         audio ? (row.flags.hidden ? 'Ovozni yoqish' : 'Ovozni o‘chirib turish') : (row.flags.hidden ? 'Ko‘rsatish' : 'Yashirish')),
-      toggle('locked', row.flags.locked ? '🔒' : '🔓', row.flags.locked ? 'Qulfni ochish' : 'Qulflash'));
+      toggle('locked', row.flags.locked ? 'lock' : 'lock-open', row.flags.locked ? 'Qulfni ochish' : 'Qulflash'),
+    ];
+    return h('div', { class: `tl-label ${row.cls}`, 'data-track': row.key, title: row.level === undefined ? row.name : `${row.level + 1}-qatlam` },
+      h('span', { class: 'icon', 'aria-hidden': 'true' }, typeof row.icon === 'number' ? String(row.icon) : icon(row.icon, 14)),
+      h('span', { class: 'text' }, row.name),
+      ...buttons);
+  }
+
+  /** telefon sozlamalari uchun: yo‘laklar va ularning holati */
+  tracks(): { key: string; name: string; flags: TrackFlags }[] {
+    return this.build().filter((r) => r.cls !== 'sticker-add')
+      .map((r) => ({ key: r.key, name: r.level === undefined ? r.name : `${r.level + 1}-qatlam`, flags: r.flags }));
   }
 
   private syncLabels() {
@@ -221,7 +330,11 @@ export class TimelineView {
   movePlayhead() {
     const x = this.ctx.player.time * this.scale;
     this.playhead.style.transform = `translateX(${x}px)`;
-    if (this.ctx.player.playing) {
+    if (this.centered) {
+      if (this.scrolled) return;
+      this.scroll.scrollLeft = x;
+      this.expected = this.scroll.scrollLeft;
+    } else if (this.ctx.player.playing) {
       const view = this.scroll.clientWidth;
       if (x > this.scroll.scrollLeft + view - 40 || x < this.scroll.scrollLeft) this.scroll.scrollLeft = x - 40;
     }
@@ -276,11 +389,13 @@ export class TimelineView {
   private clipItem(p: Placed): HTMLElement[] {
     const asset = this.ctx.store.project.assets.find((a) => a.id === p.clip.assetId);
     const thumb = asset && this.ctx.media.get(asset.id)?.thumbnail;
+    const strip = asset?.kind === 'video' ? filmstrip(this.ctx.media, asset, () => this.update()) : null;
     const item = h('div', {
       class: `tl-item clip${this.selected('clip', p.clip.id)}`,
-      style: `${this.box(p.start, p.end)}${thumb ? `;background-image:url("${thumb}")` : ''}`,
+      style: `${this.box(p.start, p.end)}${thumb && !strip ? `;background-image:url("${thumb}")` : ''}`,
       'data-kind': 'clip', 'data-id': p.clip.id, title: asset?.name ?? '',
     },
+    strip ? stripCanvas(strip, p.clip, (p.end - p.start) * this.scale) : null,
     h('span', { class: 'name' }, `${p.clip.freeze ? '❄ ' : ''}${asset?.name ?? '—'}`),
     h('span', { class: 'len' }, `${speedMark(p.clip)}${p.clip.duration.toFixed(1)}s`),
     this.diamonds(p.clip.keys),
@@ -289,7 +404,7 @@ export class TimelineView {
     const mark = h('div', {
       class: 'tl-transition', style: `left:${p.start * this.scale}px;width:${Math.max(10, p.overlap * this.scale)}px`,
       'data-kind': 'clip', 'data-id': p.clip.id, title: 'O‘tish',
-    }, '⧓');
+    }, icon('blend', 13));
     return [item, mark];
   }
 
@@ -325,8 +440,7 @@ export class TimelineView {
   private drawWave(canvas: HTMLCanvasElement, a: PlacedAudio) {
     const pcm = this.ctx.media.get(a.item.assetId)?.decoded;
     if (!pcm) return;
-    let data = peakCache.get(pcm);
-    if (!data) peakCache.set(pcm, (data = peaks(pcm.left, SR, PEAK_RATE)));
+    const data = peaksOf(pcm);
     const g = canvas.getContext('2d')!;
     g.fillStyle = 'rgba(255,255,255,0.45)';
     const from = a.item.in * PEAK_RATE;
@@ -356,7 +470,7 @@ export class TimelineView {
   }
 
   private timeAt(clientX: number): number {
-    return (clientX - this.content.getBoundingClientRect().left) / this.scale;
+    return (clientX - this.content.getBoundingClientRect().left - this.pad) / this.scale;
   }
 
   /** kursorni kadr chegarasiga qo‘yadi */
@@ -441,8 +555,14 @@ export class TimelineView {
     const target = e.target as HTMLElement;
     const item = target.closest<HTMLElement>('[data-kind]');
     if (!item) {
-      const scrub = (ev: PointerEvent) => this.seek(ev.clientX);
       if (!target.closest('.tl-ruler') && this.ctx.selection) this.ctx.select(null);
+      if (this.centered) {
+        // kursor qimirlamaydi: chiziqning o‘zi suriladi
+        const from = this.scroll.scrollLeft;
+        this.drag(e, (ev) => (this.scroll.scrollLeft = from - (ev.clientX - e.clientX)), () => {});
+        return;
+      }
+      const scrub = (ev: PointerEvent) => this.seek(ev.clientX);
       scrub(e);
       this.drag(e, scrub, () => {});
       return;
@@ -473,11 +593,15 @@ export class TimelineView {
 
   /** Barmoq bilan bir marta bosish: tanlash yoki kursorni qo‘yish. */
   private tap(target: HTMLElement, clientX: number) {
+    // «qo‘shish» tugmasini brauzerning «click» hodisasi ochadi
+    if (target.closest('[data-add]')) return;
     const item = target.closest<HTMLElement>('[data-kind]');
     const ref = item && this.ref(item);
     if (!ref || isLocked(this.ctx.store.project, ref)) {
-      if (!target.closest('.tl-ruler') && this.ctx.selection) this.ctx.select(null);
-      this.seek(clientX);
+      const ruler = !!target.closest('.tl-ruler');
+      if (!ruler && this.ctx.selection) this.ctx.select(null);
+      // kursor o‘rtada turganda bo‘sh joyga bosish uni ko‘chirmaydi
+      if (ruler || !this.centered) this.seek(clientX);
       return;
     }
     this.ctx.select(ref);

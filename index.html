@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#055A41" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0e1014" />
     <link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -12,72 +12,108 @@
   </head>
   <body>
     <!-- kirish animatsiyasi (src/splash): skript yuklanguncha ham yashil fon turadi -->
-    <div id="splash" style="position: fixed; inset: 0; z-index: 100; background: #076b4d; touch-action: none">
+    <div id="splash" style="position: fixed; inset: 0; z-index: 200; background: #076b4d; touch-action: none">
       <canvas aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas>
       <div class="splash-open" lang="en" hidden>
         <button type="button">Open window</button>
         <p>Create videos with Rico</p>
       </div>
     </div>
-    <header>
-      <div class="logo"><img src="/app-icon.svg" alt="" width="32" height="32" /><span>Rico <b>AI</b></span></div>
-      <button type="button" id="projects" title="Saqlangan loyihalar" aria-label="Loyihalarim">🗂<span class="label"> Loyihalarim</span></button>
-      <button type="button" id="undo" title="Ctrl+Z" aria-label="Bekor qilish">↶<span class="label"> Bekor qilish</span></button>
-      <button type="button" id="redo" title="Ctrl+Y" aria-label="Qaytarish">↷<span class="label"> Qaytarish</span></button>
-      <span id="saved" class="muted" role="status"></span>
-      <span class="grow"></span>
-      <span class="private" title="Montaj, subtitr va ovoz shu brauzerda ishlaydi. Faqat bulutdagi «AI taqdimotchi» yoqilsa, rasm va ovoz bo‘lagi siz ulagan serverga yuboriladi.">🔒 Montaj shu kompyuterda</span>
-      <select id="aspectQuick" aria-label="Kadr nisbati">
-        <option value="9:16">9:16</option>
-        <option value="16:9">16:9</option>
-        <option value="1:1">1:1</option>
-        <option value="4:5">4:5</option>
-      </select>
-      <button type="button" id="install" hidden title="Kompyuterga ilova sifatida o‘rnatish" aria-label="O‘rnatish">⊕<span class="label"> O‘rnatish</span></button>
-      <button type="button" id="about" aria-label="Haqida"><span class="label">Haqida</span><span class="narrow-only">ⓘ</span></button>
-      <button type="button" id="export" class="primary" aria-label="Eksport">⬇<span class="word"> Eksport</span></button>
+
+    <header id="top">
+      <button type="button" id="projects" class="quiet" data-icon="arrow-left" title="Orqaga — loyihalarim" aria-label="Orqaga (loyihalarim)"><span class="desktop-only">Orqaga</span></button>
+      <button type="button" id="help" class="quiet phone-only" data-icon="circle-question-mark" title="Yordam" aria-label="Yordam"></button>
+      <div class="logo desktop-only"><img src="/app-icon.svg" alt="" width="28" height="28" /><span>Rico <b>AI</b></span></div>
+      <div class="project-title desktop-only">
+        <input type="text" id="projectName" aria-label="Loyiha nomi" placeholder="Nomsiz loyiha" maxlength="80" autocomplete="off" spellcheck="false" />
+        <span id="saved" class="muted" role="status"></span>
+      </div>
+      <div id="aspectSlot" class="phone-only"></div>
+      <button type="button" id="install" class="quiet" hidden data-icon="monitor-down" title="Ilova sifatida o‘rnatish" aria-label="O‘rnatish"></button>
+      <button type="button" id="more" class="quiet" data-icon="ellipsis" title="Yana" aria-label="Yana" aria-haspopup="menu"></button>
+      <button type="button" id="saveNow" class="desktop-only" data-icon="save" title="«Loyihalarim»ga saqlash">Saqlash</button>
+      <button type="button" id="export" class="blue" data-icon="upload" aria-label="Eksport"><span class="word">Eksport</span></button>
     </header>
 
-    <aside id="left">
-      <nav class="tabs" role="tablist"></nav>
+    <aside id="left" aria-label="Kutubxona">
+      <nav class="cats" role="tablist" aria-orientation="vertical"></nav>
+      <div class="side-main">
+        <nav class="subtabs" role="tablist"></nav>
+        <div class="host"></div>
+      </div>
     </aside>
 
     <section id="center">
       <div id="stage">
-        <div id="screen">
-          <canvas id="preview" aria-label="Ko‘rish oynasi"></canvas>
-          <div id="empty">
-            <img src="/logo-belgi.svg" alt="" width="88" height="88" />
-            <p><b>Video yoki rasm qo‘shing</b></p>
-            <p class="wide-only">Faylni oynaga tashlang yoki chapdagi «Fayl qo‘shish» tugmasini bosing.</p>
-            <button type="button" id="emptyAdd" class="primary narrow-only">＋ Fayl qo‘shish</button>
+        <div class="turn">
+          <div id="screen">
+            <canvas id="preview" aria-label="Ko‘rish oynasi"></canvas>
+            <div id="empty">
+              <img src="/logo-belgi.svg" alt="" width="88" height="88" />
+              <p><b>Video yoki rasm qo‘shing</b></p>
+              <p class="desktop-only">Faylni oynaga tashlang yoki chapdagi «Import» tugmasini bosing.</p>
+              <button type="button" id="emptyAdd" class="primary phone-only" data-icon="plus">Fayl qo‘shish</button>
+            </div>
           </div>
         </div>
       </div>
-      <div class="transport">
-        <button type="button" id="toStart" title="Boshiga (Home)">⏮</button>
-        <button type="button" id="play" title="Ijro (Probel)">▶</button>
-        <span id="clock">0:00.0 / 0:00.0</span>
+      <div class="under">
+        <span id="clockSlot"><span id="clock">0:00.0 / 0:00.0</span></span>
         <span class="grow"></span>
-        <button type="button" id="split" title="Bo‘lish (S)" aria-label="Bo‘lish">✂<span class="label"> Bo‘lish</span></button>
-        <button type="button" id="trimStart" class="extra" title="Kursordan oldingisini kesish ([)" aria-label="Kursordan oldingisini kesish">⇥</button>
-        <button type="button" id="trimEnd" class="extra" title="Kursordan keyingisini kesish (])" aria-label="Kursordan keyingisini kesish">⇤</button>
-        <button type="button" id="duplicate" class="extra" title="Nusxalash (Ctrl+D)" aria-label="Nusxalash">⧉</button>
-        <button type="button" id="merge" class="extra" title="Bo‘laklarni birlashtirish (J)" aria-label="Birlashtirish">⛓</button>
-        <button type="button" id="delete" title="O‘chirish (Delete)">🗑</button>
-        <span class="sep"></span>
-        <button type="button" id="snap" title="Magnit: chetlar bir-biriga yopishadi (N)" aria-label="Magnit" aria-pressed="true">🧲</button>
-        <button type="button" id="zoomOut" title="Uzoqlashtirish">−</button>
-        <button type="button" id="zoomFit" title="Hammasi ko‘rinsin">↔</button>
-        <button type="button" id="zoomIn" title="Yaqinlashtirish">+</button>
+        <select id="aspectQuick" aria-label="Kadr nisbati">
+          <option value="original">Original</option>
+          <option value="9:16">9:16</option>
+          <option value="16:9">16:9</option>
+          <option value="1:1">1:1</option>
+          <option value="4:5">4:5</option>
+        </select>
+        <button type="button" id="fullscreen" class="quiet" data-icon="maximize" title="To‘liq ekran (F)" aria-label="To‘liq ekran"></button>
       </div>
     </section>
 
-    <aside id="right">
-      <nav class="tabs" role="tablist"></nav>
+    <aside id="right" aria-label="Sozlamalar">
+      <div class="side-main">
+        <nav class="modes" role="tablist"></nav>
+        <nav class="subtabs" role="tablist"></nav>
+        <div class="host"></div>
+      </div>
+      <nav class="rail" role="tablist" aria-orientation="vertical"></nav>
     </aside>
 
+    <div id="controls" role="toolbar" aria-label="Ijro">
+      <div class="group history">
+        <button type="button" id="undo" class="quiet" data-icon="undo-2" title="Bekor qilish (Ctrl+Z)" aria-label="Bekor qilish"></button>
+        <button type="button" id="redo" class="quiet" data-icon="redo-2" title="Qaytarish (Ctrl+Y)" aria-label="Qaytarish"></button>
+      </div>
+      <div class="group playback">
+        <span id="clockPhone"></span>
+        <button type="button" id="toStart" class="quiet" data-icon="skip-back" title="Orqaga: oldingi chegara (↑)" aria-label="Orqaga"></button>
+        <button type="button" id="play" data-icon="play" title="Ijro (Probel)" aria-label="Ijro"></button>
+        <button type="button" id="toEnd" class="quiet" data-icon="skip-forward" title="Oldinga: keyingi chegara (↓)" aria-label="Oldinga"></button>
+        <button type="button" id="gear" class="quiet phone-only" data-icon="settings" title="Sozlamalar" aria-label="Sozlamalar"></button>
+      </div>
+      <div class="group zoom">
+        <button type="button" id="snap" class="quiet desktop-only" data-icon="magnet" title="Magnit: chetlar bir-biriga yopishadi (N)" aria-label="Magnit" aria-pressed="true"></button>
+        <button type="button" id="zoomOut" class="quiet desktop-only" data-icon="zoom-out" title="Uzoqlashtirish" aria-label="Uzoqlashtirish"></button>
+        <input type="range" id="zoomRange" class="desktop-only" min="0" max="1" step="0.001" value="0.4" aria-label="Vaqt chizig‘i masshtabi" />
+        <button type="button" id="zoomIn" class="quiet desktop-only" data-icon="zoom-in" title="Yaqinlashtirish" aria-label="Yaqinlashtirish"></button>
+        <button type="button" id="zoomFit" class="quiet desktop-only" data-icon="move-horizontal" title="Hammasi ko‘rinsin" aria-label="Hammasi ko‘rinsin"></button>
+      </div>
+    </div>
+
     <footer id="timeline"></footer>
+
+    <nav id="tools" aria-label="Asboblar"></nav>
+
+    <div id="sheet" role="dialog" aria-label="Sozlamalar oynasi" hidden>
+      <div class="sheet-head">
+        <b id="sheetTitle"></b>
+        <span class="grow"></span>
+        <button type="button" id="sheetClose" class="quiet" data-icon="x" aria-label="Panelni yopish"></button>
+      </div>
+      <nav class="subtabs" role="tablist"></nav>
+      <div class="host"></div>
+    </div>
 
     <div id="dropzone" hidden>Fayllarni shu yerga tashlang</div>
     <div id="toast" role="status" aria-live="polite"></div>

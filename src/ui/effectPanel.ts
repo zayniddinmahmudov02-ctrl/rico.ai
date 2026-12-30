@@ -20,7 +20,7 @@ export class EffectPanel implements Panel {
     this.element.replaceChildren(
       h('h3', {}, 'Effektlar'),
       h('div', { class: 'chips' }, EFFECTS.map((e) => button(e.label, () => this.add(e.id), { 'data-effect': e.id }))),
-      h('p', { class: 'hint' }, 'Effekt kursor turgan joydan qo‘shiladi. Vaqt chizig‘ida surib, chetidan cho‘zib sozlang; kuchi — «Klip» bo‘limida.'),
+      h('p', { class: 'hint' }, 'Effekt kursor turgan joydan qo‘shiladi. Vaqt chizig‘ida surib, chetidan cho‘zib sozlang; kuchi — «Sozlash» bo‘limida.'),
       h('div', { class: 'list' }, list.map((e) => h('div', { class: `title-row${selection?.id === e.id ? ' on' : ''}` },
         button(`${clock(e.start)} · ${effectLabel(e.type)}`, () => {
           this.ctx.select({ kind: 'effect', id: e.id });
@@ -35,7 +35,8 @@ export class EffectPanel implements Panel {
     );
   }
 
-  private add(type: EffectId) {
+  /** kursor turgan joydan effekt qo‘shadi va tanlaydi */
+  add(type: EffectId) {
     const { store, player } = this.ctx;
     if (store.project.tracks.effect?.locked) return this.ctx.toast('Effekt yo‘lagi qulflangan.', true);
     const total = duration(store.project);

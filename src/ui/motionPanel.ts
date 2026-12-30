@@ -111,7 +111,7 @@ export class MotionPanel implements Panel {
       volumeSlider(this.ctx, 'sfxVolume', 'Ovoz effektlari balandligi'),
       speech ? button('✨ Subtitr yozish', () => void this.subtitles(), { class: 'primary wide', id: 'motionSubtitles' }) : null,
       speech ? h('p', { class: 'hint' }, 'Nutq matnga aylanadi va shu turning subtitri bilan chiqadi.') : null,
-      !speech && !cues.length ? h('p', { class: 'hint' }, 'Animatsiyali subtitr uchun «Subtitr» yoki «Matn» bo‘limida matn qo‘shing.') : null,
+      !speech && !cues.length ? h('p', { class: 'hint' }, 'Animatsiyali subtitr uchun «Matn» yoki «Qahramonlar» bo‘limida matn qo‘shing.') : null,
     ].filter((n): n is HTMLElement => !!n));
   }
 

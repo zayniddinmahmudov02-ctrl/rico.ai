@@ -27,7 +27,7 @@ export async function animateClip(
   if (placed.clip.duration > MAX_CLIP) {
     throw new Error(`Klip ${MAX_CLIP.toFixed(0)} soniyadan uzun: avval bo‘laklarga bo‘ling (S).`);
   }
-  if (!models.length) throw new Error('AI taqdimotchi ulanmagan: «Matn» bo‘limida ulanish kodini kiriting.');
+  if (!models.length) throw new Error('AI taqdimotchi ulanmagan: «Qahramonlar» bo‘limida ulanish kodini kiriting.');
 
   report(null, 'Nutq tayyorlanmoqda…');
   await prepareAudio(project, media);

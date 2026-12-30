@@ -144,6 +144,8 @@ export function cutClip(project: Project, clipId: string, keep: [number, number]
     ...structuredClone(clip),
     ...windowOf(clip, a, b),
     keys: windowKeys(clip.keys, a, b),
+    fadeIn: i === 0 ? clip.fadeIn : undefined,
+    fadeOut: i === parts.length - 1 ? clip.fadeOut : undefined,
     id: i === 0 ? clip.id : uid(),
     transition: i === 0 ? { ...clip.transition } : { type: 'none', duration: clip.transition.duration },
   }));

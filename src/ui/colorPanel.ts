@@ -1,13 +1,12 @@
-/** «Rang» bo‘limi: tuzatish, filtrlar, LUT, «Avto rang». */
-import { change, valuesAt } from '../core/keys';
+/** «Rang» bo‘limi: tuzatish, LUT, «Avto rang». Filtrlar — filterPanel.ts da. */
 import { clipsAt, place } from '../core/timeline';
-import { defaultColor, type Clip, type ColorSettings, type CurveChannel, type FilterId } from '../core/types';
+import { defaultColor, type Clip, type ColorSettings, type CurveChannel } from '../core/types';
 import { sampleFrames } from '../features/frames';
-import { autoColor, curveValue, FILTERS, HSL_BANDS, IDENTITY_CURVE } from '../render/color';
+import { autoColor, curveValue, HSL_BANDS, IDENTITY_CURVE } from '../render/color';
 import type { Ctx, Panel } from './context';
 import { curveEditor } from './curve';
 import { button, field, h, pickFiles, select, slider } from './dom';
-import { localOf, section } from './lookSections';
+import { section } from './lookSections';
 
 const ADJUST = [
   ['brightness', 'Yorug‘lik'],
@@ -27,7 +26,7 @@ const TONE = [
 
 const BAND_COLORS = ['#e5383b', '#f77f00', '#f9c74f', '#43aa8b', '#22b8cf', '#3a6ff7', '#8b5cf6', '#e64980'];
 const CHANNELS: readonly (readonly [CurveChannel, string, string])[] = [
-  ['m', 'Umumiy', '#087f5b'], ['r', 'Qizil', '#d6336c'], ['g', 'Yashil', '#2b8a3e'], ['b', 'Ko‘k', '#1c7ed6'],
+  ['m', 'Umumiy', '#38d9a9'], ['r', 'Qizil', '#d6336c'], ['g', 'Yashil', '#2b8a3e'], ['b', 'Ko‘k', '#1c7ed6'],
 ];
 const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
 
@@ -83,17 +82,6 @@ export class ColorPanel implements Panel {
         el.querySelector('input')!.id = key;
         return el;
       }),
-      h('h3', {}, 'Filtrlar'),
-      h('div', { class: 'chips' }, (Object.keys(FILTERS) as FilterId[]).map((id) =>
-        button(FILTERS[id].label, () => set('filter', id), { class: color.filter === id ? 'on' : '', 'data-filter': id }))),
-      ...(color.filter !== 'none' ? [slider('Filtr kuchi', valuesAt(clip, localOf(this.ctx, clip)).strength, {
-        min: 0, max: 1, step: 0.05, reset: 1, format: (v) => `${Math.round(v * 100)}%`,
-        input: (v) => {
-          change(clip, localOf(this.ctx, clip), { strength: v });
-          store.preview();
-        },
-        change: commit,
-      })] : []),
       this.hsl(color, commit),
       this.curves(color, commit),
       h('h3', {}, 'LUT (.cube)'),

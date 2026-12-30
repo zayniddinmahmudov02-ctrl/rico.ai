@@ -29,7 +29,7 @@ export function curveEditor(o: CurveOptions): HTMLCanvasElement {
     const g = canvas.getContext('2d');
     if (!g) return;
     g.clearRect(0, 0, SIZE, SIZE);
-    g.strokeStyle = 'rgba(8,127,91,0.18)';
+    g.strokeStyle = 'rgba(152,160,175,0.22)';
     g.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const v = pad + (i / 4) * span;
@@ -42,14 +42,14 @@ export function curveEditor(o: CurveOptions): HTMLCanvasElement {
     }
     if (o.guide !== undefined) {
       g.setLineDash([4, 4]);
-      g.strokeStyle = 'rgba(8,127,91,0.6)';
+      g.strokeStyle = 'rgba(56,217,169,0.6)';
       g.beginPath();
       g.moveTo(pad, pad + (1 - o.guide) * span);
       g.lineTo(pad + span, pad + (1 - o.guide) * span);
       g.stroke();
       g.setLineDash([]);
     }
-    g.strokeStyle = o.color ?? '#087f5b';
+    g.strokeStyle = o.color ?? '#38d9a9';
     g.lineWidth = 2;
     g.beginPath();
     if (o.sample) {

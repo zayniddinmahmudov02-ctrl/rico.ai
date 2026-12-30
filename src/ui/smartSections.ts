@@ -10,25 +10,27 @@ import type { Ctx } from './context';
 import { button, checkbox, field, h, pickFiles, select } from './dom';
 import { section } from './lookSections';
 
+/** shovqin tozalashni yoqadi yoki o‘chiradi; tozalab bo‘lmasa belgi qaytariladi */
+export async function setDenoise(ctx: Ctx, owner: { denoise?: boolean }, on: boolean): Promise<void> {
+  const { store, media } = ctx;
+  owner.denoise = on || undefined;
+  if (!on) return store.commit();
+  const failed = await ctx.job('Shovqinni tozalash', async (report) => {
+    report(null, 'Ovoz tozalanmoqda… (birinchi safar modul yuklanadi)');
+    return prepareAudio(store.project, media);
+  });
+  if (!failed || failed.length) {
+    delete owner.denoise;
+    if (failed) ctx.toast('Ovozni tozalab bo‘lmadi.', true);
+  }
+  store.commit();
+}
+
 /** shovqin tozalash va ovoz effekti: klip va ovoz elementi uchun bir xil */
 export function voiceControls(ctx: Ctx, owner: Clip | AudioClip): Node[] {
-  const { store, media } = ctx;
+  const { store } = ctx;
   return [
-    checkbox('Shovqinni tozalash', !!owner.denoise, (v) => {
-      owner.denoise = v || undefined;
-      if (!v) return store.commit();
-      void (async () => {
-        const failed = await ctx.job('Shovqinni tozalash', async (report) => {
-          report(null, 'Ovoz tozalanmoqda… (birinchi safar modul yuklanadi)');
-          return prepareAudio(store.project, media);
-        });
-        if (!failed || failed.length) {
-          delete owner.denoise;
-          if (failed) ctx.toast('Ovozni tozalab bo‘lmadi.', true);
-        }
-        store.commit();
-      })();
-    }),
+    checkbox('Shovqinni tozalash', !!owner.denoise, (v) => void setDenoise(ctx, owner, v)),
     field('Ovoz effekti', select([['', 'Yo‘q'], ...VOICE_EFFECTS], owner.voice ?? '', (v) => {
       owner.voice = (v || undefined) as VoiceEffect | undefined;
       store.commit();

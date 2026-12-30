@@ -7,7 +7,7 @@
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, fixture, makeFixtures, out, settle, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, settle, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const IDS = ['studio', 'shifokor', 'palata', 'sinf', 'kutubxona', 'majlis', 'mehmonxona', 'oshxona', 'kafe', 'podkast'];
 
@@ -20,7 +20,7 @@ const section = (name) => console.log(`\n— ${name}`);
 const save = (name, url) => writeFileSync(join(out, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
 const card = (id) => page.click(`.backdrop-card[data-backdrop="${id}"]`);
 const format = (aspect) => page.click(`[data-format="${aspect}"]`);
-const set = (label, value) => page.locator(`#right input[aria-label="${label}"]`).fill(String(value));
+const set = (label, value) => page.locator(`[data-panel="backdrop"] input[aria-label="${label}"]`).fill(String(value));
 
 /** joriy kadr: fon va personaj tayyor bo‘lgach ko‘rish oynasidan olinadi */
 const frame = () => page.evaluate(async () => {
@@ -88,7 +88,7 @@ try {
   });
 
   section('Gapiradigan personaj');
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   await page.click('.character[data-character="nigora"]');
   await page.fill('#script', 'Salom, bugun yangi fonni sinab ko‘ramiz.\n\nPersonaj tanlangan xonada gapiradi.');
   await page.click('#createVideo');
@@ -98,7 +98,7 @@ try {
   const plain = await frame();
 
   section('Bo‘lim');
-  await page.click('#right [data-tab="backdrop"]');
+  await openPanel(page, 'backdrop');
   await page.waitForFunction(() => document.querySelectorAll('.backdrop-card').length === 11, null, { timeout: 10_000 }).catch(() => {});
   const list = await page.evaluate(async () => (await (await import('/src/backdrop/library.ts')).backgrounds()).map((b) => [b.id, b.name]));
   check(list.map(([id]) => id).join() === IDS.join(), 'backgrounds.json: 10 ta fon', list.map(([, name]) => name).join(', '));
@@ -235,7 +235,7 @@ try {
     ctx.fillRect(130, 370, 340, 530);
     return canvas.toDataURL('image/png');
   });
-  await page.click('#left [data-tab="media"]');
+  await openPanel(page, 'media');
   const [mediaChooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#addMedia')]);
   await mediaChooser.setFiles([{ name: 'shakl.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') }]);
   await page.waitForFunction(() => window.rico.store.project.assets.some((a) => a.name === 'shakl.png'), null, { timeout: 30_000 });
@@ -259,6 +259,7 @@ try {
   }));
 
   section('Eksport');
+  await openPanel(page, 'backdrop');
   for (const [aspect, width, height] of [['9:16', 1080, 1920], ['16:9', 1920, 1080]]) {
     await format(aspect);
     await page.evaluate(() => window.rico.player.seek(1));
@@ -297,7 +298,7 @@ try {
   await page.waitForFunction(() => window.rico);
   await page.evaluate(() => window.rico.ready);
   check(JSON.stringify((await project()).backdrop) === JSON.stringify(saved), 'sahifa qayta ochilganda fon va joylashuv saqlanadi', JSON.stringify(saved));
-  await page.click('#right [data-tab="backdrop"]');
+  await openPanel(page, 'backdrop');
   await card('kafe');
   await page.evaluate(() => window.rico.player.seek(1));
   const fallback = await frame();

@@ -2,7 +2,7 @@
 import { subtitleStyle } from '../backdrop/layout';
 import { plateOf } from '../backdrop/library';
 import { BackdropPainter } from '../backdrop/paint';
-import { animated } from '../core/keys';
+import { animated, fadeAt, valuesAt } from '../core/keys';
 import { overlaysAt } from '../core/layers';
 import { sourceAt } from '../core/speed';
 import { clipsAt, duration, FPS, placeCues, place, type Placed, type PlacedCue } from '../core/timeline';
@@ -207,7 +207,8 @@ export class Scene {
       // montaj kadrining o‘z zoomi bor: ustiga butun video zoomi qo‘shilmaydi
       const zoom = this.calm && !clip.keys?.length ? own * videoZoom(t, this.length) : own;
       const lut = clip.color.lut ? (this.media.get(clip.color.lut)?.lut ?? null) : null;
-      const anim = animated(clip, Math.max(0, Math.min(clip.duration, t - p.start)));
+      const local = Math.max(0, Math.min(clip.duration, t - p.start));
+      const anim = animated(clip, local);
       let { transform } = anim;
       if (clip.stab && asset.kind === 'video') {
         const { dx, dy } = stabAt(clip.stab, sourceTime(p, asset, t));
@@ -226,7 +227,7 @@ export class Scene {
       // xira fon: o‘sha qirqilgan va burilgan tasvirning kadrni to‘ldirgan nusxasi
       const back = blurred && !covers(view) ? fitView(out, found, { ...transform, x: 0, y: 0, scale: 1 }, 'cover') : null;
       return {
-        source: found.source, view, back, color, lut, opacity: anim.opacity, mask: clip.mask, chroma: clip.chroma,
+        source: found.source, view, back, color, lut, opacity: valuesAt(clip, local).opacity, fade: fadeAt(clip, local), mask: clip.mask, chroma: clip.chroma,
         cut: asset.kind === 'video' ? this.cutOf(clip, found, transform, out) : null,
       };
     };

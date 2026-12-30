@@ -363,7 +363,7 @@ export async function createScenes(
   const videos = new Map<Spec, Asset>();
   const speaking = specs.filter((s) => s.kind === 'presenter');
   if (speaking.length && !model) {
-    warnings.push('AI taqdimotchi ulanmagan: rasm qimirlamaydi. «Matn» bo‘limida ulanish kodini kiriting.');
+    warnings.push('AI taqdimotchi ulanmagan: rasm qimirlamaydi. «Qahramonlar» bo‘limida ulanish kodini kiriting.');
   } else if (speaking.length) {
     let done = 0;
     let failed = 0;

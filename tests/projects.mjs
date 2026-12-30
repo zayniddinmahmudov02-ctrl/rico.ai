@@ -4,7 +4,7 @@
  */
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 // toza boshlansin: oldingi yugurishdagi loyihalar qolmasin
@@ -40,7 +40,7 @@ const choose = async (selector, names) => {
 };
 const add = async (...names) => {
   const count = (await project()).assets.length;
-  await page.click('#left [data-tab="media"]');
+  await openPanel(page, 'media');
   await choose('#addMedia', names.map(fixture));
   await page.waitForFunction((n) => window.rico.store.project.assets.length === n, count + names.length);
   await idle();
@@ -86,7 +86,7 @@ try {
   const one = list[0].id;
 
   section('Yangi loyiha');
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await page.click('#newProject');
   await page.waitForFunction(() => !window.rico.store.project.assets.length);
   await idle();
@@ -120,13 +120,13 @@ try {
   check(await assets() === 'rasm1.png,musiqa.wav', 'sahifa yangilansa oxirgi ochilgan loyiha qaytadi');
   check((await records()).find((s) => s.id === two).name === 'Reklama rolik', 'nom saqlanib qoldi');
 
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   await page.locator('#script').pressSequentially('Salom dunyo');
   await idle();
   check((await records()).find((s) => s.id === one).script === 'Salom dunyo', 'matn yozilayotganda ham saqlanadi');
 
   section('Loyiha fayli');
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#saveProject')]);
   check(download.suggestedFilename() === 'Loyiha 1.rico', 'fayl loyiha nomi bilan', download.suggestedFilename());
   const path = fixture('Nusxa.rico');

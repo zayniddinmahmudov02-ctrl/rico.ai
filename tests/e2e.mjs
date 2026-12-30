@@ -8,7 +8,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ALL_FORMATS, EncodedPacketSink, FilePathSource, Input } from 'mediabunny';
-import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 rmSync(join(out, `e2e-${channel}`), { recursive: true, force: true });
@@ -72,10 +72,10 @@ async function exportMp4(name, quality) {
 
 /** bo‘sh loyiha ochib, fayllarni qo‘shadi */
 async function freshProject(files) {
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await page.click('#newProject');
   await page.waitForFunction(() => !window.rico.store.project.assets.length);
-  await page.click('#left [data-tab="media"]');
+  await openPanel(page, 'media');
   if (files.length) {
     await choose('#addMedia', files.map(fixture));
     await page.waitForFunction((n) => window.rico.store.project.assets.length === n, files.length);
@@ -97,7 +97,7 @@ async function aiSections() {
 
   section('Matndan video (AI ovoz)');
   await freshProject(['rasm1.png']);
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   await page.fill('#script', script);
   await page.click('#createVideo');
   await page.waitForFunction(() => window.rico.store.project.audio.length === 2, null, { timeout: 600_000 });
@@ -109,7 +109,7 @@ async function aiSections() {
   await shot(page, '07-matndan-video');
 
   section('Subtitr (AI yozuv)');
-  await page.click('#left [data-tab="subtitles"]');
+  await openPanel(page, 'subtitles');
   const oldIds = p.cues.map((c) => c.id).join();
   await page.click('#transcribe');
   await page.waitForFunction((ids) => window.rico.store.project.cues.map((c) => c.id).join() !== ids, oldIds, { timeout: 600_000 });
@@ -213,7 +213,7 @@ try {
   check(played.playing && played.t > 1.3 && played.t < 2.6, 'ijro: vaqt ovoz soati bilan yuradi', `${played.t.toFixed(2)} s`);
   await shot(page, '02-montaj');
 
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await choose('.panel-body[data-panel="project"] button:has-text("Logo rasmini yuklash")', [fixture('logo.png')]);
   await page.waitForFunction(() => window.rico.store.project.logo);
   await seek(2);
@@ -295,7 +295,7 @@ try {
   section('Rang');
   await rico(() => window.rico.select(null));
   await seek(1);
-  await page.click('#right [data-tab="color"]');
+  await openPanel(page, 'color');
   const raw = await pixel(0.9, 0.9);
   const firstColor = () => rico(() => window.rico.store.project.clips[0].color);
   await page.locator('#right input[aria-label="Yorug‘lik"]').fill('0.6');
@@ -303,10 +303,12 @@ try {
   const bright = await pixel(0.9, 0.9);
   check(bright[0] > raw[0] + 20 && bright[2] > raw[2] + 20, 'yorug‘lik slayderi kadrni yoritadi', `${raw} → ${bright}`);
   await page.click('#colorReset');
+  await openPanel(page, 'filters');
   await page.click('[data-filter="oqqora"]');
   await idle(400);
   const gray = await pixel(0.9, 0.9);
   check(Math.max(...gray) - Math.min(...gray) < 6, '«Oq-qora» filtri', String(gray));
+  await openPanel(page, 'color');
   await page.click('#colorReset');
   await choose('#loadLut', [fixture('issiq.cube')]);
   await page.waitForFunction(() => window.rico.store.project.clips[0].color.lut);
@@ -327,7 +329,7 @@ try {
 
   section('Avtomatik montaj');
   await freshProject(['gorizontal.mp4', 'musiqa.wav']);
-  await page.click('#left [data-tab="auto"]');
+  await openPanel(page, 'auto');
   await page.click('#cutSilence');
   await page.waitForFunction(() => window.rico.store.project.clips.length > 1);
   await idle(600);
@@ -346,7 +348,7 @@ try {
   }, times);
   const [talking, silent] = await duckAt([1, 3.1]);
   check(talking < 0.3 && silent > 0.85, 'nutqda musiqa pasayadi, pauzada qaytadi', `${talking.toFixed(2)} / ${silent.toFixed(2)}`);
-  await page.click('#right [data-tab="audio"]');
+  await openPanel(page, 'music');
   await page.getByText('Nutq paytida musiqani pasaytirish').click();
   check((await duckAt([1]))[0] === 1, 'pasaytirishni o‘chirsa bo‘ladi');
   await page.getByText('Nutq paytida musiqani pasaytirish').click();

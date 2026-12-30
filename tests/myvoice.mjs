@@ -6,7 +6,7 @@
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { check, failures, fixture, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const own = process.env.VOICE_WAV;
 const mic = own ? resolve(own) : fixture('mikrofon.wav');
@@ -64,7 +64,7 @@ try {
   }
 
   section('Yozish');
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   await page.click('#myVoice');
   check(await page.locator('#learnVoice').isDisabled(), 'yozuvsiz o‘rganib bo‘lmaydi');
   const level = await toggleRecord(4);
@@ -126,7 +126,7 @@ try {
   check(Math.abs(20 * Math.log10(mine.loud / plain.loud)) < 1.5, 'balandlik AI ovozidagidek', `${plain.loud.toFixed(3)} → ${mine.loud.toFixed(3)}`);
 
   section('So‘zlar tushunarli');
-  await page.click('#left [data-tab="subtitles"]');
+  await openPanel(page, 'subtitles');
   const old = (await project()).cues.map((c) => c.id).join();
   await page.click('#transcribe');
   await page.waitForFunction((ids) => window.rico.store.project.cues.map((c) => c.id).join() !== ids, old, LONG);
@@ -142,7 +142,7 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.rico);
   await rico(() => window.rico.ready);
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   await page.waitForFunction((v) => document.querySelector('#voice').value === v, id);
   check(await page.locator(`#voice option[value="${id}"]`).innerText() === 'Sinov ovozi', 'sahifa qayta ochilganda ovoz joyida');
   await rico(() => window.rico.store.update((p) => (p.script.voice = 'my-yoq')));

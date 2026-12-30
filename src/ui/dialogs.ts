@@ -133,6 +133,23 @@ export function exportDialog(ctx: Ctx) {
   }
 }
 
+/** «?» tugmasi: asosiy harakatlar */
+export function helpDialog() {
+  const item = (name: string, text: string) => h('li', {}, h('b', {}, `${name}: `), text);
+  const dialog = modal('Yordam',
+    h('ul', {},
+      item('Fayl qo‘shish', '«Media» tugmasi → «Import», yoki bo‘sh ekrandagi «Fayl qo‘shish».'),
+      item('Vaqt chizig‘i', 'barmoq bilan suring — o‘rtadagi oq chiziq turgan joy ko‘rinadi.'),
+      item('Kattalashtirish', 'vaqt chizig‘ida ikki barmoqni oching yoki yoping.'),
+      item('Tanlash', 'klipni bir marta bosing; tanlangan klip sariq ramkada turadi.'),
+      item('Ko‘chirish', 'klipni bosib turib torting.'),
+      item('Qisqartirish', 'tanlangan klip chetidan torting.'),
+      item('Asboblar', 'pastdagi qatorni yonga suring; tugma bosilsa sozlamalar pastdan ochiladi.'),
+      item('To‘liq ekran', 'video ostidagi tugma; telefonning «orqaga» tugmasi uni yopadi.')),
+    h('div', { class: 'row end' }, button('Tushunarli', () => dialog.close(), { class: 'primary' })));
+  dialog.classList.add('about');
+}
+
 export function aboutDialog() {
   const link = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
   const cc = () => link('https://creativecommons.org/licenses/by/4.0/deed.uz', 'CC BY 4.0');
@@ -168,7 +185,8 @@ export function aboutDialog() {
       h('li', {}, 'Yuzni topish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker', 'MediaPipe Face Landmarker'), ' (Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fondan ajratish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'MediaPipe Image Segmenter'), ' (selfie multiclass, Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fon rasmlari: FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan, real joylarning surati emas'),
-      h('li', {}, 'Og‘iz rasmlari (public/assets/mouth): ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT')),
+      h('li', {}, 'Og‘iz rasmlari (public/assets/mouth): ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT'),
+      h('li', {}, 'Ikonkalar: ', link('https://lucide.dev', 'Lucide'), ' — ISC (bir qismi Feather asosida, MIT)')),
     h('div', { class: 'row end' }, button('Yopish', () => dialog.close(), { class: 'primary' })));
   dialog.classList.add('about');
 }

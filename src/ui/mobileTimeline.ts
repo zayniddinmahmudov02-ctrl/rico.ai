@@ -11,6 +11,8 @@ export interface TouchHost {
   /** sudrashni boshlaydi; qaytgan funksiya uni natijasiz bekor qiladi */
   edit(e: PointerEvent, item: HTMLElement, edge: 'start' | 'end' | null): () => void;
   zoom(factor: number, atClientX: number): void;
+  /** kursor o‘rtada turadigan ko‘rinish: chiziq o‘lchagichda ham suriladi */
+  centered(): boolean;
 }
 
 const SLOP = 8;
@@ -40,7 +42,8 @@ export function timelineTouch(host: TouchHost): (e: PointerEvent) => void {
     if (mode !== 'pinch' || points.size < 2) return;
     const next = spread();
     host.zoom(next.span / pinch.span, next.mid);
-    scroll.scrollLeft -= next.mid - pinch.mid;
+    // o‘rtadagi kursor qimirlamasin: ikki barmoq faqat kattalashtiradi
+    if (!host.centered()) scroll.scrollLeft -= next.mid - pinch.mid;
     pinch = next;
   };
 
@@ -117,7 +120,7 @@ export function timelineTouch(host: TouchHost): (e: PointerEvent) => void {
     const edge = item?.classList.contains('selected') && target.classList.contains('handle')
       ? (target.classList.contains('start') ? 'start' : 'end') : null;
 
-    if (target.closest('.tl-ruler')) {
+    if (target.closest('.tl-ruler') && !host.centered()) {
       mode = 'scrub';
       host.scrub(e.clientX);
     } else if (item && edge) {

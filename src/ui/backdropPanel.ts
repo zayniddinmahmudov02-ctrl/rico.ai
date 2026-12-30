@@ -90,7 +90,7 @@ export class BackdropPanel implements Panel {
 
     return [
       ...(shown ? [] : [h('p', { class: 'warn', role: 'alert' },
-        '⚠ Fon yuzli rasm yoki shaffof PNG klip ortida ko‘rinadi. Personajni «Matn» bo‘limidan qo‘shing.')]),
+        '⚠ Fon yuzli rasm yoki shaffof PNG klip ortida ko‘rinadi. Personajni «Qahramonlar» bo‘limidan qo‘shing.')]),
       h('h3', {}, 'Fon sozlamalari'),
       slider('Xiralik', backdrop.blur, {
         min: 0, max: BLUR_MAX, step: 1, reset: 0, format: (v) => `${v} px`, input: tune('blur'), change: commit,

@@ -18,6 +18,26 @@ export const check = (ok, name, detail = '') => {
 
 export const fixture = (name) => join(fixtures, name);
 
+/** panel qaysi bo‘limda turadi (src/ui/shell.ts dagi GROUPS) */
+const GROUP = {
+  media: 'media', auto: 'media', script: 'characters', backdrop: 'backdrops',
+  stickers: 'elements', effects: 'elements', motion: 'elements', templates: 'elements',
+  titles: 'text', subtitles: 'text', music: 'music', audio: 'sound',
+  filters: 'filters', clip: 'adjust', color: 'adjust', speed: 'speed', volume: 'volume', voice: 'voice',
+};
+
+/** panelni foydalanuvchi kabi tugmalar bilan ochadi (kompyuter ko‘rinishida) */
+export async function openPanel(page, id) {
+  if (id === 'project') {
+    await page.click('#more');
+    await page.click('.popup [data-menu="project"]');
+    return;
+  }
+  await page.click(`[data-group="${GROUP[id]}"]`);
+  const sub = page.locator(`.subtabs [data-tab="${id}"]`);
+  if (await sub.count()) await sub.click();
+}
+
 /** Konsoldagi zararsiz xabarlar: brauzer GPU ogohlantirishlari va MediaPipe’ning ichki jurnali. */
 export const NOISE = /GPU stall|Automatic fallback to software WebGL|willReadFrequently|Created TensorFlow Lite XNNPACK|^\[warning\] [WI]\d{4} [\d:.]+ +\d+ \w+\.cc:\d+\]/;
 

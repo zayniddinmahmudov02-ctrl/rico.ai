@@ -9,25 +9,39 @@ yuboriladi, lokal rejimda esa shu kompyuterdagi serverga. Server ulanmasa, ilova
 
 Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 
+## Interfeys
+
+Bitta responsive kod: oyna 1024px va undan keng bo‘lsa kompyuter ko‘rinishi, tor bo‘lsa telefon ko‘rinishi.
+Ikonkalar — [Lucide](https://lucide.dev) (ISC).
+
+- **Kompyuter:** yuqorida «Orqaga», loyiha nomi, «Saqlash» va «Eksport»; chapda Media, Qahramonlar, Fonlar,
+  Elementlar, Matn, Musiqa, Ovoz effektlari; o‘rtada ko‘rish oynasi; o‘ngda Filtrlar va Sozlash, chetida
+  tezlik, balandlik va ovoz tanlash; pastda vaqt chizig‘i va tahrir tugmalari.
+- **Telefon:** yuqorida orqaga, yordam, kadr nisbati, «…» va eksport; o‘q chiziq o‘rtada turadi, vaqt chizig‘i
+  uning ostida barmoq bilan suriladi va ikki barmoq bilan kattalashadi; asboblar qatori yonga suriladi,
+  sozlamalar pastdan ochiladi.
+- **To‘liq ekran:** 16:9 videoni tik turgan telefonda 90° burib ko‘rish mumkin. Boshqaruv 3 soniyadan keyin
+  yashirinadi, telefonning «orqaga» tugmasi faqat to‘liq ekranni yopadi.
+
 ## Imkoniyatlar
 
 | Bo‘lim | Nima qiladi |
 | --- | --- |
-| Media, Klip | Video, rasm, musiqa va stiker qo‘shish, kameradan yozish (teleprompter bilan). Ko‘p qatlamli montaj, tezlik, keyframe, niqob, chroma key (pastda batafsil), 10 xil o‘tish, ovoz balandligi |
-| Loyiha | 9:16, 16:9, 1:1 va 4:5 kadr, bo‘sh joyni xira nusxa yoki rang bilan to‘ldirish, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
-| Yozuv | Katta yozuv yoki narx: matn, 7 shrift, ranglar, kontur, soya, yoy shaklida egish, burish, kirish va chiqish animatsiyalari, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
-| Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
-| Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
-| Avto | Jimliklarni kesish, «eee/aaa» tovushlarini topib kesish, kliplarni musiqa ritmiga moslash, uzun videodan qisqa (Reels) bo‘lak taklif qilish |
-| Ovoz | O‘z musiqamiz (5 ta) yoki o‘z faylingiz, 18 ta tovush effekti, mikrofondan yozish, matndan ovoz (personaj ovozlarida), ritm belgilari, balandlik, nutq paytida musiqani pasaytirish |
+| Media, Sozlash | Video, rasm, musiqa va stiker qo‘shish, kameradan yozish (teleprompter bilan). Ko‘p qatlamli montaj, tezlik, keyframe, niqob, chroma key (pastda batafsil), 10 xil o‘tish, ovoz balandligi |
+| Loyiha sozlamalari («…») | 9:16, 16:9, 1:1 va 4:5 kadr, bo‘sh joyni xira nusxa yoki rang bilan to‘ldirish, logo (PNG yoki SVG, shaffof fon saqlanadi), yangi loyiha, faylga saqlash va ochish |
+| Matn → Yozuv | Katta yozuv yoki narx: matn, 7 shrift, ranglar, kontur, soya, yoy shaklida egish, burish, kirish va chiqish animatsiyalari, joy, o‘lcham va vaqt. Yozuv doim kadr ichida qoladi |
+| Matn → Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
+| Elementlar → Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
+| Media → Avto montaj | Jimliklarni kesish, «eee/aaa» tovushlarini topib kesish, kliplarni musiqa ritmiga moslash, uzun videodan qisqa (Reels) bo‘lak taklif qilish |
+| Musiqa, Ovoz effektlari | O‘z musiqamiz (5 ta) yoki o‘z faylingiz, 18 ta tovush effekti, mikrofondan yozish, matndan ovoz (personaj ovozlarida), ritm belgilari, balandlik, nutq paytida musiqani pasaytirish |
 | AI taqdimotchi | Bitta rasm + ovozdan gapiradigan video: bosh, yelka va lab harakati, pirpirash. Bulut (EchoMimicV3-Flash) yoki lokal zaxira model |
-| Matn | Ssenariydan 9:16 montaj: taqdimotchi bo‘laklari (ko‘pi bilan 7–8 s), orasida narx, daraja va sayt yozilgan grafik kadrlar, o‘rta va yaqin reja, sekin zoom, subtitr va sokin musiqa. Raqamlar so‘zga aylantiriladi |
+| Qahramonlar (video) | Ssenariydan 9:16 montaj: taqdimotchi bo‘laklari (ko‘pi bilan 7–8 s), orasida narx, daraja va sayt yozilgan grafik kadrlar, o‘rta va yaqin reja, sekin zoom, subtitr va sokin musiqa. Raqamlar so‘zga aylantiriladi |
 | O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
-| Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil emotsiya |
-| Fon | 10 ta tayyor xona yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
-| Rang | Yorug‘lik, ekspozitsiya, kontrast, to‘yinganlik, harorat, soya va yorug‘ joylar, keskinlik, vinyetka, 8 rang bo‘yicha HSL, rang egri chiziqlari, 12 filtr, `.cube` LUT, «Avto rang» |
-| Effekt | Xiralik, zoom, silkinish, glitch, chaqnash va boshqalar (9 ta) vaqt chizig‘ida; o‘tishlar |
-| Shablon | Reklama, dars, Reels, Stories shablonlari; kursordagi kadrdan 1080p muqova (PNG) |
+| Qahramonlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil emotsiya |
+| Fonlar | 10 ta tayyor xona yoki o‘z rasmingiz: personaj fondan ajratilib, shu fon ustida gapiradi. 9:16 va 16:9, surish va kattalashtirish, xiralik, yorqinlik, rang harorati |
+| Filtrlar, Sozlash → Rang | Yorug‘lik, ekspozitsiya, kontrast, to‘yinganlik, harorat, soya va yorug‘ joylar, keskinlik, vinyetka, 8 rang bo‘yicha HSL, rang egri chiziqlari, 12 filtr, `.cube` LUT, «Avto rang» |
+| Elementlar → Effekt | Xiralik, zoom, silkinish, glitch, chaqnash va boshqalar (9 ta) vaqt chizig‘ida; o‘tishlar |
+| Elementlar → Shablon | Reklama, dars, Reels, Stories shablonlari; kursordagi kadrdan 1080p muqova (PNG) |
 | Eksport | MP4 (H.264 kamida 8 Mbit/s 1080p da, AAC 192k), ovoz −14 LUFS va cho‘qqi −1 dB; 720p, 1080p yoki 4K, 30 yoki 60 kadr/s; suv belgisisiz. AI ovoz yoki taqdimotchi bo‘lsa, kadrda «AI taqdimotchi» yozuvi turadi |
 
 Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor (`Ctrl+Z`, `Ctrl+Y`).
@@ -35,15 +49,15 @@ Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor
 ## Montaj
 
 - **Yo‘laklar:** effekt, yozuv, subtitr, ustki qatlamlar, asosiy video, nutq, tovush effektlari va musiqa. Har yo‘lakni yashirish
-  (👁 yoki 🔊) va qulflash (🔒) mumkin. Yashirilgan yo‘lak eksportga ham tushmaydi.
-- **Qatlamlar:** Media’da fayl ustidagi **⧉** videoni yoki rasmni asosiy video ustiga qo‘yadi,
-  «Stikerlar» bo‘limi esa o‘zimiz chizgan 17 ta stikerni. Element vaqt chizig‘ida suriladi,
+  (ko‘z yoki karnay tugmasi) va qulflash (qulf tugmasi) mumkin; telefonda bular ⚙ menyusida. Yashirilgan yo‘lak eksportga ham tushmaydi.
+- **Qatlamlar:** Media’da fayl ustidagi qatlam tugmasi (yoki pastdagi **PIP**) videoni yoki rasmni asosiy
+  video ustiga qo‘yadi, «Elementlar» → «Stikerlar» bo‘limi esa o‘zimiz chizgan 17 ta stikerni. Element vaqt chizig‘ida suriladi,
   chetidan kesiladi va boshqa qatlamga sudraladi; ko‘rish oynasida sudrab joylashtiriladi,
   burchagidan kattalashtiriladi, yashil tutqichdan buriladi.
 - **Tahrir:** bo‘lish, kursorgacha kesish, qayta birlashtirish, nusxalash, o‘chirish. Asosiy video
   bo‘shliqsiz turadi: bo‘lak olib tashlansa, qolganlari suriladi.
-- **Kadr** («Klip» bo‘limi): o‘lcham, joy, burish, ko‘zgu va qirqish (1:1, 4:5, 9:16, 16:9 yoki har chetdan).
-- **Aniqlik:** `+` / `−` bilan kadrgacha yaqinlashadi, 🧲 magnit chetlarni bir-biriga, kursorga va ritm belgilariga yopishtiradi.
+- **Kadr** («Sozlash» bo‘limi): o‘lcham, joy, burish, ko‘zgu va qirqish (1:1, 4:5, 9:16, 16:9 yoki har chetdan).
+- **Aniqlik:** `+` / `−` bilan kadrgacha yaqinlashadi, magnit chetlarni bir-biriga, kursorga va ritm belgilariga yopishtiradi.
 - **Tezlik** (asosiy yo‘lakdagi video): 0,1x–10x, 6 ta tayyor va qo‘lda chiziladigan egri chiziq, teskari
   o‘ynatish, kursordagi kadrni muzlatish. Ovoz balandligi (tembr) tezlikda o‘zgarmaydi.
 - **Keyframe** (`K`): joy, o‘lcham, burilish, shaffoflik va filtr kuchi, 6 xil easing.
@@ -69,7 +83,7 @@ Loyiha IndexedDB’da avtomatik saqlanadi. «Bekor qilish» va «Qaytarish» bor
 
 ## Loyihalarim
 
-Yuqoridagi **🗂 Loyihalarim** tugmasi saqlangan loyihalar ro‘yxatini ochadi.
+Yuqori chapdagi **← Orqaga** tugmasi saqlangan loyihalar ro‘yxatini ochadi.
 
 - Har bir loyiha o‘zi saqlanadi. Bo‘sh yangi loyiha ro‘yxatga tushmaydi.
 - Rasm ustiga bosilsa loyiha ochiladi, ostidagi nomni tahrirlash mumkin.
@@ -80,7 +94,7 @@ Yuqoridagi **🗂 Loyihalarim** tugmasi saqlangan loyihalar ro‘yxatini ochadi.
 
 ## Kompyuterga ilova sifatida o‘rnatish
 
-Chrome yoki Edge’da saytni oching va yuqoridagi **⊕ O‘rnatish** tugmasini bosing.
+Chrome yoki Edge’da saytni oching va yuqoridagi o‘rnatish tugmasini (yoki «…» → **Ilova sifatida o‘rnatish**) bosing.
 Brauzerning manzil qatoridagi o‘rnatish belgisi ham ishlaydi.
 Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo‘ladi.
 
@@ -104,13 +118,13 @@ Model almashtiriladigan modul: ilova faqat HTTP protokolni biladi (`src/avatar/m
 | Tezlik | 5 s bo‘lak ≈ 2,5–3 daqiqa, 3 tasi parallel | 5 s bo‘lak ≈ 20 s (RX 580), birinchisi 2–3 daqiqa |
 | Sozlash | [cloud/README.md](cloud/README.md) | [local/README.md](local/README.md) |
 
-Ulash: «Matn» bo‘limida **AI taqdimotchi** → modelni tanlang → **Ulanish kodi** (`manzil#kalit`) →
+Ulash: «Qahramonlar» bo‘limida **AI taqdimotchi** → modelni tanlang → **Ulanish kodi** (`manzil#kalit`) →
 **Tekshirish**. Kod faqat shu brauzerda saqlanadi, loyiha fayliga yozilmaydi. Tanlangan model
 ishlamasa, ikkinchisining kodi bor bo‘lsa, o‘sha sinab ko‘riladi; ikkalasi ham bo‘lmasa, rasm
 qimirlamaydi va ogohlantirish chiqadi.
 
-- **Video yaratish** («Matn»): gaplar ovozga aylantiriladi, pauzalar sozlanadi, kadrlar rejasi tuziladi,
-  taqdimotchi bo‘laklari yaratiladi. Vaqt chizig‘idagi bitta rasm klipini «Klip» → **🎬 AI bilan
+- **Video yaratish** («Qahramonlar»): gaplar ovozga aylantiriladi, pauzalar sozlanadi, kadrlar rejasi tuziladi,
+  taqdimotchi bo‘laklari yaratiladi. Vaqt chizig‘idagi bitta rasm klipini «Sozlash» → **🎬 AI bilan
   gapirtirish** bilan ham jonlantirsa bo‘ladi.
 - **Ruxsat:** o‘zingiz yuklagan yuzli rasm uchun «o‘zimniki yoki ruxsat olganman» belgisi qo‘yilmaguncha
   video yaratilmaydi. Tayyor personajlar uydirma odamlar.
@@ -145,7 +159,7 @@ hisobga olmaydi).
 
 ## O‘z ovozingiz bilan
 
-1. «Matn» bo‘limida **🎙 O‘z ovozim bilan** tugmasini bosing.
+1. «Qahramonlar» bo‘limida **🎙 O‘z ovozim bilan** tugmasini bosing.
 2. Ekrandagi matnni oxirigacha o‘qib yozing (yoki tayyor yozuvni yuklang), ruxsat belgisini qo‘ying
    va **Ovozimni o‘rganish** ni bosing. Birinchi safar ≈193 MB model yuklanadi.
 3. Ovoz saqlanadi va tanlanadi. **Video yaratish** endi matnni sizning ovozingizda o‘qiydi.
@@ -173,7 +187,7 @@ hisobga olmaydi).
 | 35 | Nigora | Bekzod |
 | 50 | Gulchehra | Rustam |
 
-1. «Matn» bo‘limida personajni tanlang va matn yozing. Video shu personajning ovozi va rasmi
+1. «Qahramonlar» bo‘limida personajni tanlang va matn yozing. Video shu personajning ovozi va rasmi
    bilan yaratiladi (sahnaga boshqa rasm tanlansa, rasm o‘sha, ovoz personajniki bo‘ladi).
    **Ekran matni** subtitrga chiqadi (VIZU-Deutsch, A1, 200 000 so‘m), **Ovoz matni** esa
    o‘qiladi (Vizu Doych, A bir); bo‘sh qolsa, ekran matni o‘qiladi.
@@ -192,7 +206,7 @@ hisobga olmaydi).
 
 ## Motion edit
 
-«Motion» bo‘limida faqat tur tanlanadi: **Futuristik, Animatik, Glitch, Neon, Kino, Dinamik,
+«Elementlar» → «Motion» bo‘limida faqat tur tanlanadi: **Futuristik, Animatik, Glitch, Neon, Kino, Dinamik,
 Minimal, Retro VHS, Komiks, Bayram**.
 
 - Klip almashgan joyga, uzun klip ichiga (subtitr boshlanishiga mos) va yozuv chiqqan joyga
@@ -200,12 +214,12 @@ Minimal, Retro VHS, Komiks, Bayram**.
 - Subtitr shu turning animatsiyali ko‘rinishiga o‘tadi. Harf o‘lchami, balandligi va ajratish
   rangi «Subtitr» bo‘limidagicha sozlanadi.
 - Ovoz effektlari brauzerda sintez qilinadi (`src/motion/sfx.ts`): tashqi fayl va litsenziya yo‘q.
-  Odatda 50% balandlikda; «Motion» yoki «Ovoz» bo‘limida 0–200% sozlanadi.
+  Odatda 50% balandlikda; «Motion» yoki «Ovoz effektlari» bo‘limida 0–200% sozlanadi.
 - Kliplar, subtitr matni va ovozlar o‘zgarmaydi. **O‘chirish** bosilsa, video oldingi holiga qaytadi.
 
-## Fon
+## Fonlar
 
-«Fon» bo‘limi (o‘ng tomonda) personajni tanlangan xona ichiga qo‘yadi.
+«Fonlar» bo‘limi personajni tanlangan xona ichiga qo‘yadi.
 
 - **Tayyor fonlar:** studiya, shifokor xonasi, palata, sinf, kutubxona, majlis xonasi, mehmonxona,
   oshxona, kafe, podkast studiyasi. Rasmlar `public/assets/backgrounds/` da, ro‘yxati va kesish
@@ -223,10 +237,10 @@ Minimal, Retro VHS, Komiks, Bayram**.
 
 ## Yozuv, xavfsiz zona, loyiha fayli
 
-- **Yozuv** bo‘limidan qo‘shilgan matn videoga chiziladi va vaqt chizig‘ida alohida yo‘lakda turadi.
-- 9:16 kadrda Reels tugmalari yopadigan joylar punktir bilan ko‘rsatiladi (▣ tugmasi).
+- «Matn» → **Yozuv** bo‘limidan qo‘shilgan matn videoga chiziladi va vaqt chizig‘ida alohida yo‘lakda turadi.
+- 9:16 kadrda Reels tugmalari yopadigan joylar punktir bilan ko‘rsatiladi (ramka tugmasi; telefonda ⚙ menyusida).
   Chiziqlar faqat ko‘rish oynasida, eksportga tushmaydi. O‘lchamlar taxminiy (`src/ui/guides.ts`).
-- **Loyiha → Faylga saqlash** (`Ctrl+S`) loyihani media fayllari bilan bitta `.rico` faylga yozadi.
+- «…» → **Faylga saqlash** (`Ctrl+S`) loyihani media fayllari bilan bitta `.rico` faylga yozadi.
   Uni boshqa kompyuterda «Fayldan ochish» bilan davom ettirish mumkin.
 
 ## Ishga tushirish
@@ -291,7 +305,7 @@ src/
   render/    WebGL2 kompozitor (qatlamlar, o‘tishlar, rang, LUT), joylashtirish hisobi, subtitr, yozuv, logo va stiker chizish
   audio/     miks, musiqani pasaytirish, −14 LUFS, pauzalar, jimlikni topish
   motion/    «Motion»: turlar, reja, kamera, grafika, animatsiyali subtitr, ovoz effektlari
-  backdrop/  «Fon»: personajni ajratish, kesish va joylashtirish, fon rasmlari
+  backdrop/  «Fonlar»: personajni ajratish, kesish va joylashtirish, fon rasmlari
   player/    ko‘rish (ovoz soati bilan sinxron)
   export/    MP4 eksport (ko‘rish bilan bir xil kompozitor va miks)
   ai/        Web Worker’lardagi modellar: mel, CTC, bo‘laklash, ovoz sintezi, kesh

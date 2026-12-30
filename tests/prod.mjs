@@ -7,7 +7,7 @@
 import { join } from 'node:path';
 import { ALL_FORMATS, FilePathSource, Input } from 'mediabunny';
 import { build } from 'vite';
-import { check, failures, fixture, out, root, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, out, root, shot, start, NOISE, openPanel } from './browser.mjs';
 
 // chizilgan sinov yuzi: yig‘ilgan saytda /portret moduli yo‘q, shu yerda alohida yig‘iladi
 const [{ output }] = await build({
@@ -57,20 +57,20 @@ try {
     installabilityErrors.map((e) => e.errorId).join(', '));
 
   // oldingi yugurishdan qolgan loyiha bo‘lmasin
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await page.click('#newProject');
   await page.waitForSelector('#empty:not([hidden])');
   await choose('#addMedia', [fixture('narrator_news.mp4')]);
   await page.waitForSelector('.tl-item.clip');
 
-  await page.click('#left [data-tab="subtitles"]');
+  await openPanel(page, 'subtitles');
   let started = Date.now();
   await page.click('#transcribe');
   await toast('ta subtitr yozildi');
   check(await page.locator('.cue-row').count() > 15, 'subtitr modeli CSP ostida yuklandi va ishladi',
     `${((Date.now() - started) / 1000).toFixed(0)} s`);
 
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
 
   // ulanish kodi maydoni (parol turi): qo‘yish va o‘chirish ilova yorliqlariga tutilmasin
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -107,7 +107,7 @@ try {
   }));
   await shot(page, 'prod-offline');
   check(state.isolated && !state.online, 'internetsiz ochildi (COOP/COEP saqlangan)', JSON.stringify(state));
-  await page.click('#left [data-tab="subtitles"]');
+  await openPanel(page, 'subtitles');
   await page.click('#transcribe');
   await toast('ta subtitr yozildi', 120_000);
   check(true, 'internetsiz subtitr yozildi');
@@ -115,11 +115,11 @@ try {
   // yuzni aniqlash: MediaPipe shu CSP ostida, internetsiz
   const face = await page.evaluate(`(() => { ${output[0].code}; const c = document.createElement('canvas'); TestFace.drawTestFace(c); return c.toDataURL().split(',')[1]; })()`);
   const clips = await page.locator('.tl-item.clip').count();
-  await page.click('#left [data-tab="media"]');
+  await openPanel(page, 'media');
   await choose('#addMedia', [{ name: 'yuz.png', mimeType: 'image/png', buffer: Buffer.from(face, 'base64') }]);
   await page.waitForFunction((n) => document.querySelectorAll('.tl-item.clip').length > n, clips, { timeout: 90_000 });
   await page.locator('.tl-item.clip').last().click();
-  await page.click('#right [data-tab="clip"]');
+  await openPanel(page, 'clip');
   // tugma faqat rasmda yuz topilgan bo‘lsa chiqadi
   check(await page.locator('#animateClip').isVisible(), 'internetsiz yuz avtomatik topildi (MediaPipe, CSP ostida)');
   await shot(page, 'prod-yuz');
@@ -139,7 +139,7 @@ try {
   await page.click('#closeExport');
 
   // «Ovoz» bo‘limidagi matndan ovoz: personaj ovozida, keshdagi model bilan
-  await page.click('#right [data-tab="audio"]');
+  await openPanel(page, 'audio');
   const voices = await page.locator('.tl-item.audio.voice').count();
   await page.locator('details[data-section="tts"] summary').click();
   await page.fill('#ttsText', 'Assalomu alaykum, bu matndan ovoz sinovi.');
@@ -150,16 +150,16 @@ try {
 
   // shovqin tozalash (RNNoise WASM), shriftlar, shablon musiqasi va muqova — CSP ostida, internetsiz
   await page.locator('.tl-item.audio.voice').first().click();
-  await page.click('#right [data-tab="clip"]');
+  await openPanel(page, 'clip');
   await page.getByLabel('Shovqinni tozalash').check();
   await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 300_000 });
   check(await page.getByLabel('Shovqinni tozalash').isChecked(), 'shovqin tozalash yig‘ilmada ishladi');
-  await page.click('#left [data-tab="titles"]');
+  await openPanel(page, 'titles');
   await page.click('#addTitle');
   await page.selectOption('#titleFont', 'russo');
   await page.waitForFunction(() => [...document.fonts].some((f) => f.family.includes('Russo') && f.status === 'loaded'), null, { timeout: 30_000 });
   check(true, 'yozuv shrifti yig‘ilmadan yuklandi');
-  await page.click('#left [data-tab="templates"]');
+  await openPanel(page, 'templates');
   await page.click('[data-template="stories"]');
   await toast('Shablon qo‘llandi', 60_000);
   check(await page.locator('.tl-item.audio.music').count() === 1, 'shablon: o‘z musiqamiz va yozuvlar');

@@ -6,7 +6,7 @@
  */
 import { readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { check, failures, fixture, makeFixtures, out, settle, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, settle, shot, start, NOISE, openPanel } from './browser.mjs';
 
 rmSync(join(out, `photo-${process.env.CHANNEL || 'chrome'}`), { recursive: true, force: true });
 const { page, base, errors, close } = await start({ profile: 'photo', port: 5344 });
@@ -48,7 +48,7 @@ try {
   });
 
   section('Rasm tanlash');
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   check(await page.locator('#photoUpload').isHidden(), 'odatda personaj rejimi');
   await page.click('[data-source="rasm"]');
   check((await project()).script.photo === '' && await page.locator('#photoUpload').isVisible(), '«O‘z rasmim» rejimi yoqildi');
@@ -100,7 +100,7 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.rico);
   await page.evaluate(() => window.rico.ready);
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   check((await project()).script.photo === photo && await page.locator('.photos .face.on').count() === 1, 'qayta ochilganda tanlov joyida');
   const blank = await page.evaluate(() => {
     const c = document.querySelector('.photos .face.on canvas');
@@ -114,7 +114,7 @@ try {
   section('Telefon');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
-  if (!await page.locator('[data-source="rasm"]').isVisible()) await page.locator('[data-tab="script"]:visible').first().click();
+  if (!await page.locator('[data-source="rasm"]').isVisible()) await page.click('#tools [data-tool="characters"]');
   await page.click('[data-source="rasm"]');
   await page.waitForTimeout(300);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

@@ -51,12 +51,21 @@ export function interpolate(keys: Keyframe[], at: number): Animated {
 export const valuesAt = (owner: Owner, local: number): Animated =>
   owner.keys?.length ? interpolate(owner.keys, local) : staticValues(owner);
 
+/** paydo bo‘lish va so‘nishning t vaqtidagi ulushi: 0 — ko‘rinmaydi, 1 — to‘liq */
+export function fadeAt(owner: Owner, local: number): number {
+  let k = 1;
+  if (owner.fadeIn) k = Math.min(k, local / owner.fadeIn);
+  if (owner.fadeOut) k = Math.min(k, (owner.duration - local) / owner.fadeOut);
+  return Math.max(0, Math.min(1, k));
+}
+
 /** t vaqtidagi ko‘rinish: joylashuv, shaffoflik, filtr kuchi */
 export function animated(owner: Owner, local: number): { transform: Transform; opacity: number; strength: number } {
   const base = owner.transform ?? defaultTransform();
-  if (!owner.keys?.length) return { transform: base, opacity: owner.opacity ?? 1, strength: staticValues(owner).strength };
+  const fade = fadeAt(owner, local);
+  if (!owner.keys?.length) return { transform: base, opacity: (owner.opacity ?? 1) * fade, strength: staticValues(owner).strength };
   const v = interpolate(owner.keys, local);
-  return { transform: { ...base, x: v.x, y: v.y, scale: v.scale, rotation: v.rotation }, opacity: v.opacity, strength: v.strength };
+  return { transform: { ...base, x: v.x, y: v.y, scale: v.scale, rotation: v.rotation }, opacity: v.opacity * fade, strength: v.strength };
 }
 
 export const keyAt = (owner: Owner, local: number): Keyframe | undefined =>

@@ -137,7 +137,7 @@ export function voiceDialog(ctx: Ctx, changed: () => Promise<void>) {
     audio = null;
     refresh();
     await Promise.all([renderSaved(), changed()]);
-    say([`✓ «${voice.name}» saqlandi va tanlandi. Endi «Matn» bo‘limida video yaratsangiz, shu ovoz o‘qiydi.`], 'ok');
+    say([`✓ «${voice.name}» saqlandi va tanlandi. Endi «Qahramonlar» bo‘limida video yaratsangiz, shu ovoz o‘qiydi.`], 'ok');
     await listen(voice);
   }
 

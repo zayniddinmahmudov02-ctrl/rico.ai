@@ -7,10 +7,11 @@ import {
   openElsewhere, putProject, setActive, usedFiles, type SavedProject,
 } from '../core/projects';
 import { Store } from '../core/store';
-import { edgesOf, exists } from '../core/ops';
+import { edgesOf, exists, isLocked } from '../core/ops';
 import { pruneLayers } from '../core/layers';
 import { clipsAt, duration, place, toFrame } from '../core/timeline';
-import { emptyProject, uid, type Asset, type Project } from '../core/types';
+import { emptyProject, uid, type Asset, type Aspect, type Project } from '../core/types';
+import { setTrackFlag } from '../core/layers';
 import { addAsset } from '../features/edit';
 import { autoFace, faceWarnings } from '../face/face';
 import { Media } from '../media/library';
@@ -20,23 +21,25 @@ import {
   copySelected, deleteSelected, duplicateSelected, keyframeSelected, markerAtCursor, mergeSelected, paste, splitSelected, trimSelected,
 } from './actions';
 import { ClipPanel } from './clipPanel';
-import type { Ctx, Panel, Report, Selection } from './context';
-import { aboutDialog, exportDialog, runJob } from './dialogs';
-import { button, clock, download } from './dom';
+import type { Ctx, Report, Selection } from './context';
+import { aboutDialog, exportDialog, helpDialog, runJob } from './dialogs';
+import { clock, download, h, isTyping, pickFiles } from './dom';
 import { setupGizmo } from './gizmo';
+import { icon, paintIcons } from './icons';
 import { MediaPanel } from './mediaPanel';
 import { ProjectPanel } from './projectPanel';
 import { projectsDialog } from './projectsDialog';
+import { Panels, popup, type MenuItem, type PanelDef } from './shell';
 import { TimelineView } from './timelineView';
+import { setupTools } from './tools';
+import { setupViewer } from './viewer';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-export interface PanelDef {
-  id: string;
-  label: string;
-  side: 'left' | 'right';
-  create: (ctx: Ctx) => Panel;
-}
+/** «Original» nisbati shu ro‘yxatdan birinchi videoga eng yaqini tanlanadi */
+const RATIOS: readonly (readonly [Aspect, number])[] = [['9:16', 9 / 16], ['16:9', 16 / 9], ['1:1', 1], ['4:5', 4 / 5]];
+/** vaqt chizig‘ida to‘lqin ko‘rsatish uchun ovozi oldindan o‘qiladigan videoning eng uzunligi */
+const WAVE_LIMIT = 600;
 
 /** Ochiq loyiha; `saved` — oxirgi yozilgan holati (bo‘sh — hali yozilmagan). */
 const freshMeta = () => ({ id: uid(), name: '', saved: '' });
@@ -47,9 +50,11 @@ export class App implements Ctx {
   player: Player;
   selection: Selection | null = null;
 
-  private panels = new Map<string, { def: PanelDef; panel: Panel; tab: HTMLButtonElement }>();
-  private open: Record<'left' | 'right', string> = { left: '', right: '' };
+  readonly panels: Panels;
   private timeline: TimelineView;
+  /** «Original» tanlangan loyiha */
+  private originalFor = '';
+  private playIcon = false;
   private saveTimer = 0;
   private saving = false;
   private meta = freshMeta();
@@ -69,13 +74,14 @@ export class App implements Ctx {
 
   constructor(extra: PanelDef[] = []) {
     this.player = new Player($<HTMLCanvasElement>('#preview'), () => this.store.project, this.media);
+    paintIcons(document.body);
     this.timeline = new TimelineView($('#timeline'), this);
     const defs: PanelDef[] = [
-      { id: 'media', label: 'Media', side: 'left', create: (c) => new MediaPanel(c) },
-      { id: 'clip', label: 'Klip', side: 'right', create: (c) => new ClipPanel(c) },
+      { id: 'media', label: 'Fayllar', group: 'media', create: (c) => new MediaPanel(c) },
+      { id: 'clip', label: 'Element', group: 'adjust', create: (c) => new ClipPanel(c) },
       ...extra,
       {
-        id: 'project', label: 'Loyiha', side: 'right',
+        id: 'project', label: 'Loyiha', group: 'project',
         create: (c) => new ProjectPanel(c, {
           create: () => void this.newProject(),
           save: () => this.saveFile(),
@@ -83,9 +89,13 @@ export class App implements Ctx {
         }),
       },
     ];
-    for (const def of defs) this.addPanel(def);
-    this.show('media');
-    this.show('clip');
+    this.panels = new Panels(defs, this);
+    this.timeline.onAdd = (kind) => this.panels.reveal(kind === 'music' ? 'music' : kind === 'cue' ? 'subtitles' : 'stickers');
+    this.timeline.onScale = () => {
+      const range = $<HTMLInputElement>('#zoomRange');
+      if (document.activeElement !== range) range.value = String(this.timeline.level);
+    };
+    setupTools(this, this.panels);
 
     this.store.subscribe((committed) => this.changed(committed));
     this.player.onTime = () => {
@@ -94,7 +104,7 @@ export class App implements Ctx {
       this.followPlayhead();
     };
     this.player.onState = () => {
-      $('#play').textContent = this.player.playing ? '❚❚' : '▶';
+      this.showPlay();
       this.followPlayhead();
     };
     this.gizmo = setupGizmo(this, $('#screen'), $<HTMLCanvasElement>('#preview'));
@@ -105,44 +115,22 @@ export class App implements Ctx {
     };
     this.media.onStatus = (message) => this.toast(message);
     this.bind();
+    setupViewer(this.player);
+    this.panels.wide.addEventListener('change', () => this.arrange());
+    this.arrange();
     this.switching = this.load();
     this.ready = this.switching.then(() => void (this.switching = null));
   }
 
   // ---------- Panellar ----------
 
-  private addPanel(def: PanelDef) {
-    const panel = def.create(this);
-    const tab = button(def.label, () => this.show(def.id), { role: 'tab', 'data-tab': def.id });
-    panel.element.dataset.panel = def.id;
-    panel.element.hidden = true;
-    $(`#${def.side} .tabs`).append(tab);
-    $(`#${def.side}`).append(panel.element);
-    this.panels.set(def.id, { def, panel, tab });
-  }
-
   show(id: string) {
-    const target = this.panels.get(id);
-    if (!target) return;
-    const { side } = target.def;
-    this.open[side] = id;
-    for (const { def, panel, tab } of this.panels.values()) {
-      if (def.side !== side) continue;
-      panel.element.hidden = def.id !== id;
-      tab.classList.toggle('on', def.id === id);
-    }
-    target.panel.update();
+    this.panels.show(id);
   }
 
   /** Ko‘rinib turgan panellar va vaqt chizig‘ini qayta chizadi. */
   refresh() {
-    for (const side of ['left', 'right'] as const) {
-      const entry = this.panels.get(this.open[side]);
-      if (!entry) continue;
-      const scroll = entry.panel.element.scrollTop;
-      entry.panel.update();
-      entry.panel.element.scrollTop = scroll;
-    }
+    this.panels.refresh();
     this.timeline.update();
     this.updateHeader();
     this.updateClock();
@@ -158,16 +146,78 @@ export class App implements Ctx {
     });
   }
 
+  /** kompyuter va telefon joylashuvida joyi almashadigan boshqaruvlar */
+  private arrange() {
+    const wide = this.panels.wide.matches;
+    const aspect = $('#aspectQuick');
+    if (wide) {
+      $('#clockSlot').append($('#clock'));
+      $('#fullscreen').before(aspect);
+    } else {
+      $('#clockPhone').append($('#clock'));
+      $('#aspectSlot').append(aspect);
+    }
+    this.timeline.setCentered(!wide);
+    this.updateClock();
+  }
+
   private updateHeader() {
     const { project } = this.store;
     $<HTMLButtonElement>('#undo').disabled = !this.store.canUndo;
     $<HTMLButtonElement>('#redo').disabled = !this.store.canRedo;
-    $<HTMLSelectElement>('#aspectQuick').value = project.aspect;
+    const original = this.originalFor === this.meta.id && this.originalAspect()?.aspect === project.aspect;
+    $<HTMLSelectElement>('#aspectQuick').value = original ? 'original' : project.aspect;
     $('#empty').hidden = project.clips.length > 0 || project.overlays.length > 0;
     $('#snap').setAttribute('aria-pressed', String(this.timeline.snapping));
     const { width, height } = outputSize(project.aspect, 540);
-    $('#screen').style.aspectRatio = `${width} / ${height}`;
+    const screen = $('#screen');
+    screen.style.aspectRatio = `${width} / ${height}`;
+    screen.style.setProperty('--ar', String(width / height));
     this.guides(project.aspect === '9:16');
+    this.showName();
+  }
+
+  private showName() {
+    const input = $<HTMLInputElement>('#projectName');
+    if (document.activeElement !== input) input.value = this.meta.name;
+  }
+
+  private showPlay() {
+    const { playing } = this.player;
+    if (playing === this.playIcon) return;
+    this.playIcon = playing;
+    const play = $('#play');
+    play.replaceChildren(icon(playing ? 'pause' : 'play', 20));
+    play.setAttribute('aria-label', playing ? 'Pauza' : 'Ijro');
+  }
+
+  /** birinchi video yoki rasmning o‘lchamiga eng yaqin nisbat */
+  private originalAspect(): { aspect: Aspect; exact: boolean } | null {
+    const { project } = this.store;
+    const first = project.clips.map((c) => project.assets.find((a) => a.id === c.assetId)).find((a) => a?.width && a.height)
+      ?? project.assets.find((a) => (a.kind === 'video' || a.kind === 'image') && a.width && a.height);
+    if (!first) return null;
+    const ratio = first.width / first.height;
+    const distance = (r: number) => Math.abs(Math.log(ratio / r));
+    const [aspect, value] = RATIOS.reduce((best, next) => (distance(next[1]) < distance(best[1]) ? next : best));
+    return { aspect, exact: distance(value) < 0.02 };
+  }
+
+  private chooseAspect(value: string) {
+    let aspect = value as Aspect;
+    this.originalFor = '';
+    if (value === 'original') {
+      const found = this.originalAspect();
+      if (!found) {
+        this.toast('Original nisbat uchun avval video yoki rasm qo‘shing.', true);
+        return this.updateHeader();
+      }
+      aspect = found.aspect;
+      this.originalFor = this.meta.id;
+      if (!found.exact) this.toast(`Original o‘lchamga eng yaqin nisbat tanlandi: ${aspect}.`);
+    }
+    if (aspect === this.store.project.aspect) this.updateHeader();
+    else this.store.update((p) => (p.aspect = aspect));
   }
 
   /** keyframeli element tanlangan bo‘lsa, panel kursordagi qiymatlarni ko‘rsatadi */
@@ -180,22 +230,74 @@ export class App implements Ctx {
     const at = `${owner.id}:${toFrame(this.player.time)}`;
     if (at === this.shownKeys) return;
     this.shownKeys = at;
-    for (const id of [this.open.right]) if (id === 'clip' || id === 'color') this.panels.get(id)!.panel.update();
+    for (const id of ['clip', 'color', 'filters', 'zoom']) if (this.panels.isVisible(id)) this.panels.update(id);
   }
 
-  /** «Rang» ochiq va klip tanlanmagan bo‘lsa, panel kursor ostidagi klipni ko‘rsatadi. */
+  /** klip tanlanmagan bo‘lsa, ochiq panel kursor ostidagi klipni ko‘rsatadi */
   private followPlayhead() {
     if (this.player.playing) return;
     this.followKeys();
-    if (this.open.right !== 'color' || this.selection?.kind === 'clip') return;
+    if (this.selection?.kind === 'clip') return;
+    const following = ['color', 'filters', 'speed', 'volume', 'voice', 'zoom'].filter((id) => this.panels.isVisible(id));
+    if (!following.length) return;
     const id = clipsAt(place(this.store.project.clips), this.player.time).at(-1)?.clip.id ?? '';
     if (id === this.shownClip) return;
     this.shownClip = id;
-    this.panels.get('color')!.panel.update();
+    for (const panel of following) this.panels.update(panel);
   }
 
   private updateClock() {
     $('#clock').textContent = `${clock(this.player.time)} / ${clock(this.player.duration)}`;
+  }
+
+  /** telefondagi sozlamalar tugmasi: magnit, xavfsiz zona, loyiha va yo‘laklar */
+  private settingsMenu(anchor: HTMLElement) {
+    const guides = document.querySelector<HTMLButtonElement>('#guidesToggle')!;
+    const tracks = this.timeline.tracks().map((track) => {
+      const toggle = (flag: 'hidden' | 'locked', on: string, off: string) => {
+        const el = h('button', {
+          type: 'button', 'aria-pressed': String(!!track.flags[flag]), 'aria-label': `${track.name}: ${flag === 'hidden' ? 'yashirish' : 'qulflash'}`,
+          'data-flag': flag, 'data-track-toggle': track.key,
+          onClick: () => {
+            const next = el.getAttribute('aria-pressed') !== 'true';
+            this.store.update((p) => setTrackFlag(p, track.key, flag, next));
+            if (this.selection && isLocked(this.store.project, this.selection)) this.select(null);
+            el.setAttribute('aria-pressed', String(next));
+            el.replaceChildren(icon((next ? on : off) as 'eye', 18));
+          },
+        }, icon((track.flags[flag] ? on : off) as 'eye', 18));
+        return el;
+      };
+      return h('div', { class: 'track-row' }, h('span', {}, track.name), toggle('hidden', 'eye-off', 'eye'), toggle('locked', 'lock', 'lock-open'));
+    });
+    popup(anchor, [
+      { id: 'snap', icon: 'magnet', label: this.timeline.snapping ? 'Magnit: yoqilgan' : 'Magnit: o‘chirilgan', run: () => this.toggleSnap() },
+      ...(guides.hidden ? [] : [{ id: 'guides', icon: 'frame' as const, label: guides.getAttribute('aria-pressed') === 'true' ? 'Xavfsiz zona: yoqilgan' : 'Xavfsiz zona: o‘chirilgan', run: () => guides.click() }]),
+      { id: 'project', icon: 'settings', label: 'Loyiha sozlamalari', run: () => this.panels.reveal('project') },
+      h('b', {}, 'Yo‘laklar'),
+      ...tracks,
+    ], 'Sozlamalar');
+  }
+
+  private moreMenu(anchor: HTMLElement) {
+    const install = $<HTMLButtonElement>('#install');
+    const items: MenuItem[] = [
+      { id: 'projects', icon: 'folder-open', label: 'Loyihalarim', run: () => void this.showProjects() },
+      { id: 'project', icon: 'settings', label: 'Loyiha sozlamalari', run: () => this.panels.reveal('project') },
+      { id: 'save', icon: 'save', label: 'Saqlash', run: () => void this.saveNow() },
+      { id: 'file', icon: 'download', label: 'Faylga saqlash (.rico)', run: () => this.saveFile() },
+      { id: 'open', icon: 'file-up', label: 'Fayldan ochish', run: () => void pickFiles('.rico').then(([file]) => file && this.openFile(file)) },
+      ...(install.hidden ? [] : [{ id: 'install', icon: 'monitor-down' as const, label: 'Ilova sifatida o‘rnatish', run: () => install.click() }]),
+      { id: 'about', icon: 'info', label: 'Haqida', run: aboutDialog },
+    ];
+    popup(anchor, items, 'Yana');
+  }
+
+  /** «Saqlash» tugmasi: «Loyihalarim»ga darhol yoziladi */
+  private async saveNow() {
+    if (!(await this.save())) return;
+    this.showName();
+    this.toast(this.meta.saved ? `«${this.meta.name}» saqlandi.` : 'Loyiha bo‘sh — saqlaydigan narsa yo‘q.', !this.meta.saved);
   }
 
   private toggleSnap() {
@@ -241,9 +343,14 @@ export class App implements Ctx {
     if (s && !exists(this.store.project, s)) this.selection = null;
   }
 
-  /** To‘lqin shakllari uchun musiqa va ovozlarni oldindan dekodlaydi. */
+  /** To‘lqin shakllari uchun musiqa, ovozlar va video ovozini oldindan dekodlaydi. */
   private decodeInBackground() {
-    for (const a of this.store.project.audio) void this.media.pcm(a.assetId).catch(() => {});
+    const { project } = this.store;
+    for (const a of project.audio) void this.media.pcm(a.assetId).catch(() => {});
+    for (const { assetId } of project.clips) {
+      const asset = project.assets.find((a) => a.id === assetId);
+      if (asset?.kind === 'video' && asset.hasAudio && asset.duration <= WAVE_LIMIT) void this.media.pcm(assetId).catch(() => {});
+    }
   }
 
   select(selection: Selection | null) {
@@ -251,9 +358,11 @@ export class App implements Ctx {
     this.selection = selection;
     this.gizmo();
     if (selection && !same) {
-      const target = this.open.right;
+      // foydalanuvchi o‘zi ochgan filtr, rang, tezlik kabi panel klip almashganda joyida qoladi
+      const keeps = selection.kind === 'clip' ? ['filters', 'color', 'speed', 'volume', 'voice', 'zoom']
+        : selection.kind === 'audio' ? ['volume', 'voice'] : [];
       if (selection.kind === 'title') this.show('titles');
-      else if (target !== 'color' || selection.kind !== 'clip') this.show('clip');
+      else if (!keeps.includes(this.panels.picked)) this.show('clip');
     }
     if (!same) this.refresh();
   }
@@ -299,7 +408,7 @@ export class App implements Ctx {
       if (!face) continue;
       const name = added.length === 1 ? '' : `${asset.name}: `;
       const count = asset.face!.found!.length;
-      if (count > 1) lines.push(`${name}${count} ta yuz topildi — gapiradiganini «Klip» bo‘limida tanlang.`);
+      if (count > 1) lines.push(`${name}${count} ta yuz topildi — gapiradiganini «Sozlash» bo‘limida tanlang.`);
       for (const warning of faceWarnings(face)) {
         lines.push(`⚠ ${name}${warning}`);
         warn = true;
@@ -364,6 +473,7 @@ export class App implements Ctx {
       meta.saved = json;
       if (meta === this.meta) await setActive(meta.id);
       $('#saved').textContent = '✓ Saqlandi';
+      this.showName();
       return true;
     } catch (e) {
       $('#saved').textContent = '⚠ Saqlanmadi';
@@ -476,7 +586,10 @@ export class App implements Ctx {
   }
 
   private async renameProject(id: string, name: string) {
-    if (id === this.meta.id) this.meta.name = name;
+    if (id === this.meta.id) {
+      this.meta.name = name;
+      this.showName();
+    }
     try {
       const record = await getProject(id);
       if (record) await putProject({ ...record, name });
@@ -555,20 +668,26 @@ export class App implements Ctx {
     $('#redo').addEventListener('click', () => this.store.redo());
     $('#export').addEventListener('click', () => exportDialog(this));
     $('#projects').addEventListener('click', () => void this.showProjects());
-    $('#about').addEventListener('click', aboutDialog);
-    $<HTMLSelectElement>('#aspectQuick').addEventListener('change', (e) => {
-      const value = (e.target as HTMLSelectElement).value as Project['aspect'];
-      this.store.update((p) => (p.aspect = value));
+    $('#help').addEventListener('click', helpDialog);
+    $('#more').addEventListener('click', (e) => this.moreMenu(e.currentTarget as HTMLElement));
+    $('#gear').addEventListener('click', (e) => this.settingsMenu(e.currentTarget as HTMLElement));
+    $('#saveNow').addEventListener('click', () => void this.saveNow());
+    $<HTMLSelectElement>('#aspectQuick').addEventListener('change', (e) => this.chooseAspect((e.target as HTMLSelectElement).value));
+    const name = $<HTMLInputElement>('#projectName');
+    name.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') name.blur();
     });
+    name.addEventListener('change', () => {
+      const value = name.value.trim();
+      // bo‘sh nom qabul qilinmaydi: eskisi qaytadi
+      if (value) void this.renameProject(this.meta.id, value);
+      else name.value = this.meta.name;
+    });
+    $<HTMLInputElement>('#zoomRange').addEventListener('input', (e) => this.timeline.setLevel(Number((e.target as HTMLInputElement).value)));
 
     $('#play').addEventListener('click', () => void this.player.toggle());
-    $('#toStart').addEventListener('click', () => this.player.seek(0));
-    $('#split').addEventListener('click', () => splitSelected(this));
-    $('#delete').addEventListener('click', () => deleteSelected(this));
-    $('#trimStart').addEventListener('click', () => trimSelected(this, 'start'));
-    $('#trimEnd').addEventListener('click', () => trimSelected(this, 'end'));
-    $('#duplicate').addEventListener('click', () => duplicateSelected(this));
-    $('#merge').addEventListener('click', () => mergeSelected(this));
+    $('#toStart').addEventListener('click', () => this.jump(-1));
+    $('#toEnd').addEventListener('click', () => this.jump(1));
     $('#snap').addEventListener('click', () => this.toggleSnap());
     $('#zoomIn').addEventListener('click', () => this.timeline.zoom(1.4));
     $('#zoomOut').addEventListener('click', () => this.timeline.zoom(1 / 1.4));
@@ -612,15 +731,15 @@ export class App implements Ctx {
     // telefonda ilova ogohlantirmasdan yopilishi mumkin
     document.addEventListener('visibilitychange', () => document.hidden && void this.save());
     // matn yozilayotganda ham saqlanadi (tarixga maydondan chiqqanda yoziladi)
-    document.addEventListener('input', () => this.scheduleSave());
+    document.addEventListener('input', (e) => {
+      if (!(e.target as HTMLElement).matches('#projectName, #mediaSearch, #zoomRange')) this.scheduleSave();
+    });
   }
 
   private key(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
     // yozish mumkin bo‘lgan har qanday maydonda (parol ham) yorliqlar ishlamaydi, aks holda Ctrl+V va Backspace yo‘qoladi
-    const typing = target.isContentEditable || target instanceof HTMLTextAreaElement
-      || (target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(target.type));
-    if (document.querySelector('dialog[open]') || typing) return;
+    if (document.querySelector('dialog[open]') || isTyping(target)) return;
     const mod = e.ctrlKey || e.metaKey;
     // ro‘yxatda fokus bo‘lsa, faqat Ctrl birikmalari ushlanadi
     if (target.matches('select') && !mod) return;

@@ -20,7 +20,14 @@ export const localOf = (ctx: Ctx, owner: Owner): number =>
 /** bo‘limning ochiq-yopiq holati panel qayta chizilganda saqlanadi */
 const opened = new Set<string>();
 
-export function section(id: string, title: string, children: (Node | null)[]): HTMLElement {
+const seeded = new Set<string>();
+
+export function section(id: string, title: string, children: (Node | null)[], initially = false): HTMLElement {
+  // `initially` — birinchi ko‘rsatilganda ochiq; foydalanuvchi yopsa, yopiq qoladi
+  if (initially && !seeded.has(id)) {
+    seeded.add(id);
+    opened.add(id);
+  }
   const el = h('details', { class: 'frame', open: opened.has(id), 'data-section': id },
     h('summary', {}, title), ...children.filter((c): c is Node => !!c));
   el.addEventListener('toggle', () => (el.open ? opened.add(id) : opened.delete(id)));

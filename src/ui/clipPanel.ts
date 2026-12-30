@@ -65,7 +65,7 @@ export class ClipPanel implements Panel {
       const item = project.effects?.find((e) => e.id === s.id);
       if (item) content = this.effect(item);
     } else if (s?.kind === 'cue') content = this.cue(s.id);
-    else if (s?.kind === 'title') content = [h('p', { class: 'hint' }, 'Yozuv chapdagi «Yozuv» bo‘limida tahrirlanadi.')];
+    else if (s?.kind === 'title') content = [h('p', { class: 'hint' }, 'Yozuv «Matn» bo‘limida tahrirlanadi.')];
     this.element.replaceChildren(...(content ?? [
       h('p', { class: 'hint' }, 'Vaqt chizig‘ida klip, stiker, musiqa yoki subtitrni tanlang.'),
       h('dl', { class: 'keys' },

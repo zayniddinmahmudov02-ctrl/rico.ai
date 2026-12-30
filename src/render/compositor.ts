@@ -35,6 +35,8 @@ export interface Layer extends Look {
   back: View | null;
   lut: Lut | null;
   cut?: Cut | null;
+  /** paydo bo‘lish va so‘nish: butun qatlam (xira fon bilan) shuncha qorayadi */
+  fade?: number;
 }
 
 /** Ustki qatlamdagi bitta element. */
@@ -548,7 +550,22 @@ export class Compositor {
       gl.clear(gl.COLOR_BUFFER_BIT);
       return;
     }
-    if (layer.cut) return this.drawCut(layer, layer.cut, target, background);
+    if (layer.cut) this.drawCut(layer, layer.cut, target, background);
+    else this.drawPlain(layer, target, background);
+    if ((layer.fade ?? 1) < 1) this.darken(layer.fade!);
+  }
+
+  /** bog‘langan framebuffer ranglarini `k` ga ko‘paytiradi */
+  private darken(k: number) {
+    const gl = this.gl;
+    gl.enable(gl.BLEND);
+    gl.blendColor(k, k, k, 1);
+    gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+  }
+
+  private drawPlain(layer: Layer, target: Target, background: [number, number, number]) {
     this.upload(this.sourceTex, layer.source, false);
     const look: DrawLook = { ...layer, background, item: false };
     // chroma key ostida asl rangning xirasi qolmasin

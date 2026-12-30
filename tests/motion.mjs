@@ -5,7 +5,7 @@
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 rmSync(join(out, `motion-${channel}`), { recursive: true, force: true });
@@ -81,9 +81,9 @@ try {
   });
   await frames(null);
   await rico(() => (window.baseFrames = window.lastFrames));
-  await page.click('#left [data-tab="motion"]');
+  await openPanel(page, 'motion');
   check((await page.locator('.motion-card').count()) === 10, '10 ta tur kartochkasi');
-  const fits = await rico(() => [...document.querySelectorAll('#left > .tabs button')].every((b) => b.getBoundingClientRect().right <= b.parentElement.getBoundingClientRect().right + 1));
+  const fits = await rico(() => [...document.querySelectorAll('#left .subtabs button, #left .cats button')].every((b) => b.getBoundingClientRect().right <= b.parentElement.getBoundingClientRect().right + 1));
   check(fits, 'bo‘limlar qatori sig‘adi');
   await shot(page, 'motion-1-bolim');
   await page.locator('[data-motion="neon"]').hover();
@@ -127,12 +127,12 @@ try {
   check(seen.size === 10, 'har bir tur boshqacha ko‘rinadi', `${seen.size} xil kadr`);
 
   section('Subtitr bo‘limi, o‘chirish, qaytarish');
-  await page.click('#left [data-tab="subtitles"]');
+  await openPanel(page, 'subtitles');
   check(await page.locator('[data-preset="m-bayram"].on').count() === 1, '«✦ Motion» uslubi tanlangan ko‘rinadi');
   await page.click('[data-preset="quti"]');
   await page.click('[data-preset="m-bayram"]');
   check((await project()).subtitle.preset === 'm-bayram', 'oddiy uslubdan motion uslubiga qaytish mumkin');
-  await page.click('#left [data-tab="motion"]');
+  await openPanel(page, 'motion');
   await page.click('#motionOff');
   const off = await frames(null);
   check(off.every((c) => c === 0), 'o‘chirilganda kadrlar asl holiga aynan qaytadi', off.join());
@@ -148,7 +148,7 @@ try {
   check((await project()).motionEdit?.style === 'bayram', 'tanlangan tur saqlanadi');
 
   section('Yotiq kadr');
-  await page.click('#left [data-tab="motion"]');
+  await openPanel(page, 'motion');
   await page.selectOption('#aspectQuick', '16:9');
   await page.click('[data-motion="komiks"]');
   await rico(() => window.rico.player.pause());

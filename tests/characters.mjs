@@ -4,7 +4,7 @@
  */
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 const present = readdirSync(new URL('../public/characters', import.meta.url));
@@ -22,7 +22,7 @@ try {
   await rico(() => window.rico.ready);
 
   section('Personajlar');
-  await page.click('#left [data-tab="script"]');
+  await openPanel(page, 'script');
   const cards = page.locator('.characters .character');
   await page.waitForFunction(() => [...document.querySelectorAll('.characters img')].every((i) => i.complete));
   const loaded = await rico(() => [...document.querySelectorAll('.characters img')].filter((i) => i.naturalWidth > 0).length);

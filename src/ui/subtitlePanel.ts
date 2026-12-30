@@ -90,7 +90,7 @@ export class SubtitlePanel implements Panel {
     ].filter((n): n is HTMLElement => !!n));
   }
 
-  private async generate() {
+  async generate() {
     const { store, media } = this.ctx;
     if (store.project.cues.length && !confirm('Mavjud subtitrlar yangisi bilan almashtiriladi. Davom etilsinmi?')) return;
     const cues = await this.ctx.job('Subtitr yozish', (report, signal) => transcribe(store.project, media, report, signal));

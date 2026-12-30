@@ -53,7 +53,8 @@ export class AudioPanel implements Panel {
   private text = '';
   private voice = 'dilnoza';
 
-  constructor(private ctx: Ctx) {}
+  /** `music` — «Musiqa» bo‘limi, `sound` — «Ovoz effektlari» (effekt, yozish, matndan ovoz) */
+  constructor(private ctx: Ctx, private part: 'music' | 'sound') {}
 
   update() {
     // matn yozilayotganda qayta chizilmaydi
@@ -67,25 +68,59 @@ export class AudioPanel implements Panel {
     text.value = this.text;
     text.addEventListener('input', () => (this.text = text.value));
 
-    this.element.replaceChildren(
-      h('h3', {}, 'Musiqa'),
-      ...music.map((item) => this.track(item)),
-      button(music.length ? '⇄ Musiqani almashtirish' : '＋ Musiqa qo‘shish', () => void this.pick(), {
-        class: music.length ? 'wide' : 'wide primary', id: 'addMusic',
+    const duck = [
+      checkbox('Nutq paytida musiqani pasaytirish', mix.duck, (v) => setMix('duck', v)),
+      slider('Qancha pasaytirilsin', mix.duckDb, {
+        min: 6, max: 24, step: 1, reset: 14, disabled: !mix.duck, format: (v) => `${v} dB`,
+        input: (v) => {
+          store.project.mix.duckDb = v;
+          store.preview();
+        },
+        change: () => store.commit(),
       }),
-      section('ready', 'Tayyor musiqalar (o‘zimizniki)', [
-        h('div', { class: 'chips' }, STYLES.map((s) => button(s.label, () => void this.ready(s), { 'data-music': s.id }))),
-      ]),
-      h('p', { class: 'hint' }, !music.length
-        ? 'Kompyuteringizdagi musiqa faylini yoki tayyor musiqani tanlang. U video oxirigacha takrorlanadi.'
-        : project.clips.length
-          ? 'Kesish va asta boshlanishini sozlash uchun vaqt chizig‘ida musiqani tanlang.'
-          : 'Musiqa video yoki rasm qo‘shilgach eshitiladi.'),
+    ];
+    const normalize = [
+      checkbox('Ovoz balandligini tekislash', mix.normalize, (v) => setMix('normalize', v)),
+      h('p', { class: 'hint' }, 'Nutq −18 dBFS, musiqa −20 dBFS darajaga keltiriladi; surgichlar va har klip balandligi ustiga qo‘shimcha qo‘llanadi.'),
+    ];
+    const level = h('p', { class: 'hint' }, 'Surgichni qo‘yib yuborganda o‘zgarish eshitiladi. Ikki marta bosish — asl qiymat.');
+
+    if (this.part === 'music') {
+      this.element.replaceChildren(
+        ...music.map((item) => this.track(item)),
+        button(music.length ? '⇄ Musiqani almashtirish' : '＋ Musiqa qo‘shish', () => void this.pick(), {
+          class: music.length ? 'wide' : 'wide primary', id: 'addMusic',
+        }),
+        section('ready', 'Tayyor musiqalar (o‘zimizniki)', [
+          h('div', { class: 'chips' }, STYLES.map((s) => button(s.label, () => void this.ready(s), { 'data-music': s.id }))),
+        ], true),
+        h('p', { class: 'hint' }, !music.length
+          ? 'Kompyuteringizdagi musiqa faylini yoki tayyor musiqani tanlang. U video oxirigacha takrorlanadi.'
+          : project.clips.length
+            ? 'Kesish va asta boshlanishini sozlash uchun vaqt chizig‘ida musiqani tanlang.'
+            : 'Musiqa video yoki rasm qo‘shilgach eshitiladi.'),
+        section('beats', `Ritm belgilari${project.markers?.length ? ` · ${project.markers.length}` : ''}`, [
+          button('🥁 Musiqadan ritmni topish', () => void this.beats(), { class: 'wide', id: 'detectBeats', disabled: !project.audio.length }),
+          h('div', { class: 'row' },
+            button('＋ Belgi (M)', () => store.update((p) => addMarkers(p, [toFrame(this.ctx.player.time)])), { id: 'addMarker' }),
+            button('Tozalash', () => store.update((p) => delete p.markers), { id: 'clearMarkers', disabled: !project.markers?.length })),
+          h('p', { class: 'hint' }, 'Kliplar va elementlar belgilarga yopishadi. «Media → Avto» bo‘limida ritmga moslab montaj qilish mumkin.'),
+        ]),
+        h('h3', {}, 'Balandlik'),
+        volumeSlider(this.ctx, 'musicVolume', 'Musiqa'),
+        ...duck,
+        ...normalize,
+        level,
+      );
+      return;
+    }
+
+    this.element.replaceChildren(
       section('sfx', 'Tovush effektlari', [
         h('div', { class: 'chips' }, (Object.keys(SFX_GAIN) as SfxName[]).map((name) =>
           button(SFX_LABELS[name], () => void this.effect(name), { 'data-sfx': name }))),
         h('p', { class: 'hint' }, 'Effekt kursor turgan joyga qo‘shiladi.'),
-      ]),
+      ], true),
       section('record', 'Ovoz yozish', this.recording ? [
         this.meter,
         h('div', { class: 'row' },
@@ -94,7 +129,7 @@ export class AudioPanel implements Panel {
       ] : [
         button('🎤 Yozishni boshlash', () => void this.record(), { class: 'wide', id: 'recStart' }),
         checkbox('Yozish paytida video o‘ynasin (naushnik taqing)', this.playWhile, (v) => (this.playWhile = v)),
-        h('p', { class: 'hint' }, 'Ovoz kursor turgan joydan qo‘yiladi. Shovqinni keyin «Klip» bo‘limida tozalash mumkin.'),
+        h('p', { class: 'hint' }, 'Ovoz kursor turgan joydan qo‘yiladi. Shovqinni keyin «Sozlash» bo‘limida tozalash mumkin.'),
       ]),
       section('tts', 'Matndan ovoz', [
         text,
@@ -105,30 +140,11 @@ export class AudioPanel implements Panel {
         button('🗣 Ovozga o‘qish', () => void this.speech(), { class: 'wide', id: 'ttsRun' }),
         h('p', { class: 'hint' }, 'O‘zbekcha ovoz modeli shu kompyuterda ishlaydi; birinchi safar yuklab olinadi.'),
       ]),
-      section('beats', `Ritm belgilari${project.markers?.length ? ` · ${project.markers.length}` : ''}`, [
-        button('🥁 Musiqadan ritmni topish', () => void this.beats(), { class: 'wide', id: 'detectBeats', disabled: !project.audio.length }),
-        h('div', { class: 'row' },
-          button('＋ Belgi (M)', () => store.update((p) => addMarkers(p, [toFrame(this.ctx.player.time)])), { id: 'addMarker' }),
-          button('Tozalash', () => store.update((p) => delete p.markers), { id: 'clearMarkers', disabled: !project.markers?.length })),
-        h('p', { class: 'hint' }, 'Kliplar va elementlar belgilarga yopishadi. «Avto» bo‘limida ritmga moslab montaj qilish mumkin.'),
-      ]),
       h('h3', {}, 'Balandlik'),
       volumeSlider(this.ctx, 'voiceVolume', 'Matn ovozi (nutq)'),
       volumeSlider(this.ctx, 'sfxVolume', 'Ovoz effektlari'),
-      volumeSlider(this.ctx, 'musicVolume', 'Musiqa'),
-      h('p', { class: 'hint' }, 'Surgichni qo‘yib yuborganda o‘zgarish eshitiladi. Ikki marta bosish — asl qiymat.'),
-      h('h3', {}, 'Nutq va musiqa'),
-      checkbox('Nutq paytida musiqani pasaytirish', mix.duck, (v) => setMix('duck', v)),
-      slider('Qancha pasaytirilsin', mix.duckDb, {
-        min: 6, max: 24, step: 1, reset: 14, disabled: !mix.duck, format: (v) => `${v} dB`,
-        input: (v) => {
-          store.project.mix.duckDb = v;
-          store.preview();
-        },
-        change: () => store.commit(),
-      }),
-      checkbox('Ovoz balandligini tekislash', mix.normalize, (v) => setMix('normalize', v)),
-      h('p', { class: 'hint' }, 'Nutq −18 dBFS, musiqa −20 dBFS darajaga keltiriladi; yuqoridagi surgichlar va har klip balandligi ustiga qo‘shimcha qo‘llanadi.'),
+      ...normalize,
+      level,
     );
   }
 

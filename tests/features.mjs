@@ -4,7 +4,7 @@
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, failures, fixture, makeFixtures, out, shot, start, NOISE } from './browser.mjs';
+import { check, failures, fixture, makeFixtures, out, shot, start, NOISE, openPanel } from './browser.mjs';
 
 const channel = process.env.CHANNEL || 'chrome';
 rmSync(join(out, `features-${channel}`), { recursive: true, force: true });
@@ -92,7 +92,7 @@ try {
   check((await project()).audio[0].anchor === null, '«Musiqa» ga qaytadi');
 
   section('Logo');
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await choose('.panel-body[data-panel="project"] button:has-text("Logo rasmini yuklash")', [fixture('logo.svg')]);
   await page.waitForFunction(() => window.rico.store.project.logo);
   await seek(1);
@@ -120,7 +120,7 @@ try {
   await rico(() => window.rico.store.update((p) => (p.logo = null)));
 
   section('Yozuv / narx');
-  await page.click('#left [data-tab="titles"]');
+  await openPanel(page, 'titles');
   await seek(1);
   await page.click('#addTitle');
   await page.fill('#titleText', 'Juda uzun sinov yozuvi qatorlarga bo‘linishi kerak');
@@ -163,7 +163,7 @@ try {
   await page.keyboard.press('Control+z');
 
   section('Subtitr balandligi va xavfsiz zona');
-  await page.click('#left [data-tab="subtitles"]');
+  await openPanel(page, 'subtitles');
   await rico(() => window.rico.store.update((p) => {
     p.titles = [];
     p.subtitle.preset = 'klassik';
@@ -223,7 +223,7 @@ try {
   check(wrap < 0.01, 'subtitr 540p, 720p va 1080p da bir xil bo‘linadi', `eng katta balandlik farqi ${wrap.toFixed(3)}`);
 
   section('Eksport: yozuv va logo faylda ham bor');
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await rico(() => window.rico.store.update((p) => {
     p.titles = [{ id: 't', text: 'SINOV', style: 'badge', color: '#ffffff', background: '#ff0030', x: 0.5, y: 0.3, size: 1.5, start: 0, duration: 3 }];
     p.logo = { assetId: p.assets.find((a) => a.name === 'logo.svg').id, corner: 'tl', size: 0.3, opacity: 1 };
@@ -274,7 +274,7 @@ try {
   await rico(() => window.rico.ready);
   check((await project()).titles.length === 1, 'sahifa yangilansa ham turadi');
   writeFileSync(fixture('buzuq.rico'), 'bu loyiha emas');
-  await page.click('#right [data-tab="project"]');
+  await openPanel(page, 'project');
   await choose('#openProject', [fixture('buzuq.rico')]);
   await idle(600);
   check(/loyiha fayli emas/.test(await page.locator('#toast').textContent()) && (await project()).titles.length === 1,
