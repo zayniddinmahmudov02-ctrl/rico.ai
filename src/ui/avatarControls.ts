@@ -11,10 +11,23 @@ const MODES: readonly (readonly [AvatarMode, string])[] = [
 ];
 
 export class AvatarControls {
-  element = h('div', { class: 'avatar-settings' });
   private settings = loadSettings();
+  // elementlar bir marta yaratiladi: qayta chizish kursordagi maydonni va bosilayotgan tugmani yo‘qotmasin
   private link = h('input', { id: 'avatarLink', type: 'password', autocomplete: 'off', spellcheck: false });
   private status = h('p', { class: 'hint', role: 'status', id: 'avatarStatus' });
+  private mode = select(MODES, this.settings.mode, (v) => this.change({ mode: v }), { id: 'avatarMode' });
+  private quality = select<AvatarSettings['quality']>(
+    [['standart', 'Standart (tezroq, arzonroq)'], ['yuqori', 'Yuqori (aniqroq, ~1,8× qimmat)']], this.settings.quality,
+    (v) => this.change({ quality: v }), { id: 'avatarQuality' });
+  private qualityField = field('Sifat', this.quality);
+  private note = h('p', { class: 'hint' });
+  private connection = h('div', { class: 'avatar-settings' },
+    field('Ulanish kodi', this.link),
+    this.qualityField,
+    button('Ulanishni tekshirish', () => void this.test(), { class: 'wide', id: 'avatarTest' }),
+    this.status,
+    this.note);
+  element = h('div', { class: 'avatar-settings' }, h('h3', {}, 'AI taqdimotchi'), field('Model', this.mode), this.connection);
 
   constructor(private ctx: Ctx) {
     this.link.addEventListener('change', () => {
@@ -37,26 +50,18 @@ export class AvatarControls {
 
   private render() {
     const { mode, quality } = this.settings;
-    const parts: Node[] = [
-      h('h3', {}, 'AI taqdimotchi'),
-      field('Model', select(MODES, mode, (v) => this.change({ mode: v }), { id: 'avatarMode' })),
-    ];
-    if (mode !== 'off') {
-      this.link.value = this.settings[mode];
-      this.link.placeholder = mode === 'cloud' ? 'https://….modal.run#kalit' : 'http://127.0.0.1:8717#kalit';
-      parts.push(field('Ulanish kodi', this.link));
-      if (mode === 'cloud') {
-        parts.push(field('Sifat', select<AvatarSettings['quality']>(
-          [['standart', 'Standart (tezroq, arzonroq)'], ['yuqori', 'Yuqori (aniqroq, ~1,8× qimmat)']], quality,
-          (v) => this.change({ quality: v }), { id: 'avatarQuality' })));
-      }
-      parts.push(button('Ulanishni tekshirish', () => void this.test(), { class: 'wide', id: 'avatarTest' }), this.status);
-      parts.push(h('p', { class: 'hint' }, mode === 'cloud'
-        ? 'Rasm va ovoz bo‘laklari video yaratish uchun o‘zingizning bulut serveringizga yuboriladi. 30 soniyalik video bir necha daqiqada tayyorlanadi.'
-        : 'Hisob shu kompyuterda: avval local/avatar_server.py ni ishga tushiring. Faqat bosh va lab qimirlaydi.'));
-    }
-    this.status.textContent = '';
-    this.element.replaceChildren(...parts);
+    this.mode.value = mode;
+    this.quality.value = quality;
+    this.connection.hidden = mode === 'off';
+    if (mode === 'off') return;
+    // kod o‘zgarsa, eski tekshiruv natijasi endi haqiqiy emas
+    if (this.link.value.trim() !== this.settings[mode]) this.status.textContent = '';
+    this.link.value = this.settings[mode];
+    this.link.placeholder = mode === 'cloud' ? 'https://….modal.run#kalit' : 'http://127.0.0.1:8717#kalit';
+    this.qualityField.hidden = mode !== 'cloud';
+    this.note.textContent = mode === 'cloud'
+      ? 'Rasm va ovoz bo‘laklari video yaratish uchun o‘zingizning bulut serveringizga yuboriladi. 30 soniyalik video bir necha daqiqada tayyorlanadi.'
+      : 'Hisob shu kompyuterda: avval local/boshlash.bat ni ishga tushiring. Asosan lab, ko‘z va bosh qimirlaydi.';
   }
 
   private async test() {

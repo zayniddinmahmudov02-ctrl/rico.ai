@@ -104,7 +104,7 @@ export class Media {
       asset.face = { points: asset.face?.points ?? [], gender: asset.face?.gender ?? 'erkak', found, selected: largest(found) };
     } catch (e) {
       console.warn(e);
-      this.onStatus('Yuzni avtomatik aniqlab bo‘lmadi — «Klip» bo‘limida qo‘lda belgilang.');
+      this.onStatus('Yuzni avtomatik aniqlab bo‘lmadi — yuzi aniq ko‘rinadigan boshqa rasm tanlang.');
     }
   }
 

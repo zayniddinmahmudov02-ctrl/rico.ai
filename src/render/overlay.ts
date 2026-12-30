@@ -38,7 +38,7 @@ export function activeCue(cues: PlacedCue[], t: number): { cue: PlacedCue; word:
     const c = cues[i];
     if (c.start > t) break;
     const next = cues[i + 1]?.start ?? Infinity;
-    if (t < Math.min(c.end + HOLD, Math.max(c.end, next))) found = c;
+    if (t < Math.min(c.end + HOLD, Math.max(c.end, next), c.until ?? Infinity)) found = c;
   }
   if (!found) return null;
   let word = 0;

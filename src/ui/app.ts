@@ -617,7 +617,10 @@ export class App implements Ctx {
 
   private key(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
-    if (document.querySelector('dialog[open]') || target.matches('textarea, input[type="text"], input[type="number"]')) return;
+    // yozish mumkin bo‘lgan har qanday maydonda (parol ham) yorliqlar ishlamaydi, aks holda Ctrl+V va Backspace yo‘qoladi
+    const typing = target.isContentEditable || target instanceof HTMLTextAreaElement
+      || (target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(target.type));
+    if (document.querySelector('dialog[open]') || typing) return;
     const mod = e.ctrlKey || e.metaKey;
     // ro‘yxatda fokus bo‘lsa, faqat Ctrl birikmalari ushlanadi
     if (target.matches('select') && !mod) return;

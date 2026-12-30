@@ -52,7 +52,6 @@ try {
   await page.reload();
   await page.waitForSelector('#addMedia');
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), 'service worker ilova fayllarini saqladi');
-  check(await page.evaluate(async () => !!(await caches.match('/assets/mouth/erkak/til.png'))), 'tish va til rasmlari ham saqlandi (internetsiz gapirtirish)');
   const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
   check(!installabilityErrors.length, 'Chrome/Edge ilovani o‘rnatishga ruxsat beradi',
     installabilityErrors.map((e) => e.errorId).join(', '));
@@ -72,6 +71,21 @@ try {
     `${((Date.now() - started) / 1000).toFixed(0)} s`);
 
   await page.click('#left [data-tab="script"]');
+
+  // ulanish kodi maydoni (parol turi): qo‘yish va o‘chirish ilova yorliqlariga tutilmasin
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.selectOption('#avatarMode', 'cloud');
+  await page.evaluate(() => navigator.clipboard.writeText('https://misol.modal.run#kod'));
+  await page.click('#avatarLink');
+  await page.keyboard.press('Control+V');
+  await page.keyboard.type(' sjk');
+  await page.keyboard.press('Backspace');
+  const typed = await page.inputValue('#avatarLink');
+  check(typed === 'https://misol.modal.run#kod sj', 'ulanish kodini qo‘yish, yozish va o‘chirish mumkin', typed);
+  await page.fill('#avatarLink', '');
+  await page.press('#avatarLink', 'Tab');
+  await page.evaluate(() => localStorage.removeItem('rico.avatar'));
+
   await page.fill('#script', 'Salom! Bu yig‘ilgan saytdagi sinov.\n\nIkkinchi sahna, 2026-yil.');
   started = Date.now();
   await page.click('#createVideo');
@@ -106,8 +120,8 @@ try {
   await page.waitForFunction((n) => document.querySelectorAll('.tl-item.clip').length > n, clips, { timeout: 90_000 });
   await page.locator('.tl-item.clip').last().click();
   await page.click('#right [data-tab="clip"]');
-  check(await page.locator('#faceFound').count() === 1, 'internetsiz yuz avtomatik topildi (MediaPipe, CSP ostida)');
-  check(await page.locator('#animateClip').isVisible(), 'rasm klipida «AI bilan gapirtirish» tugmasi bor');
+  // tugma faqat rasmda yuz topilgan bo‘lsa chiqadi
+  check(await page.locator('#animateClip').isVisible(), 'internetsiz yuz avtomatik topildi (MediaPipe, CSP ostida)');
   await shot(page, 'prod-yuz');
 
   await page.click('#export');

@@ -80,6 +80,8 @@ h3 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing
 .slider > span { display: flex; justify-content: space-between; }
 .slider output { color: var(--text); font-variant-numeric: tabular-nums; }
 .check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.avatar-settings, .montage, .consent { display: grid; gap: 7px; }
+.consent:empty { display: none; }
 
 /* ---------- sarlavha ---------- */
 header { grid-area: header; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--brand); color: #fff; box-shadow: 0 2px 12px rgba(6, 95, 70, 0.25); min-width: 0; }

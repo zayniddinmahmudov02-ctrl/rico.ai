@@ -48,6 +48,8 @@ export interface PlacedCue {
   start: number;
   end: number;
   words: Word[];
+  /** bog‘langan klip tugaydigan vaqt: subtitr keyingi kadrga o‘tib ketmaydi */
+  until?: number;
 }
 
 /** kadr tezligi: ko‘rish, tahrir va eksport bir xil to‘rda */
@@ -91,11 +93,13 @@ export function placeCues(project: Project, placed = place(project.clips)): Plac
   const out: PlacedCue[] = [];
   for (const cue of project.cues) {
     let words = cue.words;
+    let until: number | undefined;
     if (cue.anchor) {
       const host = byId.get(cue.anchor);
       if (!host) continue;
       const { clip } = host;
       const [from, to] = anchorRange(clip);
+      until = host.end;
       words = cue.words
         .filter((w) => {
           const mid = (w.start + w.end) / 2;
@@ -108,7 +112,7 @@ export function placeCues(project: Project, placed = place(project.clips)): Plac
         })
         .sort((a, b) => a.start - b.start);
     }
-    if (words.length) out.push({ cue, words, start: words[0].start, end: words.at(-1)!.end });
+    if (words.length) out.push({ cue, words, start: words[0].start, end: words.at(-1)!.end, ...(until !== undefined ? { until } : {}) });
   }
   return out.sort((a, b) => a.start - b.start);
 }

@@ -137,7 +137,8 @@ export function aboutDialog() {
   const link = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
   const cc = () => link('https://creativecommons.org/licenses/by/4.0/deed.uz', 'CC BY 4.0');
   const dialog = modal('rico ai haqida',
-    h('p', {}, 'Video muharrir to‘liq shu brauzerda ishlaydi. Fayllaringiz hech qayerga yuklanmaydi, pullik API ham, server ham yo‘q. Faqat AI modellari bir marta Hugging Face’dan yuklab olinadi va brauzer keshida saqlanadi.'),
+    h('p', {}, 'Montaj, subtitr, ovoz va eksport shu brauzerda ishlaydi. AI modellari bir marta Hugging Face’dan yuklab olinadi va brauzer keshida saqlanadi.'),
+    h('p', {}, 'Bitta istisno — «AI taqdimotchi»: bulut modeli ulansa, gapiradigan rasm va ovoz bo‘lagi siz ulagan serverga (o‘z Modal hisobingizga) yuboriladi. Lokal model tanlansa, ular kompyuterdan chiqmaydi.'),
     h('h3', {}, 'AI modellari va mualliflari'),
     h('ul', {},
       h('li', {}, h('b', {}, 'O‘zbekcha subtitr: '), link('https://huggingface.co/mrmuminov/uzbek-fastconformer-ctc-uz', 'uzbek-fastconformer-ctc-uz'),
@@ -149,7 +150,12 @@ export function aboutDialog() {
         link('https://huggingface.co/kyutai/pocket-tts', 'Kyutai Pocket TTS'), ', ', cc(), '”. Brauzer kodi: MIT.'),
       h('li', {}, h('b', {}, 'O‘z ovozingiz: '), link('https://github.com/bshall/knn-vc', 'kNN-VC'),
         ' (Stellenbosch University) va ', link('https://github.com/microsoft/unilm/tree/master/wavlm', 'WavLM'), ' (Microsoft) — MIT. Brauzer uchun: ',
-        link('https://huggingface.co/Failing9617/knn-vc-wavlm6-onnx', 'knn-vc-wavlm6-onnx'), '.')),
+        link('https://huggingface.co/Failing9617/knn-vc-wavlm6-onnx', 'knn-vc-wavlm6-onnx'), '.'),
+      h('li', {}, h('b', {}, 'AI taqdimotchi (bulut): '), link('https://github.com/antgroup/echomimic_v3', 'EchoMimicV3-Flash'), ' (Ant Group) — Apache-2.0; asosi ',
+        link('https://huggingface.co/alibaba-pai/Wan2.1-Fun-V1.1-1.3B-InP', 'Wan2.1-Fun-V1.1-1.3B-InP'), ' — Apache-2.0; chinese-wav2vec2-base — MIT'),
+      h('li', {}, h('b', {}, 'Soch chetlarini ajratish (bulut): '), link('https://huggingface.co/ZhengPeng7/BiRefNet-portrait', 'BiRefNet-portrait'), ' — MIT'),
+      h('li', {}, h('b', {}, 'AI taqdimotchi (lokal zaxira): '), link('https://github.com/Ampixa/talkinghead', 'ampixa talkinghead'),
+        ' — Apache-2.0 (Ditto va LivePortrait asosida). O‘qitishda ishlatilgan portretlarning litsenziyasini muallif sanab o‘tmagan')),
     h('h3', {}, 'Kutubxonalar'),
     h('ul', {},
       h('li', {}, link('https://mediabunny.dev', 'Mediabunny'), ' va @mediabunny/aac-encoder — MPL-2.0 (AAC kodlovchi ichida FFmpeg, LGPL)'),
@@ -162,8 +168,7 @@ export function aboutDialog() {
       h('li', {}, 'Yuzni topish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker', 'MediaPipe Face Landmarker'), ' (Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fondan ajratish: ', link('https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter', 'MediaPipe Image Segmenter'), ' (selfie multiclass, Google) — Apache-2.0; model ilova ichida'),
       h('li', {}, 'Fon rasmlari: FLUX.2 [klein] 4B (Apache-2.0) bilan yaratilgan, real joylarning surati emas'),
-      h('li', {}, 'Gapirtirishdagi tish va til rasmlari: ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT'),
-      h('li', {}, link('https://github.com/mapbox/delaunator', 'Delaunator'), ' va ', link('https://github.com/kninnug/Constrainautor', 'Constrainautor'), ' — ISC')),
+      h('li', {}, 'Og‘iz rasmlari (public/assets/mouth): ', link('https://github.com/USC-ICT/ICT-FaceKit', 'USC ICT-FaceKit'), ' — MIT')),
     h('div', { class: 'row end' }, button('Yopish', () => dialog.close(), { class: 'primary' })));
   dialog.classList.add('about');
 }

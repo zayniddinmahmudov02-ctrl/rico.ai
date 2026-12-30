@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Rico AI — video muharrir",
   "short_name": "Rico AI",
-  "description": "Brauzerda ishlaydigan AI video muharrir: montaj, o‘zbekcha subtitr va ovoz. Fayllar kompyuterdan chiqmaydi.",
+  "description": "Brauzerda ishlaydigan AI video muharrir: montaj, o‘zbekcha subtitr, ovoz va AI taqdimotchi.",
   "lang": "uz",
   "dir": "ltr",
   "start_url": "/",

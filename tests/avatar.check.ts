@@ -5,8 +5,10 @@ import { measureMaster, renderMix, type Mix, type MixItem } from '../src/audio/m
 import { innerGaps, PRICE_GAP, PRICE_PAUSE, sentencePause, shapePauses } from '../src/audio/pauses';
 import { parseLink } from '../src/avatar/model';
 import { findFacts, frameKeys, MAX_VOICE, planShots, promptFor, splitLong, type Piece } from '../src/avatar/shots';
-import type { LetterTime, Word } from '../src/core/types';
+import { placeCues } from '../src/core/timeline';
+import { emptyProject, type LetterTime, type Word } from '../src/core/types';
 import { glue, groupWords } from '../src/features/captions';
+import { activeCue } from '../src/render/overlay';
 import { chunk, wrapWords } from '../src/render/wrap';
 
 const words = (text: string, step = 0.4, from = 0): Word[] =>
@@ -35,6 +37,15 @@ describe('subtitr', () => {
 
   it('gap oxiridan bo‘linadi, «va» ekran oxirida qolmaydi', () => {
     expect(screens('Salom dunyo. Bugun yangi kurs boshlanadi.')[0]).toBe('Salom dunyo.');
+  });
+
+  it('subtitr o‘z kadridan keyingisiga o‘tib ketmaydi', () => {
+    const p = emptyProject();
+    for (const id of ['a', 'b']) p.clips.push({ id, assetId: id, in: 0, duration: 2, volume: 0, fit: 'cover', motion: 'none', transition: { type: 'none', duration: 0 } } as never);
+    p.cues.push({ id: 'c', anchor: 'a', words: words('oxirgi so‘z', 0.9) });
+    const placed = placeCues(p);
+    expect(activeCue(placed, 1.95)).not.toBeNull();
+    expect(activeCue(placed, 2.05)).toBeNull();
   });
 
   it('bo‘laklar birlashtiriladi, gap tugaganda emas', () => {
