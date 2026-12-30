@@ -9,7 +9,6 @@ export const PARAMS = [
   { id: 'eyeL', label: 'Chap ko‘z (yumuq ↔ katta)', section: 'Ko‘zlar', min: -1, max: 1 },
   { id: 'eyeR', label: 'O‘ng ko‘z (yumuq ↔ katta)', section: 'Ko‘zlar', min: -1, max: 1 },
   { id: 'lowerLid', label: 'Pastki qovoq qisilishi', section: 'Ko‘zlar', min: 0, max: 1 },
-  { id: 'gazeX', label: 'Qarash: chap ↔ o‘ng', section: 'Ko‘zlar', min: -1, max: 1 },
   { id: 'gazeY', label: 'Qarash: tepa ↔ past', section: 'Ko‘zlar', min: -1, max: 1 },
   { id: 'noseWrinkle', label: 'Burun jiyirish', section: 'Burun va yonoqlar', min: 0, max: 1 },
   { id: 'nostrilFlare', label: 'Burun teshiklari kengayishi', section: 'Burun va yonoqlar', min: 0, max: 1 },

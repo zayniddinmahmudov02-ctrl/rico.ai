@@ -159,7 +159,6 @@ try {
         blinks: speech.plan.blinks.length,
         brows: speech.plan.brows.map((b) => [+b.t.toFixed(2), +b.left.toFixed(2), +b.right.toFixed(2)]),
         nods: speech.plan.nods.map((n) => +n.t.toFixed(2)),
-        gazes: speech.plan.gazes.map((g) => +g.length.toFixed(2)),
         tilts: speech.plan.tilts.length,
       },
     };

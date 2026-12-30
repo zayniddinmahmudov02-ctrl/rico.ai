@@ -1,13 +1,16 @@
 /** Tabiiy yuz: og‘iz shakllari, moslashtirish, avtomatik emotsiya, ko‘z, bosh, qosh va zoom. */
 import { describe, expect, it } from 'vitest';
-import type { Word } from '../src/core/types';
+import type { DetectedFace, Word } from '../src/core/types';
+import { EMOTIONS } from '../src/face/emotions';
 import { videoZoom } from '../src/face/face';
+import { EYES, still, Warp } from '../src/face/warp';
 import { pairScript, scriptSentences } from '../src/features/script2video';
 import { actAt, BROW_GAP, planActing } from '../src/talk/acting';
 import { alignLetters, alignText, letterWords, screenWords } from '../src/talk/align';
 import { letterSegments } from '../src/talk/letters';
 import { chooseMoods, sentencesOf, type TimedMood } from '../src/talk/mood';
 import { lipsAt, type Segment } from '../src/talk/visemes';
+import mesh from './face-mesh.json';
 
 const FRAME = 1 / 30;
 const one = (v: Segment['v'], loud = 0.85): Segment[] => [{ start: 1, end: 1.2, v, loud }];
@@ -136,7 +139,7 @@ describe('ekran va ovoz matni', () => {
   });
 });
 
-describe('ko‘z, nigoh, bosh va qosh', () => {
+describe('ko‘z, bosh va qosh', () => {
   const words: Word[] = Array.from({ length: 100 }, (_, i) => ({ text: i % 4 === 3 ? 'atigi!' : 'so‘z', start: i * 0.6, end: i * 0.6 + 0.5 }));
   const moods: TimedMood[] = [
     { at: 0, t: 0, clip: 'c', emotion: 'qiziqish', strength: 0.55 },
@@ -156,13 +159,27 @@ describe('ko‘z, nigoh, bosh va qosh', () => {
     }
   });
 
-  it('nigoh 0,3–0,6 s chetga o‘tib qaytadi', () => {
-    const { gazes } = plan(1);
-    expect(gazes.length).toBeGreaterThan(5);
-    for (const g of gazes) {
-      expect(g.length).toBeGreaterThanOrEqual(0.3);
-      expect(g.length).toBeLessThanOrEqual(0.6);
-      expect(actAt(plan(1), g.t + g.length + 0.15).gazeX).toBe(0);
+  it('ko‘z soqqasi yonga harakatlanmaydi: reja va ifodalarda yonga nigoh yo‘q, bosh burilsa qovoq bilan birga yuradi', () => {
+    const act = actAt(plan(1), 3);
+    expect(act).not.toHaveProperty('gazeX');
+    for (const e of EMOTIONS) expect(e.face, e.id).not.toHaveProperty('gazeX');
+
+    const warp = new Warp(mesh as DetectedFace);
+    const [a, b] = [EYES[0].upper[0], EYES[1].upper[8]];
+    const [ux, uy] = [warp.rest[b * 2] - warp.rest[a * 2], warp.rest[b * 2 + 1] - warp.rest[a * 2 + 1]];
+    const along = (dx: number, dy: number) => (dx * ux + dy * uy) / Math.hypot(ux, uy);
+    for (const yaw of [-7, -2, 2, 7]) {
+      const motion = { ...still(), yaw: (yaw * Math.PI) / 180 };
+      const skin = warp.apply(motion);
+      for (const e of [0, 1]) {
+        const lids = [...EYES[e].upper, ...EYES[e].lower];
+        const lid = lids.reduce((n, i) => n + along(skin[i * 2] - warp.rest[i * 2], skin[i * 2 + 1] - warp.rest[i * 2 + 1]), 0) / lids.length;
+        const { rest, now } = warp.eyePatch(e, motion);
+        // yamoqning markaziy tuguni (tugunlar soni toq)
+        const middle = rest.length / 2 - 1;
+        const ball = along(now[middle] - rest[middle], now[middle + 1] - rest[middle + 1]);
+        expect(Math.abs(ball - lid) / warp.eyeDistance, `yaw ${yaw}°, ko‘z ${e}`).toBeLessThan(0.004);
+      }
     }
   });
 

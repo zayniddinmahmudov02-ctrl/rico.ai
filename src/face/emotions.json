@@ -72,12 +72,12 @@
   },
   "oylash": {
     "nom": "O‘ylanish", "taxallus": ["O‘ylash"], "uslub": "assistant/calm", "tovush": "[pause]",
-    "lab": { "qiyshiq": -0.35, "qisish": 0.35 }, "qosh": { "bir": 0.5, "chimirish": 0.2 }, "nigoh": { "x": 0.8, "y": -0.8 }, "bosh": { "ogish": -5, "burish": 4 },
+    "lab": { "qiyshiq": -0.35, "qisish": 0.35 }, "qosh": { "bir": 0.5, "chimirish": 0.2 }, "nigoh": { "y": -0.8 }, "bosh": { "ogish": -5, "burish": 4 },
     "sozlar": ["o'ylab*", "o'ylang*", "balki", "ehtimol"]
   },
   "shubha": {
     "nom": "Shubha", "uslub": "emotional/sceptical",
-    "lab": { "qiyshiq": 0.55, "chet": -0.2, "qisish": 0.2 }, "qosh": { "bir": 0.9 }, "qovoq": { "qisish": 0.4 }, "bosh": { "burish": -5, "ogish": -3 }, "nigoh": { "x": 0.4 },
+    "lab": { "qiyshiq": 0.55, "chet": -0.2, "qisish": 0.2 }, "qosh": { "bir": 0.9 }, "qovoq": { "qisish": 0.4 }, "bosh": { "burish": -5, "ogish": -3 },
     "sozlar": ["rostdanmi", "shubha*", "ishonish qiyin"]
   },
   "hamdardlik": {
@@ -87,7 +87,7 @@
   },
   "xafa": {
     "nom": "Xafalik", "taxallus": ["Xafa"], "uslub": "emotional/upset",
-    "lab": { "chet": -0.55, "burishtirish": 0.9 }, "qosh": { "ichki": 0.55, "tashqi": -0.25, "chimirish": 0.25 }, "qovoq": { "tushgan": 0.15 }, "nigoh": { "x": -0.6 }, "bosh": { "burish": -6, "egish": 3 },
+    "lab": { "chet": -0.55, "burishtirish": 0.9 }, "qosh": { "ichki": 0.55, "tashqi": -0.25, "chimirish": 0.25 }, "qovoq": { "tushgan": 0.15 }, "bosh": { "burish": -6, "egish": 3 },
     "sozlar": ["afsus*", "xafa*", "yo'qotdik", "achinarli"]
   },
   "xavotir": {
@@ -115,7 +115,7 @@
   },
   "uyalish": {
     "nom": "Uyalish", "uslub": "assistant/calm",
-    "lab": { "chet": 0.4, "qisish": 0.25 }, "qovoq": { "tushgan": 0.4 }, "nigoh": { "x": -0.7, "y": 0.8 }, "bosh": { "egish": 6, "burish": -5, "ogish": 4 }, "qosh": { "ichki": 0.3 }
+    "lab": { "chet": 0.4, "qisish": 0.25 }, "qovoq": { "tushgan": 0.4 }, "nigoh": { "y": 0.8 }, "bosh": { "egish": 6, "burish": -5, "ogish": 4 }, "qosh": { "ichki": 0.3 }
   },
   "tushunmaslik": {
     "nom": "Tushunmaslik", "uslub": "emotional/confused",

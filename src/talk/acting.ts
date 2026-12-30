@@ -1,5 +1,5 @@
 /**
- * «Aktyorlik» rejasi: ko‘z pirpirashi, nigoh, bosh harakati, nafas va qosh.
+ * «Aktyorlik» rejasi: ko‘z pirpirashi, bosh harakati, nafas va qosh.
  * Reja butun video uchun bir marta tuziladi; har kadr vaqtning sof funksiyasi,
  * shuning uchun ko‘rish va eksport bir xil.
  */
@@ -7,7 +7,6 @@ import type { Word } from '../core/types';
 import { keywordEmotions, sentencesOf, type TimedMood } from './mood';
 
 interface Blink { t: number }
-interface Gaze { t: number; length: number; x: number; y: number }
 interface Nod { t: number; depth: number }
 interface Tilt { start: number; end: number; angle: number }
 interface Brow { t: number; left: number; right: number; hold: number }
@@ -16,7 +15,6 @@ export interface ActPlan {
   /** bosh harakatidagi to‘lqinlar fazasi */
   phase: number[];
   blinks: Blink[];
-  gazes: Gaze[];
   nods: Nod[];
   tilts: Tilt[];
   brows: Brow[];
@@ -24,8 +22,6 @@ export interface ActPlan {
 
 export interface Act {
   blink: number;
-  gazeX: number;
-  gazeY: number;
   /** gradus: + o‘ngga, + pastga, + soat strelkasi bo‘yicha */
   yaw: number;
   pitch: number;
@@ -81,7 +77,7 @@ function stressed(words: readonly Word[], loud: (t: number) => number): { t: num
 
 export function planActing({ duration, seed, moods, words, loud }: ActInput): ActPlan {
   // har bir tur o‘z ketma-ketligidan: matn o‘zgarsa ham ko‘z pirpirashi o‘rnida qoladi
-  const [eyes, look, head, brow] = [1, 2, 3, 4].map((k) => random(seed * 31 + k));
+  const [eyes, head, brow] = [1, 3, 4].map((k) => random(seed * 31 + k));
   const phase = Array.from({ length: 6 }, () => head() * Math.PI * 2);
 
   // har 4 soniyada bir marta, tasodifiy joyda; har 8 tadan biri qo‘sh → daqiqasiga 15–18
@@ -92,13 +88,6 @@ export function planActing({ duration, seed, moods, words, loud }: ActInput): Ac
     const t = i * 4 + 0.4 + eyes() * 2.8;
     blinks.push({ t });
     if (i === double) blinks.push({ t: t + 0.32 });
-  }
-
-  const gazes: Gaze[] = [];
-  for (let t = 1.8 + look() * 2.5; t < duration - 0.8;) {
-    const length = 0.3 + look() * 0.3;
-    gazes.push({ t, length, x: (look() < 0.5 ? -1 : 1) * (0.55 + look() * 0.45), y: (look() - 0.6) * 0.7 });
-    t += length + 3 + look() * 3.5;
   }
 
   const stresses = stressed(words, loud);
@@ -135,7 +124,7 @@ export function planActing({ duration, seed, moods, words, loud }: ActInput): Ac
   }
   brows.sort((a, b) => a.t - b.t);
 
-  return { phase, blinks, gazes, nods: nods.sort((a, b) => a.t - b.t), tilts, brows };
+  return { phase, blinks, nods: nods.sort((a, b) => a.t - b.t), tilts, brows };
 }
 
 const smooth = (x: number) => {
@@ -152,7 +141,7 @@ const browShape = (d: number, hold: number) =>
 export function actAt(plan: ActPlan, t: number): Act {
   const wave = (hz: number, i: number) => Math.sin(2 * Math.PI * hz * t + plan.phase[i]);
   const act: Act = {
-    blink: 0, gazeX: 0, gazeY: 0, browL: 0, browR: 0,
+    blink: 0, browL: 0, browR: 0,
     // bir-biriga karrali bo‘lmagan to‘lqinlar: silliq va takrorlanmaydi (1–3°)
     yaw: 1.5 * wave(0.097, 0) + 0.7 * wave(0.231, 1),
     roll: 0.9 * wave(0.071, 2) + 0.45 * wave(0.177, 3),
@@ -160,12 +149,6 @@ export function actAt(plan: ActPlan, t: number): Act {
     breath: Math.sin((2 * Math.PI * t) / BREATH),
   };
   for (const b of plan.blinks) if (t >= b.t && t < b.t + 0.3) act.blink = Math.max(act.blink, blinkShape(t - b.t));
-  for (const g of plan.gazes) {
-    if (t < g.t || t > g.t + g.length + 0.1) continue;
-    const k = smooth((t - g.t) / 0.08) * (1 - smooth((t - g.t - g.length) / 0.1));
-    act.gazeX = g.x * k;
-    act.gazeY = g.y * k;
-  }
   for (const n of plan.nods) if (t >= n.t && t < n.t + 0.6) act.pitch += n.depth * nodShape(t - n.t);
   for (const q of plan.tilts) act.roll += q.angle * smooth((t - q.start + 0.25) / 0.5) * (1 - smooth((t - q.end) / 0.6));
   for (const b of plan.brows) {

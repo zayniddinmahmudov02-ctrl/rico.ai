@@ -61,7 +61,7 @@ export function motionFrom({ mouth, pose, blink, breath, shut = 0, pucker = 0 }:
     browInner: face.browInner, browOuter: face.browOuter, knit: face.knit, skew: face.skew,
     eyeWide: face.eyeWide, squint: face.squint, wink: face.wink,
     cheek: face.cheek, nose: face.nose, sneer: face.sneer,
-    gazeX: face.gazeX + pose.gazeX, gazeY: face.gazeY + pose.gazeY,
+    gazeY: face.gazeY,
   };
 }
 
@@ -103,9 +103,6 @@ export class Talker {
       headTurn: frame.pose.headTurn + face.yaw / 8,
       headNod: frame.pose.headNod + face.pitch / 7,
       headTilt: frame.pose.headTilt + face.roll / 5,
-      // qo‘lda belgilangan ko‘zda qorachiq qatlami: siljish kichik bo‘lsa sun’iy ko‘rinmaydi
-      gazeX: frame.pose.gazeX * 0.5,
-      gazeY: frame.pose.gazeY * 0.5,
     };
     const rig = this.rig(id, asset.face.points, bitmap, alpha);
     const mouth = { ...frame.mouth, open: frame.mouth.open + (face.open + face.teeth) * 3 * (1 - frame.mouth.close) };

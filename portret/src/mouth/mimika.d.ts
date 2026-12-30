@@ -28,8 +28,6 @@ export interface MimikaFace {
   headX: number;
   /** bosh egilishi, gradus (urg‘udagi irg‘ash brow × 1.2 shu yerga qo‘shilgan) */
   headY: number;
-  /** qorachiq siljishi */
-  eyeX: number;
   /** −1..1 nafas */
   breath: number;
 }

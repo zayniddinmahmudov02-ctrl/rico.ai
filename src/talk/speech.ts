@@ -15,7 +15,7 @@ export interface Speech {
   track: Segment[];
   /** butun video emotsiyalari; `at` — vaqt chizig‘i vaqti */
   moods: TimedMood[];
-  /** ko‘z, nigoh, bosh va qosh rejasi */
+  /** ko‘z pirpirashi, bosh va qosh rejasi */
   plan: ActPlan;
   duration: number;
   /** vaqt chizig‘ining t soniyasidagi ovoz balandligi, 0…1 */
@@ -125,8 +125,6 @@ export function talkFrame(speech: Speech, t: number): TalkFrame {
     headTurn: act.yaw / 8,
     headNod: act.pitch / 7,
     headTilt: act.roll / 5,
-    gazeX: act.gazeX,
-    gazeY: act.gazeY,
   };
   const sound = speech.track.find((s) => t + LEAD >= s.start && t + LEAD < s.end)?.v ?? 'sil';
   return { mouth, pose, blink: act.blink, breath: act.breath, shut: lips.close, pucker: lips.pucker, sound, loud: speech.loud(t) };

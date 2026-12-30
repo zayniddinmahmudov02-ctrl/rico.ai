@@ -41,8 +41,7 @@ export interface Expression {
   pitch: number;
   yaw: number;
   roll: number;
-  /** nigoh, −1…1 */
-  gazeX: number;
+  /** nigoh tepa (−) / past (+), −1…1; yonga qarash yo‘q */
   gazeY: number;
   /** kulgi silkinishi 0…1 */
   laugh: number;
@@ -51,7 +50,7 @@ export interface Expression {
 export const neutral = (): Expression => ({
   smile: 0, smirk: 0, open: 0, teeth: 0, wide: 0, round: 0, press: 0, pout: 0,
   browInner: 0, browOuter: 0, knit: 0, skew: 0, eyeWide: 0, squint: 0, droop: 0, wink: 0,
-  cheek: 0, nose: 0, sneer: 0, pitch: 0, yaw: 0, roll: 0, gazeX: 0, gazeY: 0, laugh: 0,
+  cheek: 0, nose: 0, sneer: 0, pitch: 0, yaw: 0, roll: 0, gazeY: 0, laugh: 0,
 });
 
 export interface Emotion {
@@ -75,7 +74,7 @@ const FIELDS: Record<string, Record<string, keyof Expression>> = {
     qisish: 'press', burishtirish: 'pout', yuqori: 'sneer',
   },
   bosh: { egish: 'pitch', burish: 'yaw', ogish: 'roll' },
-  nigoh: { x: 'gazeX', y: 'gazeY' },
+  nigoh: { y: 'gazeY' },
 };
 const SINGLE: Record<string, keyof Expression> = { yonoq: 'cheek', burun: 'nose', kulgi: 'laugh' };
 
@@ -163,7 +162,6 @@ export function expressionAt(moods: readonly Mood[] | undefined, t: number): Exp
     out.wink *= smooth((phase - 0.35) / 0.12) * (1 - smooth((phase - 0.75) / 0.15));
   }
   if (now.emotion === 'uyqu') out.droop = Math.min(0.95, out.droop + 0.27 * Math.max(0, Math.sin(t * 1.9)) ** 4);
-  if (now.emotion === 'oylash') out.gazeX *= Math.cos(Math.max(0, since) * 1.1);
   return out;
 }
 

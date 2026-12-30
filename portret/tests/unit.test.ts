@@ -185,7 +185,6 @@ describe('mimika va harakat', () => {
     const b = new Motion(5);
     for (const t of [0, 1.3, 7.77, 30]) {
       expect(a.blink(t, 1)).toBe(b.blink(t, 1));
-      expect(a.gaze(t)).toEqual(b.gaze(t));
     }
     let blinks = 0;
     for (let t = 0, was = false; t < 60; t += 1 / 30) {

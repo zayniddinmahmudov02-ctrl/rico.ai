@@ -62,7 +62,6 @@
       smile: Math.max(smooth(1 - t / 1.2), smooth(1 - (duration - t) / 1.5)) * 0.6 + 0.08,
       headX: Math.sin(t * 0.9) * 0.6 + Math.sin(t * 2.3) * 0.25,   // gradus
       headY: Math.sin(t * 1.3 + 1) * 0.4 + brow * 1.2,
-      eyeX: (hash(Math.floor(t / 1.7)) - 0.5) * 0.3,
       breath: Math.sin(t * Math.PI * 2 / 4.2)
     };
   }

@@ -16,7 +16,7 @@ Chrome va Edge (WebCodecs, WebGL2, WebAssembly) uchun yozilgan.
 | Subtitr | Bir tugmada o‘zbekcha AI yozuv, 6 uslub (so‘zma-so‘z ajratish, karaoke va boshqalar), matnni tahrirlash, balandlikni sozlash, SRT import va eksport |
 | Motion | 10 ta turdan biri tanlanadi: kamera animatsiyasi, ovoz effektlari, animatsiyali subtitr va motion grafikalar o‘zi qo‘shiladi |
 | Avto | Jimliklarni kesish, nutq paytida musiqani pasaytirish, ovoz balandligini tekislash |
-| Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutqqa qarab gapiradi: og‘iz, tish va til, ko‘z va nigoh, qosh, bosh va nafas. Emotsiya matn mazmunidan o‘zi tanlanadi |
+| Gapirtirish | Rasmdagi yuz o‘zi topiladi va nutqqa qarab gapiradi: og‘iz, tish va til, ko‘z pirpirashi, qosh, bosh va nafas. Emotsiya matn mazmunidan o‘zi tanlanadi |
 | Matn | Ssenariydan video: sahnalarga bo‘linadi, har sahnaga AI ovoz, yuklangan rasm yoki video va subtitr qo‘yiladi. Raqamlar so‘zga aylantiriladi |
 | O‘z ovozingiz | Bir daqiqalik yozuvdan ovozingizni o‘rganadi, matndan video shu ovozda o‘qiladi. Yozuv kompyuterdan chiqmaydi |
 | Personajlar | 10 ta tayyor personaj (rasmiy va norasmiy kiyimda), har birining o‘z ovozi; 36 xil mimika |
@@ -69,8 +69,8 @@ Rico AI alohida oynada ochiladi va Boshlash menyusida hamda ish stolida paydo bo
   ovoz balandligiga bog‘liq. Matni yo‘q yoki modeli ochilmagan ovozda vaqtlar taxminiy.
 - **Bosh va yelka:** 1–3° silliq harakat, urg‘uli so‘zda irg‘ash, savolda qiyshaytirish, 3,6 s li
   nafas. Soch va quloq bosh bilan birga yuradi.
-- **Ko‘z va qosh:** daqiqasiga 15–18 marta pirpirash (ba’zan ikki marta), vaqti-vaqti bilan
-  chetga qarash. Qosh faqat hayrat, savol va urg‘uda, 3,5 soniyada ko‘pi bilan bir marta.
+- **Ko‘z va qosh:** daqiqasiga 15–18 marta pirpirash (ba’zan ikki marta). Ko‘z qorachig‘i yonga
+  harakatlanmaydi. Qosh faqat hayrat, savol va urg‘uda, 3,5 soniyada ko‘pi bilan bir marta.
 - **Kamera:** gapiruvchi va matndan yaratilgan videoda butun video bo‘ylab bitta sekin zoom
   (1,00 → 1,05); kliplarning alohida yaqinlashishi va «Motion» urg‘u zoomlari ishlamaydi.
 

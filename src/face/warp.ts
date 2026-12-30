@@ -113,15 +113,14 @@ export interface Motion {
   cheek: number;
   nose: number;
   sneer: number;
-  /** nigoh −1…1 */
-  gazeX: number;
+  /** nigoh tepa (−) / past (+), −1…1 */
   gazeY: number;
 }
 
 export const still = (): Motion => ({
   gap: 0, seal: 0, wide: 0, round: 0, smile: 0, brow: 0, blink: 0, yaw: 0, pitch: 0, roll: 0, breath: 0,
   smirk: 0, press: 0, pout: 0, browInner: 0, browOuter: 0, knit: 0, skew: 0, eyeWide: 0, squint: 0, wink: 0,
-  cheek: 0, nose: 0, sneer: 0, gazeX: 0, gazeY: 0, browL: 0, browR: 0, tuck: 0, pucker: 0,
+  cheek: 0, nose: 0, sneer: 0, gazeY: 0, browL: 0, browR: 0, tuck: 0, pucker: 0,
 });
 
 type FieldName = 'jaw' | 'upper' | 'seal' | 'wide' | 'round' | 'smile' | 'brow' | 'blinkL' | 'blinkR'
@@ -494,6 +493,7 @@ export class Warp {
   /**
    * Ko‘z soqqasi yamog‘i: qovoqlar ortida turadi va bosh bilan yuradi. Nigoh
    * o‘zgarganda faqat qorachiq atrofi suriladi, ko‘z oqi cho‘zilib ergashadi.
+   * Bosh burilsa soqqa qovoqlar bilan bir xil siljiydi — ko‘z ichida yonga sirg‘almaydi.
    */
   eyePatch(e: number, m: Motion): { rest: Float32Array; now: Float32Array; tris: Uint16Array } {
     const { upper, lower } = EYES[e];
@@ -518,9 +518,11 @@ export class Warp {
     const radius = found ? Math.hypot(mesh[edge * 3] - iris[0], mesh[edge * 3 + 1] - iris[1]) : 0.093 * iod;
     // kattalashgan ko‘zda soqqa biroz cho‘ziladi, aks holda ochilgan joyda qovoq terisi ko‘rinadi
     const stretch = 1 + 0.24 * m.eyeWide;
-    const gaze = [m.gazeX * 0.065 * iod, m.gazeY * 0.035 * iod];
-    const gx = gaze[0] * this.u[0] + gaze[1] * this.v[0];
-    const gy = gaze[0] * this.u[1] + gaze[1] * this.v[1];
+    // faqat tepaga-pastga (yuzning v o‘qi bo‘ylab): yonga qarash yo‘q
+    const gaze = m.gazeY * 0.035 * iod;
+    const gx = gaze * this.v[0];
+    const gy = gaze * this.v[1];
+    const depth = ids.reduce((sum, i) => sum + this.forward[i], 0) / ids.length;
 
     const rest = new Float32Array(EYE_COLUMNS * EYE_ROWS * 2);
     const now = new Float32Array(rest.length);
@@ -549,7 +551,7 @@ export class Warp {
         const d = Math.hypot(rest[n * 2] - iris[0], rest[n * 2 + 1] - iris[1]) / (radius || 1);
         const x = Math.max(0, Math.min(1, (d - 1.1) / 1.1));
         const follow = 1 - x * x * (3 - 2 * x);
-        const [hx, hy] = headShift(this.shape, p[0], p[1], 0, m);
+        const [hx, hy] = headShift(this.shape, p[0], p[1], depth, m);
         now[n * 2] = p[0] + hx + gx * follow;
         now[n * 2 + 1] = p[1] + hy + gy * follow;
         if (c < EYE_COLUMNS - 1 && r < EYE_ROWS - 1) {

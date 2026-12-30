@@ -1,16 +1,15 @@
 /**
- * Tabiiy harakatlar: Mimika.faceAt (qosh, lab burchaklari, bosh, qorachiq, nafas)
+ * Tabiiy harakatlar: Mimika.faceAt (qosh, lab burchaklari, bosh, nafas)
  * va urug‘li pirpirash jadvali. Hammasi vaqtning sof funksiyasi, shuning uchun
  * ko‘rish va eksport bir xil chiqadi.
  */
-import { eyeAt, faceAt, stressTimes } from '../mouth/face';
+import { faceAt, stressTimes } from '../mouth/face';
 import type { WordInfo } from '../speech/align';
 import type { TimedPhone } from '../speech/visemes';
 import { smooth, type Pose } from './pose';
 
 export interface MotionSettings {
   blink: number;
-  gaze: number;
   breath: number;
   sway: number;
   nod: number;
@@ -20,7 +19,6 @@ export interface MotionSettings {
 
 export const MOTION_ITEMS: { id: keyof MotionSettings; label: string }[] = [
   { id: 'blink', label: 'Ko‘z yumish (tezligi)' },
-  { id: 'gaze', label: 'Qarashning mayda siljishi' },
   { id: 'breath', label: 'Nafas olish' },
   { id: 'sway', label: 'Boshning sokin tebranishi' },
   { id: 'nod', label: 'Urg‘uda bosh irg‘ash' },
@@ -28,7 +26,7 @@ export const MOTION_ITEMS: { id: keyof MotionSettings; label: string }[] = [
   { id: 'smile', label: 'Boshida va oxirida tabassum' },
 ];
 
-export const defaultMotion = (): MotionSettings => ({ blink: 1, gaze: 1, breath: 1, sway: 1, nod: 1, brow: 1, smile: 1 });
+export const defaultMotion = (): MotionSettings => ({ blink: 1, breath: 1, sway: 1, nod: 1, brow: 1, smile: 1 });
 
 export function random(seed: number) {
   let a = seed >>> 0;
@@ -101,19 +99,12 @@ export class Motion {
     return 0;
   }
 
-  /** Qorachiqning mayda siljishi (Mimika eyeX). */
-  gaze(t: number): { x: number; y: number } {
-    return { x: eyeAt(t), y: 0 };
-  }
-
   /** Mimika ustiga tabiiy harakatlarni qo‘shadi. */
   apply(
     t: number, pose: Pose, set: MotionSettings, phones: TimedPhone[], words: WordInfo[], duration: number,
   ): MotionFrame {
     const out = { ...pose };
     const f = faceAt(t, stressTimes(phones, words), duration);
-
-    out.gazeX += this.gaze(t).x * set.gaze;
 
     // nafas: bosh, bo‘yin va yelka chizig‘i biroz ko‘tariladi
     const breath = f.breath * set.breath;

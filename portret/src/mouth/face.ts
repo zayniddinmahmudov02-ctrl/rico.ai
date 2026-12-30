@@ -81,12 +81,5 @@ export function faceAt(t: number, stresses: Stress[], duration: number): MimikaF
   for (const s of stresses) {
     if (Math.abs(t - s.t) < 1.5) brow = Math.max(brow, Mimika.faceAt(t, [s.t], duration).brow * s.strength);
   }
-  return { ...f, brow, headY: f.headY + brow * 1.2, eyeX: eyeAt(t) };
-}
-
-/** Qorachiq: mimika.js uni sakrab almashtiradi — o‘tish 60 ms ga yoyiladi. */
-export function eyeAt(t: number): number {
-  let eye = 0;
-  for (const dt of [0, 0.02, 0.04, 0.06]) eye += Mimika.faceAt(Math.max(0, t - dt), [], Infinity).eyeX / 4;
-  return eye;
+  return { ...f, brow, headY: f.headY + brow * 1.2 };
 }

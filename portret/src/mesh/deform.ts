@@ -250,9 +250,10 @@ export function deform(
     const src = [c, { x: c.x + 1, y: c.y }, { x: c.x, y: c.y + 1 }];
     const rest = src.map((p) => toImage(frame, p.x, p.y));
     const now = src.map((p) => headImage(p, depth));
-    const g = toImage(frame, pose.gazeX * 0.07, pose.gazeY * 0.042);
+    // qorachiq faqat tepaga-pastga siljiydi: yonga qarash yo‘q
+    const g = toImage(frame, 0, pose.gazeY * 0.042);
     const widen = clamp(side === 0 ? pose.eyeL : pose.eyeR);
-    const clean = clamp(Math.max(widen * 6, Math.hypot(pose.gazeX, pose.gazeY) * 10));
+    const clean = clamp(Math.max(widen * 6, Math.abs(pose.gazeY) * 10));
     return { inverse: affineFrom(now, rest), gaze: { x: g.x - frame.ox, y: g.y - frame.oy }, clean };
   });
 
